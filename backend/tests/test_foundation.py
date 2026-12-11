@@ -68,9 +68,9 @@ class FoundationTests(TransactionTestCase):
         self.login(u.email)
         self.assertEqual(self.post('/auth/password/request',{'email':u.email}).status_code,200)
         token=re.search(r'token=([^\s]+)',mail.outbox[-1].body).group(1)
-        r=self.post('/auth/password/reset',{'token':token,'password':'Another strong passphrase #382'}); self.assertEqual(r.status_code,200,r.content)
+        r=self.post('/auth/password/reset',{'token':token,'new_password':'Another strong passphrase #382'}); self.assertEqual(r.status_code,200,r.content)
         self.assertEqual(self.client.get('/api/v1/auth/me').status_code,403)
-        self.assertEqual(self.post('/auth/password/reset',{'token':token,'password':'Another strong passphrase #382'}).status_code,400)
+        self.assertEqual(self.post('/auth/password/reset',{'token':token,'new_password':'Another strong passphrase #382'}).status_code,400)
         self.assertEqual(self.post('/auth/login',{'email':u.email,'password':'Safe long passphrase #927'}).status_code,400)
         self.assertEqual(self.post('/auth/login',{'email':u.email,'password':'Another strong passphrase #382'}).status_code,200)
 
@@ -105,7 +105,7 @@ class FoundationTests(TransactionTestCase):
         self.post('/auth/logout',{});self.login(wrong.email)
         self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,403)
         self.post('/auth/logout',{});self.login(receiver.email)
-        self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,200)
+        self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,201)
         self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,400)
         self.post('/auth/logout',{});self.login(owner.email)
         me=OrganizationMembership.objects.get(organization_id=org,user=owner)
@@ -119,7 +119,7 @@ class FoundationTests(TransactionTestCase):
 
     def test_audit_chain_created_with_org(self):
         a=self.create_verified('a@example.test');self.login(a.email);org=self.org()
-        events=self.client.get(f'/api/v1/organizations/{org}/audit-events').json()
+        events=self.client.get(f'/api/v1/organizations/{org}/audit-events').json()['items']
         self.assertEqual(events[0]['action'],'organization.created')
         self.assertEqual(len(events[0]['event_hash']),64)
 
@@ -164,3 +164,54 @@ class FoundationTests(TransactionTestCase):
         self.assertEqual(self.client.patch(f'/api/v1/organizations/{second}/memberships/{uuid4()}',{'role':'viewer'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value).status_code,404)
         self.post('/auth/logout',{});self.login(recipient.email)
         self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,400)
+
+    def test_reset_expiry_and_non_enumerating_recovery(self):
+        user=self.create_verified('expire-reset@example.test')
+        known=self.post('/auth/password/request',{'email':user.email})
+        unknown=self.post('/auth/password/request',{'email':'missing-reset@example.test'})
+        self.assertEqual(known.status_code,200)
+        self.assertEqual(known.json(),unknown.json())
+        raw=re.search(r'token=([^\s]+)',mail.outbox[-1].body).group(1)
+        IdentityToken.objects.filter(purpose=IdentityToken.RESET,user=user).update(expires_at=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(self.post('/auth/password/reset',{'token':raw,'new_password':'Another strong passphrase #382'}).status_code,400)
+
+    def test_session_age_and_untrusted_origin(self):
+        user=self.create_verified('session-age@example.test')
+        denied=self.client.post('/api/v1/auth/login',{'email':user.email,'password':'Safe long passphrase #927'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value,HTTP_ORIGIN='https://evil.example')
+        self.assertEqual(denied.status_code,403)
+        self.login(user.email)
+        active=self.client.session
+        active['finora_created_at']=timezone.now().timestamp()-8*86400
+        active.save()
+        self.assertEqual(self.client.get('/api/v1/me').status_code,403)
+
+    def test_rate_limit_uses_cache_and_fails_closed(self):
+        from unittest.mock import patch
+        user=self.create_verified('throttled@example.test')
+        for _ in range(6):
+            self.assertEqual(self.post('/auth/login',{'email':user.email,'password':'wrong'}).status_code,400)
+        self.assertEqual(self.post('/auth/login',{'email':user.email,'password':'wrong'}).status_code,429)
+        for _ in range(6):
+            self.assertEqual(self.post('/auth/password/request',{'email':user.email}).status_code,200)
+        self.assertEqual(self.post('/auth/password/request',{'email':user.email}).status_code,429)
+        with patch('apps.identity.services.cache.add',side_effect=ConnectionError('private test failure')):
+            self.assertEqual(self.post('/auth/password/request',{'email':'failure-test@example.test'}).status_code,503)
+
+    def test_profile_timezone_and_secure_cookie_settings(self):
+        from django.conf import settings
+        from django.test import override_settings
+        self.assertEqual(settings.PASSWORD_HASHERS[0],'django.contrib.auth.hashers.Argon2PasswordHasher')
+        user=self.create_verified('profile-secure@example.test')
+        self.login(user.email)
+        self.assertEqual(self.client.get('/api/v1/me').json()['timezone'],'UTC')
+        changed=self.client.patch('/api/v1/me',{'timezone':'Asia/Bishkek'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(changed.status_code,200,changed.content)
+        self.assertEqual(changed.json()['timezone'],'Asia/Bishkek')
+        with override_settings(SESSION_COOKIE_SECURE=True,CSRF_COOKIE_SECURE=True):
+            fresh=Client(enforce_csrf_checks=True)
+            fresh.get('/api/v1/auth/csrf')
+            self.assertTrue(fresh.cookies['csrftoken']['secure'])
+            auth=fresh.post('/api/v1/auth/login',{'email':user.email,'password':'Safe long passphrase #927'},content_type='application/json',HTTP_X_CSRFTOKEN=fresh.cookies['csrftoken'].value)
+            self.assertEqual(auth.status_code,200,auth.content)
+            self.assertTrue(fresh.cookies[settings.SESSION_COOKIE_NAME]['secure'])
+            self.assertTrue(fresh.cookies[settings.SESSION_COOKIE_NAME]['httponly'])

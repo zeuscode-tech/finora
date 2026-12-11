@@ -1,4 +1,4 @@
-export type ApiError = { error?: {code?: string; detail?: unknown; request_id?: string} };
+export type ApiError = { code?: string; message?: string; request_id?: string; details?: {field:string;code:string}[] };
 let csrf: string | null = null;
 export async function csrfToken(): Promise<string> {
   const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
@@ -17,8 +17,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 403 && method !== 'GET') csrf = null;
-    const detail = (data as ApiError).error?.detail;
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail ?? data));
+    const error = data as ApiError;
+    throw new Error(error.message ?? JSON.stringify(data));
   }
   return data as T;
 }

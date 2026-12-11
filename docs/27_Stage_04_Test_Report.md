@@ -21,3 +21,11 @@
 | GitHub Actions | PASS for configured checks | Run 48768041784: backend, frontend and Compose/Chromium jobs all success; 10 PostgreSQL tests, locked `npm ci`, lint, typecheck, 1 frontend test, production build, real HTTP/Mailpit flow and one browser smoke. |
 
 Release blocking: expanded PostgreSQL concurrency/security tests, implemented contract conformance, seven remaining browser E2E flows and manual responsive screenshot review. Do not infer production quality from passing smoke and unit tests.
+
+## Stage 04.1 test update — 12 December 2026
+
+The baseline table above describes Stage 04 and is superseded here where evidence changed. CI [48843937880](https://github.com/zeuscode-tech/finora/actions/runs/48843937880) passed 23 PostgreSQL-backed tests (including seven separate-connection concurrency tests), Django checks and migrations, OpenAPI specialized validator (58 paths), frontend lint/typecheck/unit/build, Gitleaks history scan, production npm audit, Python dependency audit, Docker Compose HTTP/Mailpit smoke and Chromium smoke. The full browser test passed flows 1–3 and failed flow 4 on an owner-only link visible to Viewer. The UI fix requires a new final CI run. No passing result for flows 4–8 is asserted here. Local Docker remains unavailable.
+
+### Expanded acceptance result
+
+CI [48846376164](https://github.com/zeuscode-tech/finora/actions/runs/48846376164) passed **24/24 PostgreSQL tests**, OpenAPI validation of **58 paths**, frontend lint/typecheck/unit/build, security checks and the Compose suite with **all eight browser flows**. The browser suite saved 33 screenshots, tested horizontal page overflow at four viewport widths for seven key screens and exercised Mailpit delivery. Later mobile presentation fixes require the final branch CI to pass again. See [30](30_Stage_04_Final_QA_Report.md) for final revision evidence.

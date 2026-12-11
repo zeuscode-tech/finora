@@ -4,5 +4,13 @@ def handler(exc, context):
     response = exception_handler(exc, context)
     if response is not None:
         request = context.get("request")
-        response.data = {"error": {"code": getattr(exc, "default_code", "error"), "detail": response.data, "request_id": getattr(request, "request_id", None)}}
+        source = response.data
+        code = str(getattr(exc, "default_code", "error"))
+        if isinstance(source, dict):
+            details = [{"field": str(field), "code": str(items[0].code if isinstance(items, list) and items and hasattr(items[0], "code") else "invalid")} for field, items in source.items()]
+            message = "Validation failed." if code == "invalid" else str(getattr(exc, "detail", "Request failed."))
+        else:
+            details = []
+            message = str(source[0] if isinstance(source, list) and source else source)
+        response.data = {"code": code, "message": message, "request_id": str(getattr(request, "request_id", "")), "details": details}
     return response

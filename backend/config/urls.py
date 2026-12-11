@@ -15,6 +15,7 @@ urlpatterns = [
     path("api/v1/auth/register",i.Register.as_view()),path("api/v1/auth/verify-email",i.Verify.as_view()),path("api/v1/auth/verify-email/resend",i.Resend.as_view()),
     path("api/v1/auth/login",i.Login.as_view()),path("api/v1/auth/logout",i.Logout.as_view()),path("api/v1/auth/me",i.Me.as_view()),
     path("api/v1/auth/password/request",i.PasswordRequest.as_view()),path("api/v1/auth/password/reset",i.PasswordReset.as_view()),
+    path("api/v1/me",i.Me.as_view()),
     path("api/v1/organizations",o.Organizations.as_view()),path("api/v1/organizations/<uuid:org_id>",o.OrganizationDetail.as_view()),
     path("api/v1/organizations/<uuid:org_id>/my-membership",o.MyMembership.as_view()),
     path("api/v1/organizations/<uuid:org_id>/settings",o.Settings.as_view()),

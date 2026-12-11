@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.0
+  version: 1.0.1
   description: Design contract only. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -26,6 +26,123 @@ tags:
 - name: audit
 - name: settings
 paths:
+  /auth/csrf:
+    get:
+      tags: [auth]
+      operationId: get_auth_csrf
+      summary: Issue CSRF cookie and token for browser requests
+      security: []
+      responses:
+        '200':
+          description: CSRF token
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [csrfToken]
+                properties:
+                  csrfToken: {type: string}
+  /auth/verify-email/resend:
+    post:
+      tags: [auth]
+      operationId: post_auth_verify_email_resend
+      summary: Non-enumerating verification resend
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '200':
+          description: Eligible accounts receive an email
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Status'}
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: get_auth_me_legacy
+      deprecated: true
+      summary: Legacy alias for GET /me
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+    patch:
+      tags: [auth]
+      operationId: patch_auth_me_legacy
+      deprecated: true
+      summary: Legacy alias for PATCH /me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                locale: {type: string}
+                timezone: {type: string}
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+  /organizations/{orgId}/my-membership:
+    get:
+      tags: [organizations]
+      operationId: get_organizations_orgId_my_membership
+      summary: Current actor membership in organization
+      x-required-permission: active-member
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Membership
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Membership'}
+        '404':
+          description: Unknown or inaccessible organization
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /health/live:
+    servers: [{url: 'https://api.example.invalid'}]
+    get:
+      tags: [settings]
+      security: []
+      operationId: get_health_live
+      summary: Liveness status (infrastructure path outside /api/v1)
+      responses:
+        '200':
+          description: Alive
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Status'}
+  /health/ready:
+    servers: [{url: 'https://api.example.invalid'}]
+    get:
+      tags: [settings]
+      security: []
+      operationId: get_health_ready
+      summary: Database readiness (infrastructure path outside /api/v1)
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Status'}
   /auth/register:
     post:
       tags:
@@ -123,7 +240,7 @@ paths:
       x-required-permission: public
       x-tenant-isolation: identity-scoped
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
@@ -160,7 +277,7 @@ paths:
       x-required-permission: public
       x-tenant-isolation: identity-scoped
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
@@ -203,7 +320,7 @@ paths:
       x-required-permission: authenticated
       x-tenant-isolation: identity-scoped
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
@@ -217,8 +334,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/Idempotency'
   /auth/password/request:
     post:
       tags:
@@ -229,7 +344,7 @@ paths:
       x-required-permission: public
       x-tenant-isolation: identity-scoped
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
@@ -267,7 +382,7 @@ paths:
       x-required-permission: public
       x-tenant-isolation: identity-scoped
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
@@ -346,8 +461,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -360,9 +473,6 @@ paths:
                   type: string
                 timezone:
                   type: string
-              required:
-              - locale
-              - timezone
   /organizations:
     get:
       tags:
@@ -498,7 +608,6 @@ paths:
         '429': *id008
       parameters:
       - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -512,16 +621,13 @@ paths:
                 timezone:
                   type: string
                 reporting_start: *id009
-              required:
-              - name
-              - timezone
-              - reporting_start
   /organizations/{orgId}/deletion-request:
     post:
       tags:
       - organizations
       summary: Request company deletion
       description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      x-implementation-status: deferred until retention and deletion review
       operationId: post_organizations_orgId_deletion_request
       x-required-permission: owner
       x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
@@ -620,7 +726,6 @@ paths:
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -632,17 +737,10 @@ paths:
                 role:
                   type: string
                   enum:
-                  - owner
                   - editor
                   - viewer
-                state:
-                  type: string
-                  enum:
-                  - active
-                  - revoked
-              required:
-              - role
-              - state
+                revoke:
+                  type: boolean
   /organizations/{orgId}/ownership-transfer:
     post:
       tags:
@@ -653,12 +751,12 @@ paths:
       x-required-permission: owner
       x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
       responses:
-        '201':
+        '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Status'
+                $ref: '#/components/schemas/Membership'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -669,7 +767,6 @@ paths:
         '429': *id008
       parameters:
       - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Idempotency'
       requestBody:
         required: true
         content:
@@ -681,6 +778,9 @@ paths:
                 target_membership_id: &id014
                   type: string
                   format: uuid
+                password:
+                  type: string
+                  format: password
                 confirmation:
                   type: string
                   enum:
@@ -688,6 +788,7 @@ paths:
               required:
               - target_membership_id
               - confirmation
+              - password
   /organizations/{orgId}/invitations:
     get:
       tags:
@@ -749,7 +850,6 @@ paths:
         '429': *id008
       parameters:
       - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Idempotency'
       requestBody:
         required: true
         content:
@@ -792,7 +892,6 @@ paths:
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/IfMatch'
   /invitations/accept:
     post:
       tags:
@@ -817,8 +916,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/Idempotency'
       requestBody:
         required: true
         content:
@@ -2862,7 +2959,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Settings'
+                $ref: '#/components/schemas/Organization'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2887,7 +2984,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Settings'
+                $ref: '#/components/schemas/Organization'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2898,7 +2995,6 @@ paths:
         '429': *id008
       parameters:
       - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -2910,12 +3006,8 @@ paths:
                 timezone:
                   type: string
                 reporting_start: *id009
-                notification_email:
-                  type: boolean
-              required:
-              - timezone
-              - reporting_start
-              - notification_email
+                name:
+                  type: string
 components:
   securitySchemes:
     sessionCookie:
@@ -3082,6 +3174,8 @@ components:
         reporting_start: *id009
         data_revision:
           type: integer
+        authorization_revision:
+          type: integer
       required:
       - id
       - name
@@ -3094,6 +3188,9 @@ components:
       properties:
         id: *id014
         user_id: *id014
+        email:
+          type: string
+          format: email
         role:
           type: string
           enum:
@@ -3512,6 +3609,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        event_hash:
+          type: string
         id: *id014
         occurred_at: *id015
         actor_id: *id014

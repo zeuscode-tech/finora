@@ -33,10 +33,10 @@ def membership(user, org_id, *, owner=False):
     return member
 
 def org_data(org):
-    return {"id": str(org.id), "name": org.name, "base_currency": org.base_currency_id, "timezone": org.timezone, "reporting_start": org.reporting_start.isoformat(), "authorization_revision": org.authorization_revision}
+    return {"id": str(org.id), "name": org.name, "base_currency": org.base_currency_id, "timezone": org.timezone, "reporting_start": org.reporting_start.isoformat(), "authorization_revision": org.authorization_revision, "data_revision": org.data_revision}
 
 def member_data(m):
-    return {"id": str(m.id), "email": m.user.email, "role": m.role, "state": m.state}
+    return {"id": str(m.id), "user_id": str(m.user_id), "email": m.user.email, "role": m.role, "state": m.state}
 
 def valid_timezone(name):
     try: ZoneInfo(name)
@@ -86,9 +86,15 @@ def invite(user, org_id, email, role, request_id):
 @transaction.atomic
 def accept_invite(user, raw, request_id):
     if not user.verified_at: raise PermissionDenied("Verify email first.")
-    obj = Invitation.objects.select_for_update().select_related("organization").filter(token_hash=hashlib.sha256(raw.encode()).hexdigest()).first()
+    # Take the organization lock before the invitation row, matching the owner
+    # revoke/invite paths. The initial read is only a routing hint; recheck all
+    # invitation state after acquiring both locks.
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    candidate = Invitation.objects.filter(token_hash=digest).values("organization_id").first()
+    if not candidate: raise ValidationError("Invalid or expired invitation.")
+    org = locked_org(candidate["organization_id"])
+    obj = Invitation.objects.select_for_update().filter(token_hash=digest, organization=org).first()
     if not obj or obj.accepted_at or obj.revoked_at or obj.expires_at <= timezone.now(): raise ValidationError("Invalid or expired invitation.")
-    org = Organization.objects.select_for_update().get(pk=obj.organization_id)
     if obj.email.lower() != user.email.lower(): raise PermissionDenied("Invitation email mismatch.")
     if org.status != "active": raise PermissionDenied("Organization unavailable.")
     member, created = OrganizationMembership.objects.get_or_create(organization=org, user=user, defaults={"role": obj.role})
