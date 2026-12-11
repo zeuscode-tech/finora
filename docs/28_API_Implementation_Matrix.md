@@ -1,29 +1,29 @@
 # 28 — API implementation matrix
 
-Generated from Stage 02 10_API_Specification.yaml. Status **implemented, not fully contract-conformant** where noted. Local Django smoke tests cover a subset only. Financial routes are planned for Stage 05, no fabricated responses.
+Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Financial routes are planned for Stage 05, no fabricated responses.
 
 | Method / path | Status | Contract note |
 |---|---|---|
-| `POST /auth/register` | Implemented, partially tested | Schema compatibility unverified. |
-| `POST /auth/verify-email` | Implemented, partially tested | Response 200; spec expects 201. |
-| `POST /auth/login` | Implemented, partially tested | Response 200; spec expects 201; implementation omits timezone. |
-| `POST /auth/logout` | Implemented, partially tested | Response 200; spec expects 201. |
-| `POST /auth/password/request` | Implemented, partially tested | Response 200; spec expects 201. |
-| `POST /auth/password/reset` | Implemented, partially tested | Request password vs spec new_password; response 200 vs 201. |
-| `GET /me` | Deferred / unimplemented | — |
-| `PATCH /me` | Deferred / unimplemented | — |
+| `POST /auth/register` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `POST /auth/verify-email` | Implemented, contract sample tested | OpenAPI now records HTTP 200. |
+| `POST /auth/login` | Implemented, contract sample tested | OpenAPI records HTTP 200 and timezone. |
+| `POST /auth/logout` | Implemented, contract sample tested | OpenAPI now records HTTP 200. |
+| `POST /auth/password/request` | Implemented, contract sample tested | OpenAPI now records HTTP 200. |
+| `POST /auth/password/reset` | Implemented, contract sample tested | Uses new_password and HTTP 200. |
+| `GET /me` | Implemented, contract sample tested | Canonical profile route. |
+| `PATCH /me` | Implemented, contract sample tested | Locale and IANA timezone. |
 | `GET /organizations` | Implemented, partially tested | Bare list vs Page schema. |
-| `POST /organizations` | Implemented, partially tested | Schema compatibility unverified. |
-| `GET /organizations/{orgId}` | Implemented, partially tested | Schema compatibility unverified. |
-| `PATCH /organizations/{orgId}` | Implemented, partially tested | Schema compatibility unverified. |
+| `POST /organizations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `GET /organizations/{orgId}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `PATCH /organizations/{orgId}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /organizations/{orgId}/deletion-request` | Deferred / unimplemented | — |
 | `GET /organizations/{orgId}/memberships` | Implemented, partially tested | Includes email; spec Membership has user_id, no email. |
-| `PATCH /organizations/{orgId}/memberships/{id}` | Implemented, partially tested | Schema compatibility unverified. |
+| `PATCH /organizations/{orgId}/memberships/{id}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /organizations/{orgId}/ownership-transfer` | Implemented, partially tested | Reauthentication password/member_id vs spec confirmation/target_membership_id; Stage 02 requires reauth. |
-| `GET /organizations/{orgId}/invitations` | Implemented, partially tested | Schema compatibility unverified. |
-| `POST /organizations/{orgId}/invitations` | Implemented, partially tested | Schema compatibility unverified. |
-| `DELETE /organizations/{orgId}/invitations/{id}` | Implemented, partially tested | Schema compatibility unverified. |
-| `POST /invitations/accept` | Implemented, partially tested | Schema compatibility unverified. |
+| `GET /organizations/{orgId}/invitations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `POST /organizations/{orgId}/invitations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `DELETE /organizations/{orgId}/invitations/{id}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `POST /invitations/accept` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `GET /organizations/{orgId}/accounts` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/accounts` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/accounts/{id}` | Planned Stage 05 | — |
@@ -73,8 +73,8 @@ Generated from Stage 02 10_API_Specification.yaml. Status **implemented, not ful
 | `GET /organizations/{orgId}/reports/exports/{id}` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/exchange-rates` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/exchange-rates/overrides` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/audit-events` | Implemented, partially tested | Schema compatibility unverified. |
-| `GET /organizations/{orgId}/settings` | Implemented, partially tested | Schema compatibility unverified. |
-| `PATCH /organizations/{orgId}/settings` | Implemented, partially tested | Schema compatibility unverified. |
+| `GET /organizations/{orgId}/audit-events` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `GET /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `PATCH /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 
-Additional Stage 04 endpoints `/auth/csrf`, `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are implementation extensions pending reviewed OpenAPI changes. Avoid generating an incompatible typed client until the contract is reconciled.
+Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
