@@ -7,6 +7,7 @@ import json
 import re
 import time
 import urllib.request
+from pathlib import Path
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,6 +16,16 @@ BASE = "http://localhost:3000"
 MAIL = "http://localhost:8025/api/v1"
 PASSWORD = "Safe long passphrase #927"
 RUN = uuid4().hex[:10]
+SCREENSHOTS = Path(__file__).parent / "screenshots"
+SCREENSHOTS.mkdir(exist_ok=True)
+
+
+def capture(page, name, widths=(1440, 1280, 768, 390)):
+    for width in widths:
+        page.set_viewport_size({"width": width, "height": 900 if width > 390 else 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"Overflow: {name} at {width}px"
+        page.screenshot(path=str(SCREENSHOTS / f"{name}-{width}.png"), full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 900})
 
 
 def email_token(recipient, path):
@@ -88,6 +99,22 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True)
     owner_context, owner, owner_email = register(browser, "owner")
     first = company(owner, "Finora QA One")
+    capture(owner, "empty-overview")
+    owner.goto(BASE + "/")
+    expect(owner.get_by_role("heading", name="Know where your business cash stands.")).to_be_visible()
+    capture(owner, "landing")
+    owner.goto(BASE + "/register")
+    expect(owner.get_by_role("heading", name="Create your account")).to_be_visible()
+    capture(owner, "registration")
+    owner.goto(BASE + "/onboarding")
+    expect(owner.get_by_role("heading", name="Create your company")).to_be_visible()
+    capture(owner, "company-onboarding")
+    owner.goto(f"{BASE}/o/{first}/team")
+    expect(owner.get_by_role("heading", name="Team")).to_be_visible()
+    capture(owner, "team")
+    owner.goto(f"{BASE}/o/{first}/settings")
+    expect(owner.get_by_role("heading", name="Organization settings")).to_be_visible()
+    capture(owner, "settings")
     print("FLOW 1 passed: registration, email verification, company, empty dashboard")
 
     owner.goto(BASE + "/organizations")
@@ -157,6 +184,7 @@ with sync_playwright() as playwright:
     assert outsider.request.get(f"{BASE}/api/v1/organizations/{first}/memberships").status in (403, 404)
     outsider.goto(f"{BASE}/o/{first}/team")
     expect(outsider.get_by_role("heading", name="Access denied")).to_be_visible()
+    capture(outsider, "permission-denied")
     outsider.goto(f"{BASE}/o/{first}/overview")
     outsider.wait_for_url("**/organizations")
     print("FLOW 8 passed: forged organization URL and API access denied")
