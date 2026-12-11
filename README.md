@@ -26,7 +26,7 @@ Registration, verification email, login/logout, password recovery, session revoc
 
 ## Current limitations
 
-GitHub Actions runs the full Docker Compose stack and a real HTTP flow through frontend, API, database and Mailpit. Run 48768041784 also passed a Chromium smoke and captured five responsive screenshots (artifact `finora-browser-screenshots`). The local machine does not have a working Docker daemon. Seven further browser acceptance flows and manual screenshot review remain unverified. The local SQLite test settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior; CI uses PostgreSQL. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
+GitHub Actions runs the full Docker Compose stack with PostgreSQL, Redis, Mailpit and real Chromium. Stage 04.1 CI run 48846833516 passed 24 PostgreSQL tests and all eight browser journeys, and uploaded 33 responsive screenshots. Local Docker was unavailable during QA; the PostgreSQL and Redis results come from CI, not a local SQLite substitute. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
 
 ### Stage 04.1 quality gate
 
