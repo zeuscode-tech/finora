@@ -14,6 +14,7 @@ with sync_playwright() as playwright:
     page.goto(BASE, wait_until="networkidle")
     assert page.get_by_role("heading", name="Know where your business cash stands.").is_visible()
     page.get_by_role("link", name="Create your workspace").click()
+    page.wait_for_url("**/register")
     assert page.url.endswith("/register")
     page.goto(BASE + "/login")
     page.get_by_label("Work email").fill("smoke@example.test")
