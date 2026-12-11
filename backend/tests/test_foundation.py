@@ -134,3 +134,33 @@ class FoundationTests(TransactionTestCase):
         missing=str(uuid4())
         self.assertEqual(self.post(f'/organizations/{missing}/invitations',{'email':'test@example.test','role':'viewer'}).status_code,404)
         self.assertEqual(self.client.patch(f'/api/v1/organizations/{missing}',{'name':'Missing'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value).status_code,404)
+
+    def test_revoked_employee_loses_access_in_existing_session(self):
+        owner=self.create_verified('owner-revoke@example.test')
+        employee=self.create_verified('employee-revoke@example.test')
+        self.login(owner.email); org=self.org()
+        member=OrganizationMembership.objects.create(organization_id=org,user=employee,role='editor')
+        employee_client=Client(enforce_csrf_checks=True)
+        employee_client.get('/api/v1/auth/csrf')
+        logged_in=employee_client.post('/api/v1/auth/login',{'email':employee.email,'password':'Safe long passphrase #927'},content_type='application/json',HTTP_X_CSRFTOKEN=employee_client.cookies['csrftoken'].value)
+        self.assertEqual(logged_in.status_code,200,logged_in.content)
+        self.assertEqual(employee_client.get(f'/api/v1/organizations/{org}').status_code,200)
+        revoked=self.client.patch(f'/api/v1/organizations/{org}/memberships/{member.id}',{'revoke':True},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(revoked.status_code,200,revoked.content)
+        self.assertEqual(employee_client.get(f'/api/v1/organizations/{org}').status_code,404)
+        self.assertEqual(employee_client.get(f'/api/v1/organizations/{org}/my-membership').status_code,404)
+
+    def test_forged_member_id_and_revoked_invitation_are_rejected(self):
+        from uuid import uuid4
+        a=self.create_verified('owner-one@example.test'); b=self.create_verified('owner-two@example.test'); recipient=self.create_verified('recipient@example.test')
+        self.login(a.email); first=self.org('First')
+        invitation=self.post(f'/organizations/{first}/invitations',{'email':recipient.email,'role':'viewer'})
+        token=re.search(r'token=([^\s]+)',mail.outbox[-1].body).group(1)
+        self.assertEqual(self.client.delete(f'/api/v1/organizations/{first}/invitations/{invitation.json()["id"]}',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value).status_code,204)
+        self.post('/auth/logout',{});self.login(b.email);second=self.org('Second')
+        foreign=OrganizationMembership.objects.get(organization_id=first,user=a)
+        forged=self.client.patch(f'/api/v1/organizations/{second}/memberships/{foreign.id}',{'revoke':True},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(forged.status_code,404,forged.content)
+        self.assertEqual(self.client.patch(f'/api/v1/organizations/{second}/memberships/{uuid4()}',{'role':'viewer'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value).status_code,404)
+        self.post('/auth/logout',{});self.login(recipient.email)
+        self.assertEqual(self.post('/invitations/accept',{'token':token}).status_code,400)
