@@ -12,14 +12,14 @@ Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented
 | `POST /auth/password/reset` | Implemented, contract sample tested | Uses new_password and HTTP 200. |
 | `GET /me` | Implemented, contract sample tested | Canonical profile route. |
 | `PATCH /me` | Implemented, contract sample tested | Locale and IANA timezone. |
-| `GET /organizations` | Implemented, partially tested | Bare list vs Page schema. |
+| `GET /organizations` | Implemented, partially tested | Returns Page items/meta as documented. |
 | `POST /organizations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `GET /organizations/{orgId}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `PATCH /organizations/{orgId}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /organizations/{orgId}/deletion-request` | Deferred / unimplemented | — |
-| `GET /organizations/{orgId}/memberships` | Implemented, partially tested | Includes email; spec Membership has user_id, no email. |
+| `GET /organizations/{orgId}/memberships` | Implemented, partially tested | Membership includes email and user_id in v1.0.1. |
 | `PATCH /organizations/{orgId}/memberships/{id}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
-| `POST /organizations/{orgId}/ownership-transfer` | Implemented, partially tested | Reauthentication password/member_id vs spec confirmation/target_membership_id; Stage 02 requires reauth. |
+| `POST /organizations/{orgId}/ownership-transfer` | Implemented, partially tested | Requires target_membership_id, password reauthentication and TRANSFER confirmation. |
 | `GET /organizations/{orgId}/invitations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /organizations/{orgId}/invitations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `DELETE /organizations/{orgId}/invitations/{id}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
@@ -78,3 +78,5 @@ Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented
 | `PATCH /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
+
+Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; future financial endpoints remain planned, not implemented.
