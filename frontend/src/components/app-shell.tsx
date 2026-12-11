@@ -6,7 +6,7 @@ import {Building2,ChartNoAxesCombined,Users,Settings,ScrollText,LogOut,Menu} fro
 import {api,Organization,post} from '@/lib/api';
 export function AppShell({children,orgId}:{children:React.ReactNode;orgId?:string}){
  const router=useRouter(),path=usePathname(),[orgs,setOrgs]=useState<Organization[]>([]),[mobile,setMobile]=useState(false),[role,setRole]=useState<'owner'|'editor'|'viewer'|null>(null);
- useEffect(()=>{api<Organization[]>('/organizations').then(setOrgs).catch(()=>router.replace('/login'))},[router]);
+ useEffect(()=>{api<{items:Organization[]}>('/organizations').then(p=>setOrgs(p.items)).catch(()=>router.replace('/login'))},[router]);
  useEffect(()=>{if(orgId)api<{role:'owner'|'editor'|'viewer'}>(`/organizations/${orgId}/my-membership`).then(m=>setRole(m.role)).catch(()=>router.replace('/organizations'))},[orgId,router]);
  const current=orgs.find(o=>o.id===orgId);
  const nav=[['Overview',`/o/${orgId}/overview`,ChartNoAxesCombined],['Team',`/o/${orgId}/team`,Users],['Audit log',`/o/${orgId}/audit`,ScrollText],['Settings',`/o/${orgId}/settings`,Settings]] as const;

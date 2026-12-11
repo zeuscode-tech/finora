@@ -33,10 +33,10 @@ def membership(user, org_id, *, owner=False):
     return member
 
 def org_data(org):
-    return {"id": str(org.id), "name": org.name, "base_currency": org.base_currency_id, "timezone": org.timezone, "reporting_start": org.reporting_start.isoformat(), "authorization_revision": org.authorization_revision}
+    return {"id": str(org.id), "name": org.name, "base_currency": org.base_currency_id, "timezone": org.timezone, "reporting_start": org.reporting_start.isoformat(), "authorization_revision": org.authorization_revision, "data_revision": org.data_revision}
 
 def member_data(m):
-    return {"id": str(m.id), "email": m.user.email, "role": m.role, "state": m.state}
+    return {"id": str(m.id), "user_id": str(m.user_id), "email": m.user.email, "role": m.role, "state": m.state}
 
 def valid_timezone(name):
     try: ZoneInfo(name)
