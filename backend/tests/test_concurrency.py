@@ -133,8 +133,27 @@ class OrganizationConcurrencyTests(TransactionTestCase):
 
     def test_revoked_member_cannot_reuse_prior_authorization(self):
         user, member = self.add_member("revoked-race@example.test", "owner")
-        membership(user, self.org.id, owner=True)
-        mutate_member(self.owner, self.org.id, member.id, revoke=True, request_id=uuid.uuid4())
-        with self.assertRaises(Exception):
-            invite(user, self.org.id, "forbidden@example.test", "viewer", uuid.uuid4())
+        authorized = threading.Event()
+        revoked = threading.Event()
+
+        def stale_actor():
+            close_old_connections()
+            try:
+                membership(user, self.org.id, owner=True)
+                authorized.set()
+                self.assertTrue(revoked.wait(15))
+                try:
+                    invite(user, self.org.id, "forbidden@example.test", "viewer", uuid.uuid4())
+                except Exception:
+                    return "denied"
+                return "incorrectly_allowed"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(stale_actor)
+            self.assertTrue(authorized.wait(15))
+            mutate_member(self.owner, self.org.id, member.id, revoke=True, request_id=uuid.uuid4())
+            revoked.set()
+            self.assertEqual(future.result(timeout=30), "denied")
         self.assertFalse(Invitation.objects.filter(organization=self.org, email="forbidden@example.test").exists())
