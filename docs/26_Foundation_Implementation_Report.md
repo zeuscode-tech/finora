@@ -1,6 +1,6 @@
 # 26 — Foundation implementation report
 
-**11 December 2026, Bishkek. Status: partial implementation; Stage 04 is NOT READY.** Source: all 25 prior project documents copied into `docs/product`, `docs/architecture`, `docs/design`. The new user instruction makes the repository public; the earlier Task 04 private-only requirement is superseded. Stage 01 invited basic roles in 1.1 while Stage 02 explicitly promoted them into 1.0; we follow Stage 02. Stage 02 reauthentication for ownership transfer conflicts with the simplified OpenAPI request and takes precedence for security. See ADR 0001 and matrix 28.
+**11 December 2026, Bishkek. Status: partial implementation; Stage 04 is NOT READY.** Source: all 25 prior project documents copied into `docs/product`, `docs/architecture`, `docs/design`. The owner explicitly superseded Task 04 private-only publication: `zeuscode-tech/finora` was verified Public on 11 December 2026, `main` at `8278c947ee5fecb0ee73a879fc80b2263df0efa0` before the documentation update. Stage 01 invited basic roles in 1.1 while Stage 02 explicitly promoted them into 1.0; we follow Stage 02. Stage 02 reauthentication for ownership transfer conflicts with the simplified OpenAPI request and takes precedence for security. See ADR 0001 and matrix 28.
 
 ## What exists locally
 
@@ -11,7 +11,7 @@
 
 ## Actual verification
 
-See [27](27_Stage_04_Test_Report.md). The running HTTP application and screenshots could not be verified because the shell sandbox rejected local socket bind (`Operation not permitted`), Docker daemon was unavailable, and package registries did not resolve from the shell. PostgreSQL concurrency, production Argon2id, Mailpit and real E2E are unverified.
+See [27](27_Stage_04_Test_Report.md). The running HTTP application and screenshots could not be verified because the shell sandbox rejected local socket bind (`Operation not permitted`), Docker daemon was unavailable, and package registries did not resolve from the shell. The initial GitHub Actions run passed seven foundation tests against PostgreSQL 17 and Redis and validated 52 OpenAPI paths; dedicated concurrency tests, Mailpit and real browser E2E remain unverified. Production Argon2id was exercised by CI password workflows, but independent configuration verification remains pending.
 
 ## Security limitations before further rollout
 

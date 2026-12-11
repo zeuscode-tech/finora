@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 04 foundation in progress.** No financial engine, statement import, bank connection, reports or checkout is implemented. The repository is private and has no public license.
+Commercial B2B management reporting SaaS. **Stage 04 foundation in progress.** No financial engine, statement import, bank connection, reports or checkout is implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -26,4 +26,4 @@ Registration, verification email, login/logout, password recovery, session revoc
 
 ## Current limitations
 
-Docker startup, PostgreSQL-backed security tests, Mailpit delivery, full E2E, frontend production build and CI must be verified before Stage 04 completion. The test-only SQLite settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
+Docker Compose startup, Mailpit delivery, full browser E2E and responsive rendering remain unverified. GitHub Actions passed PostgreSQL-backed foundation tests and a clean frontend build; see test report. The test-only SQLite settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.

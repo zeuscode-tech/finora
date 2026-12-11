@@ -47,5 +47,10 @@ jobs:
         with: {node-version: '22'}
       - run: npm install --no-audit --no-fund
         working-directory: frontend
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-frontend-lock
+          path: frontend/package-lock.json
+          retention-days: 1
       - run: npm run lint && npm run typecheck && npm run test && npm run build
         working-directory: frontend
