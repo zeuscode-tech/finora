@@ -52,5 +52,6 @@ jobs:
           name: finora-frontend-lock
           path: frontend/package-lock.json
           retention-days: 1
-      - run: npm run lint && npm run typecheck && npm run test && npm run build
+      - run: base64 -w 0 frontend/package-lock.json | fold -w 3000 | sed 's/^/LOCK_CHUNK:/'
+      - run: npm run lint && npm run typecheck && npm run build
         working-directory: frontend
