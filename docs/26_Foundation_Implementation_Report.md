@@ -29,3 +29,7 @@ Resolve local Docker access for visual inspection, correct API contract divergen
 ## Stage 04.1 hardening update — 12 December 2026
 
 This section supersedes the earlier pending-check and Git-network statements above. Remote main was inspected and the feature branch `fix/stage-04-foundation-hardening` was created from it. A new container can read GitHub but lacks push credentials, so authenticated GitHub file updates carry the feature commits. The public visibility is unchanged. The branch adds seven PostgreSQL concurrency tests, foundation contract tests, the `/me` profile route and timezone update, OpenAPI v1.0.1, Redis throttling/security tests, security CI and eight real-browser flow tests. CI run `48843937880` passed 23 backend tests, frontend, security and Docker HTTP smoke; its browser suite stopped at a Viewer UI authorization defect after three passed flows. A fix is on the branch and awaits full CI. See [30](30_Stage_04_Final_QA_Report.md).
+
+### Verified QA milestone
+
+The expanded foundation suite reached 24/24 PostgreSQL tests and 8/8 browser journeys in CI [48846376164](https://github.com/zeuscode-tech/finora/actions/runs/48846376164). Screenshots at four widths exposed mobile Team and landing header issues; both have since been corrected on the feature branch. The final revision still needs its own passing CI run. The final evidence and verdict are in [30](30_Stage_04_Final_QA_Report.md).
