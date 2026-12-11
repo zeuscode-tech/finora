@@ -40,3 +40,9 @@ No application financial models, reports, imports, bank connections, checkout or
 ## Stage 05 gate
 
 The final branch CI result and verified PR/main SHA determine readiness. Do not merge a failing or unverified PR. Stage 05 should start with immutable source records and financial accounts, then deterministic Decimal fixtures and reconciled reporting per Stage 02, without live bank access.
+
+## Final verified verdict — 12 December 2026
+
+**READY FOR STAGE 05 (foundation gate).** PR [#1](https://github.com/zeuscode-tech/finora/pull/1) merged into `main` as `e5b25eee63d8be34cd9ec304cf8ddd74a1d9b639`. The final PR head `f669c3d70e703fab04b6b4db1cb7345c0ceaec10` passed all four jobs in [CI run 48847856852](https://github.com/zeuscode-tech/finora/actions/runs/48847856852): 24 PostgreSQL tests, migration consistency, OpenAPI 58 paths, frontend lint/typecheck/unit/build, security audits, Compose/Mailpit and 8/8 browser workflows. The merge preserves the tested tree. The resulting main-branch CI run is [48848461699](https://github.com/zeuscode-tech/finora/actions/runs/48848461699); its final result is reported separately in that run, not inferred here.
+
+This verdict authorizes starting Stage 05 implementation of the approved financial core; it is not approval for a paid pilot or a claim of operational compliance. Remaining tasks include full accessibility testing, real-user validation, external audit checkpoint, incident exercise and finance-professional review before a paid pilot. Local Docker was unavailable; integration tests ran in GitHub Actions.
