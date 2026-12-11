@@ -4,17 +4,17 @@ Commercial B2B management reporting SaaS. **Stage 04 foundation in progress.** N
 
 ## Stack and prerequisites
 
-Next.js 16 App Router, React 19, TypeScript, Tailwind 4; Django 5.2 LTS, DRF, PostgreSQL 17, Redis, Celery; Docker Compose. Requires Docker Engine/Compose and Node 22/Python 3.12 for noncontainer development. Direct dependencies are pinned in frontend/package.json and backend/requirements.txt. A complete reproducible frontend lockfile is pending registry access; this is a Stage 04 blocker.
+Next.js 16 App Router, React 19, TypeScript, Tailwind 4; Django 5.2 LTS, DRF, PostgreSQL 17, Redis, Celery; Docker Compose. Requires Docker Engine/Compose and Node 22/Python 3.12 for noncontainer development. Direct backend dependencies are pinned in backend/requirements.txt, and frontend/package-lock.json pins the full npm dependency tree. CI and the Dockerfile use `npm ci`.
 
 ## Development
 
-1. `cp .env.example .env` and replace the example Django secret, database and local MinIO passwords. Never commit `.env`.
+1. `cp .env.example .env` and replace the example Django secret and database password. Never commit `.env`.
 2. `docker compose up --build -d`. The frontend is at http://localhost:3000; Mailpit at http://localhost:8025. PostgreSQL, Redis and storage are private Compose services.
 3. `docker compose exec api python manage.py migrate`.
 4. Seed supported reference currencies before company creation: `docker compose exec api python manage.py shell -c "from apps.fx.models import Currency; [Currency.objects.get_or_create(code=c, defaults={'name':n,'minor_units':2}) for c,n in [('USD','US Dollar'),('EUR','Euro'),('GBP','Pound Sterling')]]"`.
 5. `docker compose exec api python manage.py test tests`; frontend `npm run typecheck && npm run build` inside frontend service. Use `docker compose down` to stop. `docker compose down -v` deletes development data and must only be used on disposable local data.
 
-The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally.
+The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally. The local S3Mock image is for development only and has no production security guarantees.
 
 ## Current implementation
 
@@ -26,4 +26,4 @@ Registration, verification email, login/logout, password recovery, session revoc
 
 ## Current limitations
 
-Docker Compose startup, Mailpit delivery, full browser E2E and responsive rendering remain unverified. GitHub Actions passed PostgreSQL-backed foundation tests and a clean frontend build; see test report. The test-only SQLite settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
+Docker Compose startup and Mailpit delivery are being checked by a dedicated GitHub Actions HTTP smoke job; full browser E2E and responsive rendering remain unverified. The earlier GitHub Actions run passed PostgreSQL-backed foundation tests and a clean frontend build; see test report for the latest outcome. The test-only SQLite settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.

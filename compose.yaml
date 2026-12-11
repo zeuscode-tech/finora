@@ -25,12 +25,11 @@ services:
     ports: ["127.0.0.1:8025:8025"]
     networks: [private]
   storage:
-    image: quay.io/minio/minio:RELEASE.2025-02-07T23-21-09Z
-    command: server /data --console-address ':9001'
+    image: adobe/s3mock:5.2.3
     environment:
-      MINIO_ROOT_USER: localdev
-      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-replace-with-local-only-secret}
-    volumes: [objectdata:/data]
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    volumes: [objectdata:/s3mockroot]
     networks: [private]
   api:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
