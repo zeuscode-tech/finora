@@ -1,2 +1,3 @@
 import {TeamPage} from '@/components/org-views';
-export default function Page(){return <TeamPage/>}
+import {OwnerOnly} from '@/components/owner-only';
+export default function Page(){return <OwnerOnly><TeamPage/></OwnerOnly>}

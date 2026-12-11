@@ -1,7 +1,7 @@
 FROM node:22.16.0-alpine
 WORKDIR /app
 COPY frontend/package*.json ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 RUN addgroup -S app && adduser -S app -G app

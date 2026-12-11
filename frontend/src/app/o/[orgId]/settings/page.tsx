@@ -1,2 +1,3 @@
 import {SettingsPage} from '@/components/org-views';
-export default function Page(){return <SettingsPage/>}
+import {OwnerOnly} from '@/components/owner-only';
+export default function Page(){return <OwnerOnly><SettingsPage/></OwnerOnly>}

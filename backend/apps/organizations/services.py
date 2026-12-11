@@ -14,6 +14,18 @@ from apps.fx.models import Currency
 
 ROLES = {"owner", "editor", "viewer"}
 
+def reporting_date(value):
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ValidationError({"reporting_start": "Expected an ISO date (YYYY-MM-DD)."})
+
+def locked_org(org_id):
+    org = Organization.objects.select_for_update().filter(pk=org_id).first()
+    if org is None:
+        raise NotFound("Organization not found.")
+    return org
+
 def membership(user, org_id, *, owner=False):
     member = OrganizationMembership.objects.select_related("organization").filter(organization_id=org_id, user=user, state="active", organization__status="active").first()
     if not member: raise NotFound("Organization not found.")
@@ -37,19 +49,19 @@ def create_org(user, data, request_id):
     if not currency: raise ValidationError({"base_currency": "Unsupported currency."})
     valid_timezone(data.get("timezone"))
     if not data.get("name") or not data.get("reporting_start"): raise ValidationError("Name and reporting start required.")
-    org = Organization.objects.create(name=data["name"], base_currency=currency, timezone=data["timezone"], reporting_start=date.fromisoformat(data["reporting_start"]))
+    org = Organization.objects.create(name=data["name"], base_currency=currency, timezone=data["timezone"], reporting_start=reporting_date(data["reporting_start"]))
     OrganizationMembership.objects.create(organization=org, user=user, role="owner")
     append(organization=org, actor=user, action="organization.created", subject_type="organization", subject_id=org.id, request_id=request_id, after=org_data(org))
     return org
 
 @transaction.atomic
 def update_org(user, org_id, data, request_id):
-    org = Organization.objects.select_for_update().get(pk=org_id)
+    org = locked_org(org_id)
     membership(user, org_id, owner=True)
     before = org_data(org)
     if "timezone" in data: valid_timezone(data["timezone"]); org.timezone = data["timezone"]
     if "name" in data: org.name = data["name"]
-    if "reporting_start" in data: org.reporting_start = date.fromisoformat(data["reporting_start"])
+    if "reporting_start" in data: org.reporting_start = reporting_date(data["reporting_start"])
     # Base-currency mutation is deliberately disabled pending the posting-lock implementation.
     if "base_currency" in data and data["base_currency"] != org.base_currency_id: raise ValidationError({"base_currency": "Cannot change in Stage 04."})
     org.save()
@@ -58,7 +70,7 @@ def update_org(user, org_id, data, request_id):
 
 @transaction.atomic
 def invite(user, org_id, email, role, request_id):
-    org = Organization.objects.select_for_update().get(pk=org_id)
+    org = locked_org(org_id)
     membership(user, org_id, owner=True)
     email = email.strip().lower()
     if role not in ("editor", "viewer") or "@" not in email: raise ValidationError("Invalid invitation.")
@@ -90,7 +102,7 @@ def accept_invite(user, raw, request_id):
 
 @transaction.atomic
 def mutate_member(user, org_id, member_id, *, role=None, revoke=False, request_id):
-    org = Organization.objects.select_for_update().get(pk=org_id)
+    org = locked_org(org_id)
     membership(user, org_id, owner=True)
     target = OrganizationMembership.objects.select_for_update().select_related("user").filter(organization=org, pk=member_id, state="active").first()
     if not target: raise NotFound("Member not found.")
@@ -107,7 +119,7 @@ def mutate_member(user, org_id, member_id, *, role=None, revoke=False, request_i
 
 @transaction.atomic
 def revoke_invite(user, org_id, invitation_id, request_id):
-    org = Organization.objects.select_for_update().get(pk=org_id)
+    org = locked_org(org_id)
     membership(user, org_id, owner=True)
     obj = Invitation.objects.select_for_update().filter(pk=invitation_id, organization=org, accepted_at__isnull=True, revoked_at__isnull=True).first()
     if not obj: raise NotFound("Invitation not found.")
@@ -117,7 +129,7 @@ def revoke_invite(user, org_id, invitation_id, request_id):
 @transaction.atomic
 def transfer_ownership(user, org_id, target_id, password, request_id):
     from django.contrib.auth import authenticate
-    org = Organization.objects.select_for_update().get(pk=org_id)
+    org = locked_org(org_id)
     membership(user, org_id, owner=True)
     if authenticate(username=user.email, password=password) is None: raise PermissionDenied("Reauthentication failed.")
     target = OrganizationMembership.objects.select_for_update().filter(pk=target_id, organization=org, state="active").first()

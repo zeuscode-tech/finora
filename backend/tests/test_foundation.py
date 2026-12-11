@@ -122,3 +122,15 @@ class FoundationTests(TransactionTestCase):
         events=self.client.get(f'/api/v1/organizations/{org}/audit-events').json()
         self.assertEqual(events[0]['action'],'organization.created')
         self.assertEqual(len(events[0]['event_hash']),64)
+
+    def test_invalid_reporting_date_and_missing_org_return_client_errors(self):
+        from uuid import uuid4
+        a=self.create_verified('dates@example.test');self.login(a.email)
+        bad=self.post('/organizations',{'name':'Bad','base_currency':'USD','timezone':'UTC','reporting_start':'2026-02-30'})
+        self.assertEqual(bad.status_code,400,bad.content)
+        org=self.org()
+        response=self.client.patch(f'/api/v1/organizations/{org}',{'reporting_start':'nonsense'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(response.status_code,400,response.content)
+        missing=str(uuid4())
+        self.assertEqual(self.post(f'/organizations/{missing}/invitations',{'email':'test@example.test','role':'viewer'}).status_code,404)
+        self.assertEqual(self.client.patch(f'/api/v1/organizations/{missing}',{'name':'Missing'},content_type='application/json',HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value).status_code,404)
