@@ -11,7 +11,7 @@
 
 ## Actual verification
 
-See [27](27_Stage_04_Test_Report.md). The local shell rejects socket binds and the Docker daemon is unavailable, so local browser screenshots could not be captured. CI run 48766592143 started Compose services, applied migrations, delivered a verification email through Mailpit and tested real HTTP registration, verification, login, company creation, audit and logout. PostgreSQL-backed tests pass 8/8 and the specialized OpenAPI validator accepts 52 paths. Dedicated concurrency tests, browser E2E, responsive screenshots and implemented-contract conformance remain unverified. Production Argon2id was exercised by CI password workflows, but independent configuration verification remains pending.
+See [27](27_Stage_04_Test_Report.md). The local shell rejects socket binds and the Docker daemon is unavailable. CI run 48768041784 started Compose, applied migrations, delivered an email through Mailpit, and passed HTTP registration, verification, login, company creation, audit and logout. PostgreSQL-backed tests pass 10/10 and OpenAPI validation accepts 52 paths. Chromium checked landing → registration navigation, login → organization overview and mobile menu, and captured five screenshots at 1440/1280/768/390 px (GitHub Actions artifact `finora-browser-screenshots`). Dedicated concurrency tests, the other required browser workflows, manual screenshot review and implemented-contract conformance remain unverified. Production Argon2id was exercised by CI password workflows, but independent configuration verification remains pending.
 
 ## Security limitations before further rollout
 
@@ -24,4 +24,4 @@ See [27](27_Stage_04_Test_Report.md). The local shell rejects socket binds and t
 
 ## Next implementation steps
 
-Resolve local Docker access for visual inspection, correct API contract divergences, expand tenant/concurrency security tests, complete Stage 04 forms and audit/security events, then run all eight browser E2E flows and inspect 1440/1280/768/390 screenshots before evaluating Stage 05 readiness.
+Resolve local Docker access for visual inspection, correct API contract divergences, expand concurrency security tests, complete Stage 04 forms and audit/security events, then run the remaining browser E2E flows and manually inspect the 1440/1280/768/390 screenshots against Figma before evaluating Stage 05 readiness.
