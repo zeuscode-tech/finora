@@ -20,6 +20,7 @@ See [27](27_Stage_04_Test_Report.md). The local shell rejects socket binds and t
 - Rate limiting uses cache and fails closed on failure; real Redis-backed tests pending.
 - UI role navigation is gated by `/my-membership`; all actual server authorization must still be independently tested on PostgreSQL. Current organization entitlement is scaffolding only.
 - Detailed API response/schema conformance is incomplete (matrix 28). `10_API_Specification.yaml` remains unchanged; corrections require review and a new ADR.
+- Direct Git network access from this sandbox failed DNS resolution; GitHub API commits and local git commits have different SHAs and histories. Before a future command-line push, fetch `origin/main` in an environment with Git access and align the local checkout without force pushing.
 
 ## Next implementation steps
 
