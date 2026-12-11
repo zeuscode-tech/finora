@@ -7,3 +7,7 @@ When Stage 04 is verified: begin Stage 05 with immutable source, financial accou
 ## Stage 04.1 gate
 
 The feature branch and [PR #1](https://github.com/zeuscode-tech/finora/pull/1) contain hardening changes. OpenAPI v1.0.1 and ADR 0004 are the current implementation contract for foundation endpoints; Stage 02 financial semantics remain authoritative. Do not merge or begin Stage 05 until final CI passes all eight actual browser journeys and any resulting defects are fixed. Organization deletion request is deferred; profile GET/PATCH is implemented. No financial models or integrations were added during hardening. See [30](30_Stage_04_Final_QA_Report.md).
+
+### Post-hardening implementation boundary
+
+Stage 04.1 adds no financial posting. The 24-test PostgreSQL suite and eight browser flows passed on CI revision `cf470a3f`; later mobile fixes await final CI. Once the final branch passes, Stage 05 may implement financial account and immutable transaction models, then calculation fixtures, in the order specified by Stage 02. Finance-professional methodology review remains required before a paid pilot. See [30](30_Stage_04_Final_QA_Report.md).
