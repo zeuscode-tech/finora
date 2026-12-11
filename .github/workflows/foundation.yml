@@ -60,6 +60,15 @@ jobs:
       - run: docker compose exec -T api python manage.py migrate --noinput
       - run: docker compose exec -T api python manage.py shell -c "from apps.fx.models import Currency; Currency.objects.get_or_create(code='USD', defaults={'name':'US Dollar','minor_units':2})"
       - run: python3 tests/smoke/compose_http.py
+      - run: python3 -m pip install playwright==1.65.3
+      - run: python3 -m playwright install --with-deps chromium
+      - run: python3 tests/e2e/browser_smoke.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-browser-screenshots
+          path: tests/e2e/screenshots/
+          retention-days: 3
       - if: always()
         run: docker compose ps && docker compose logs --tail=80 api frontend mail
       - if: always()
