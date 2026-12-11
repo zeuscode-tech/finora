@@ -1,0 +1,23 @@
+# 12 — Roles and permissions
+Fixed role matrix in policy code; no editable Role/Permission DB entities in 1.0. All rights conditioned on active membership, same-tenant object, active entitlement and server-side check at execution time.
+
+| Action | Owner | Editor | Viewer |
+|---|:---:|:---:|:---:|
+| View accounts/transactions/classifications/obligations/reports | ✓ | ✓ | ✓ |
+| Download financial report or transaction export | ✓ | ✓ | ✓ |
+| Create/rename/archive accounts; set opening balance on creation | ✓ | ✓ | — |
+| Upload, map, preview and confirm import | ✓ | ✓ | — |
+| Import rollback (compensating; requires reason) | ✓ | — | — |
+| Manual entry, classification, category, transfer/refund/loan link | ✓ | ✓ | — |
+| Create/edit obligations and settlements | ✓ | ✓ | — |
+| Reconcile balances; manual FX override with reason | ✓ | ✓ | — |
+| Invite/revoke users or invitations; change role | ✓ | — | — |
+| Read audit trail | ✓ | — | — |
+| Change company settings, deletion request, ownership transfer | ✓ | — | — |
+| View own settings/change own locale | ✓ | ✓ | ✓ |
+| Change plan and billing | ✓ | — | — |
+| View import batches and error summaries | ✓ | ✓ | ✓ |
+
+Export is deliberately available to viewer for stakeholder review, with visible label, full audit and restricted download. If pilot customers need viewer without export, that is a research result requiring a new permission model, not undocumented role behavior. Editor can correct financial classifications; every change records reason and version. Financial source records cannot be edited by any role.
+
+Owner creates an invitation for editor/viewer; token stored hashed, email exact match after verified login, one use, 72h expiry, revoke on request. No owner invitation in MVP. Ownership transfer is atomic to an existing active membership after reauthentication; target becomes owner, old owner remains owner until explicit downgrade, preventing zero-owner state. At least one owner enforced by locked organization row. Revoke membership marks inactive, increments tenant authorization revision and invalidates sessions/caches/jobs; shared exports no longer accessible and pending jobs revalidate. User belonging to multiple companies chooses active org; every request includes explicit orgId. Global user profile is distinct from tenant roles. No administrator bypass through public API.

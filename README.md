@@ -1,3 +1,29 @@
 # Finora
 
-Commercial B2B management reporting SaaS. Stage 04 foundation in progress. Source code and current limitations will be added in subsequent commits.
+Commercial B2B management reporting SaaS. **Stage 04 foundation in progress.** No financial engine, statement import, bank connection, reports or checkout is implemented. The repository is private and has no public license.
+
+## Stack and prerequisites
+
+Next.js 16 App Router, React 19, TypeScript, Tailwind 4; Django 5.2 LTS, DRF, PostgreSQL 17, Redis, Celery; Docker Compose. Requires Docker Engine/Compose and Node 22/Python 3.12 for noncontainer development. Direct dependencies are pinned in frontend/package.json and backend/requirements.txt. A complete reproducible frontend lockfile is pending registry access; this is a Stage 04 blocker.
+
+## Development
+
+1. `cp .env.example .env` and replace the example Django secret, database and local MinIO passwords. Never commit `.env`.
+2. `docker compose up --build -d`. The frontend is at http://localhost:3000; Mailpit at http://localhost:8025. PostgreSQL, Redis and storage are private Compose services.
+3. `docker compose exec api python manage.py migrate`.
+4. Seed supported reference currencies before company creation: `docker compose exec api python manage.py shell -c "from apps.fx.models import Currency; [Currency.objects.get_or_create(code=c, defaults={'name':n,'minor_units':2}) for c,n in [('USD','US Dollar'),('EUR','Euro'),('GBP','Pound Sterling')]]"`.
+5. `docker compose exec api python manage.py test tests`; frontend `npm run typecheck && npm run build` inside frontend service. Use `docker compose down` to stop. `docker compose down -v` deletes development data and must only be used on disposable local data.
+
+The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally.
+
+## Current implementation
+
+Registration, verification email, login/logout, password recovery, session revocation, company creation and listing, scoped membership/invitations, role changes/revocation, ownership transfer, audit history. Frontend includes landing/auth/onboarding/empty overview/team/settings/audit shells. Future financial routes are unavailable; no fabricated balances.
+
+## Repository
+
+`backend/` Django modules and tests; `frontend/` Next application; `infrastructure/docker/` images; `docs/product`, `docs/architecture`, `docs/design` prior decisions; `docs/adr` implementation choices; `tests/` contracts and E2E; `.github/workflows` CI. See [Stage 04 report](docs/26_Foundation_Implementation_Report.md) when complete.
+
+## Current limitations
+
+Docker startup, PostgreSQL-backed security tests, Mailpit delivery, full E2E, frontend production build and CI must be verified before Stage 04 completion. The test-only SQLite settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.

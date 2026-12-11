@@ -1,0 +1,3 @@
+# ADR 0002 — Stage 04 API contract reconciliation pending
+
+Status: proposed, not approved. The Stage 02 OpenAPI has 201 success for verification, login, logout and reset actions, while the current implementation returns 200; reset uses `password` while the contract requires `new_password`. Organization and membership list representation differs; ownership transfer contract omits the Stage 02 mandated password reauthentication. We will retain Stage 02 security semantics, document these gaps in matrix 28, and reconcile the OpenAPI and implementation together before Stage 04 acceptance. No financial endpoint returns a fake success.

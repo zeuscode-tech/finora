@@ -1,0 +1,7 @@
+Django==5.2.19
+djangorestframework==3.18.3
+celery==5.7.0
+psycopg[binary]==3.3.8
+redis==8.1.0
+argon2-cffi==25.1.0
+gunicorn==26.2.0

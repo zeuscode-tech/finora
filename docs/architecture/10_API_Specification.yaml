@@ -1,0 +1,3664 @@
+openapi: 3.1.0
+info:
+  title: Finora MVP 1.0 API
+  version: 1.0.0
+  description: Design contract only. Cash-basis management reporting; no live banking in 1.0. All organization routes
+    enforce membership and org-scoped object lookup, including jobs and exports.
+servers:
+- url: https://api.example.invalid/api/v1
+  description: Placeholder; deployment domain not selected
+security:
+- sessionCookie: []
+tags:
+- name: auth
+- name: organizations
+- name: accounts
+- name: transactions
+- name: categories
+- name: transfers
+- name: refunds
+- name: loans
+- name: obligations
+- name: imports
+- name: reconciliation
+- name: reports
+- name: fx
+- name: audit
+- name: settings
+paths:
+  /auth/register:
+    post:
+      tags:
+      - auth
+      summary: Register user
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_register
+      x-required-permission: public
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': &id001
+          description: Validation failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401': &id002
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403': &id003
+          description: Forbidden or entitlement denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404': &id004
+          description: Not found within selected tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409': &id005
+          description: Conflict, duplicate or idempotency mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412': &id006
+          description: Stale If-Match revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422': &id007
+          description: Financial or import invariant failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429': &id008
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                locale:
+                  type: string
+              required:
+              - email
+              - password
+      security: []
+  /auth/verify-email:
+    post:
+      tags:
+      - auth
+      summary: Verify one-time email token
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_verify_email
+      x-required-permission: public
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token:
+                  type: string
+              required:
+              - token
+      security: []
+  /auth/login:
+    post:
+      tags:
+      - auth
+      summary: Create session
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_login
+      x-required-permission: public
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                totp_code:
+                  type: string
+              required:
+              - email
+              - password
+      security: []
+  /auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Destroy current session
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_logout
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/Idempotency'
+  /auth/password/request:
+    post:
+      tags:
+      - auth
+      summary: Request password reset
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_password_request
+      x-required-permission: public
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+              required:
+              - email
+      security: []
+  /auth/password/reset:
+    post:
+      tags:
+      - auth
+      summary: Reset password and revoke sessions
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_auth_password_reset
+      x-required-permission: public
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+              required:
+              - token
+              - new_password
+      security: []
+  /me:
+    get:
+      tags:
+      - auth
+      summary: Current user
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_me
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+    patch:
+      tags:
+      - auth
+      summary: Update profile
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_me
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                locale:
+                  type: string
+                timezone:
+                  type: string
+              required:
+              - locale
+              - timezone
+  /organizations:
+    get:
+      tags:
+      - organizations
+      summary: List my organizations
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - organizations
+      summary: Create company
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                base_currency: &id010
+                  type: string
+                  pattern: ^[A-Z]{3}$
+                timezone:
+                  type: string
+                reporting_start: &id009
+                  type: string
+                  format: date
+              required:
+              - name
+              - base_currency
+              - timezone
+              - reporting_start
+  /organizations/{orgId}:
+    get:
+      tags:
+      - organizations
+      summary: Company details
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+    patch:
+      tags:
+      - organizations
+      summary: Change company settings
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                timezone:
+                  type: string
+                reporting_start: *id009
+              required:
+              - name
+              - timezone
+              - reporting_start
+  /organizations/{orgId}/deletion-request:
+    post:
+      tags:
+      - organizations
+      summary: Request company deletion
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_deletion_request
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                confirmation:
+                  type: string
+                  enum:
+                  - DELETE
+              required:
+              - confirmation
+  /organizations/{orgId}/memberships:
+    get:
+      tags:
+      - organizations
+      summary: List employees
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_memberships
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+  /organizations/{orgId}/memberships/{id}:
+    patch:
+      tags:
+      - organizations
+      summary: Change role or revoke
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_memberships_id
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                role:
+                  type: string
+                  enum:
+                  - owner
+                  - editor
+                  - viewer
+                state:
+                  type: string
+                  enum:
+                  - active
+                  - revoked
+              required:
+              - role
+              - state
+  /organizations/{orgId}/ownership-transfer:
+    post:
+      tags:
+      - organizations
+      summary: Transfer owner rights
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_ownership_transfer
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                target_membership_id: &id014
+                  type: string
+                  format: uuid
+                confirmation:
+                  type: string
+                  enum:
+                  - TRANSFER
+              required:
+              - target_membership_id
+              - confirmation
+  /organizations/{orgId}/invitations:
+    get:
+      tags:
+      - organizations
+      summary: List invitations
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_invitations
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - organizations
+      summary: Invite employee
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_invitations
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  format: email
+                role:
+                  type: string
+                  enum:
+                  - editor
+                  - viewer
+              required:
+              - email
+              - role
+  /organizations/{orgId}/invitations/{id}:
+    delete:
+      tags:
+      - organizations
+      summary: Revoke invitation
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: delete_organizations_orgId_invitations_id
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '204':
+          description: No content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+  /invitations/accept:
+    post:
+      tags:
+      - organizations
+      summary: Accept invitation by token
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_invitations_accept
+      x-required-permission: authenticated
+      x-tenant-isolation: identity-scoped
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                token:
+                  type: string
+              required:
+              - token
+  /organizations/{orgId}/accounts:
+    get:
+      tags:
+      - accounts
+      summary: List financial accounts
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_accounts
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - accounts
+      summary: Create account and opening stock
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_accounts
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - bank
+                  - cash
+                  - processor
+                currency: *id010
+                opening_balance: &id011
+                  type: string
+                  pattern: ^-?\d{1,16}(\.\d{1,8})?$
+                opening_on: *id009
+              required:
+              - name
+              - type
+              - currency
+              - opening_balance
+              - opening_on
+  /organizations/{orgId}/accounts/{id}:
+    get:
+      tags:
+      - accounts
+      summary: Account details
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_accounts_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags:
+      - accounts
+      summary: Rename or archive account
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_accounts_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                state:
+                  type: string
+                  enum:
+                  - active
+                  - archived
+              required:
+              - name
+              - state
+  /organizations/{orgId}/accounts/{id}/balance-snapshots:
+    get:
+      tags:
+      - accounts
+      summary: Observed statement balances
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_accounts_id_balance_snapshots
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - name: cursor
+        in: query
+        schema: &id012
+          type: string
+      - name: limit
+        in: query
+        schema: &id013
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+    post:
+      tags:
+      - accounts
+      summary: Record observed balance
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_accounts_id_balance_snapshots
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                as_of: &id015
+                  type: string
+                  format: date-time
+                amount: *id011
+                source_kind:
+                  type: string
+                  enum:
+                  - statement
+                  - manual
+              required:
+              - as_of
+              - amount
+              - source_kind
+  /organizations/{orgId}/transactions:
+    get:
+      tags:
+      - transactions
+      summary: List posted and pending movements
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_transactions
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: kind
+        in: query
+        schema:
+          type: string
+    post:
+      tags:
+      - transactions
+      summary: Manual cash event
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_transactions
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                account_id: *id014
+                effective_at: *id015
+                amount: *id011
+                currency: *id010
+                description:
+                  type: string
+                reason:
+                  type: string
+              required:
+              - account_id
+              - effective_at
+              - amount
+              - currency
+              - description
+  /organizations/{orgId}/transactions/{id}:
+    get:
+      tags:
+      - transactions
+      summary: Movement with lineage
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_transactions_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+  /organizations/{orgId}/transactions/{id}/classifications:
+    post:
+      tags:
+      - transactions
+      summary: Replace classification with new revision
+      description: Signed allocations must sum to transaction amount, share sign, and refer to compatible kinds
+        and same-tenant categories. No historical revision mutation.
+      operationId: post_organizations_orgId_transactions_id_classifications
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationResult'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassificationWrite'
+  /organizations/{orgId}/transactions/{id}/void:
+    post:
+      tags:
+      - transactions
+      summary: Void manual event via compensating event
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_transactions_id_void
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+              required:
+              - reason
+  /organizations/{orgId}/categories:
+    get:
+      tags:
+      - categories
+      summary: List categories
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_categories
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: kind
+        in: query
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - categories
+      summary: Create category
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_categories
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                kind: &id017
+                  type: string
+                  enum:
+                  - operating_revenue
+                  - operating_expense
+                  - nonoperating_cash
+                  - transfer
+                  - loan_principal
+                  - owner_equity
+                  - asset_purchase
+                  - refund_revenue
+                  - refund_expense
+              required:
+              - name
+              - kind
+  /organizations/{orgId}/categories/{id}:
+    patch:
+      tags:
+      - categories
+      summary: Rename/archive category
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_categories_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                archived:
+                  type: boolean
+              required:
+              - name
+              - archived
+  /organizations/{orgId}/transfers:
+    get:
+      tags:
+      - transfers
+      summary: List matched transfers
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_transfers
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+    post:
+      tags:
+      - transfers
+      summary: Match two account legs
+      description: Both legs same tenant, different accounts, opposite signs, not previously matched; optional positive
+        actual rate.
+      operationId: post_organizations_orgId_transfers
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                from_transaction_id: *id014
+                to_transaction_id: *id014
+                actual_rate: &id016
+                  type: string
+                  pattern: ^\d{1,16}(\.\d{1,8})?$
+              required:
+              - from_transaction_id
+              - to_transaction_id
+  /organizations/{orgId}/transfers/{id}:
+    delete:
+      tags:
+      - transfers
+      summary: Unmatch transfer with audit event
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: delete_organizations_orgId_transfers_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '204':
+          description: No content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+  /organizations/{orgId}/refunds:
+    get:
+      tags:
+      - refunds
+      summary: List linked refunds
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_refunds
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+    post:
+      tags:
+      - refunds
+      summary: Link customer/supplier refund
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_refunds
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                original_transaction_id: *id014
+                refund_transaction_id: *id014
+                amount_original_currency: *id016
+                kind:
+                  type: string
+                  enum:
+                  - customer
+                  - supplier
+              required:
+              - original_transaction_id
+              - refund_transaction_id
+              - amount_original_currency
+              - kind
+  /organizations/{orgId}/refunds/{id}:
+    delete:
+      tags:
+      - refunds
+      summary: Unlink refund with audit event
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: delete_organizations_orgId_refunds_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '204':
+          description: No content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+  /organizations/{orgId}/loans:
+    get:
+      tags:
+      - loans
+      summary: List tracked loans
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_loans
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - loans
+      summary: Create loan register
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_loans
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                direction:
+                  type: string
+                  enum:
+                  - borrowed
+                  - lent
+                currency: *id010
+                opening_principal: *id016
+              required:
+              - name
+              - direction
+              - currency
+              - opening_principal
+  /organizations/{orgId}/loans/{id}:
+    get:
+      tags:
+      - loans
+      summary: Loan and classified principal events
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_loans_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags:
+      - loans
+      summary: Rename/close zero-balance loan
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_loans_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                  - open
+                  - closed
+              required:
+              - name
+              - status
+  /organizations/{orgId}/obligations:
+    get:
+      tags:
+      - obligations
+      summary: List commitments
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_obligations
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: direction
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+    post:
+      tags:
+      - obligations
+      summary: Create commitment
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_obligations
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Obligation'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                direction:
+                  type: string
+                  enum:
+                  - receivable
+                  - payable
+                counterparty:
+                  type: string
+                currency: *id010
+                total_amount: *id016
+                due_on: *id009
+              required:
+              - direction
+              - counterparty
+              - currency
+              - total_amount
+  /organizations/{orgId}/obligations/{id}:
+    get:
+      tags:
+      - obligations
+      summary: Commitment with settlements
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_obligations_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Obligation'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags:
+      - obligations
+      summary: Edit due date or cancel unallocated commitment
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_obligations_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Obligation'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                due_on: *id009
+                status:
+                  type: string
+                  enum:
+                  - cancelled
+              required:
+              - due_on
+              - status
+  /organizations/{orgId}/obligations/{id}/settlements:
+    post:
+      tags:
+      - obligations
+      summary: Link partial or full settlement
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_obligations_id_settlements
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                transaction_id: *id014
+                classification_revision:
+                  type: integer
+                classification_component_no:
+                  type: integer
+                amount_obligation_currency: *id016
+                actual_rate: *id016
+              required:
+              - transaction_id
+              - classification_revision
+              - classification_component_no
+              - amount_obligation_currency
+  /organizations/{orgId}/settlements/{id}:
+    delete:
+      tags:
+      - obligations
+      summary: Reverse allocation with audit event
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: delete_organizations_orgId_settlements_id
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '204':
+          description: No content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+  /organizations/{orgId}/import-mappings:
+    get:
+      tags:
+      - imports
+      summary: List templates
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_import_mappings
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+    post:
+      tags:
+      - imports
+      summary: Create immutable mapping version
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_import_mappings
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mapping'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: &id018
+                  type: string
+                format: &id019
+                  type: string
+                  enum:
+                  - csv
+                  - xlsx
+                column_map: &id020
+                  type: object
+                  additionalProperties:
+                    type: string
+                date_format: &id021
+                  type: string
+                decimal_separator: &id022
+                  type: string
+                sign_convention: &id023
+                  type: string
+              required:
+              - name
+              - format
+              - column_map
+              - date_format
+              - decimal_separator
+              - sign_convention
+  /organizations/{orgId}/imports:
+    get:
+      tags:
+      - imports
+      summary: List import batches
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_imports
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+      - name: status
+        in: query
+        schema:
+          type: string
+    post:
+      tags:
+      - imports
+      summary: Upload quarantine file
+      description: CSV/XLSX only; <=10 MiB, <=20,000 rows, <=20 columns. Content sniffing and asynchronous quarantine
+        parse.
+      operationId: post_organizations_orgId_imports
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                account_id: *id014
+                file:
+                  type: string
+                  format: binary
+              required:
+              - account_id
+              - file
+  /organizations/{orgId}/imports/{id}:
+    get:
+      tags:
+      - imports
+      summary: Batch status and error counts
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_imports_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+  /organizations/{orgId}/imports/{id}/preview:
+    post:
+      tags:
+      - imports
+      summary: Apply mapping and preview
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_imports_id_preview
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                mapping_id: *id014
+                inline_mapping:
+                  $ref: '#/components/schemas/Mapping'
+              required:
+              - mapping_id
+              - inline_mapping
+    get:
+      tags:
+      - imports
+      summary: Paginated preview/errors
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_imports_id_preview
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+  /organizations/{orgId}/imports/{id}/confirm:
+    post:
+      tags:
+      - imports
+      summary: Confirm import
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_imports_id_confirm
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                accepted_row_count:
+                  type: integer
+                  minimum: 0
+                duplicate_policy:
+                  type: string
+                  enum:
+                  - skip_and_report
+              required:
+              - accepted_row_count
+              - duplicate_policy
+  /organizations/{orgId}/imports/{id}/rollback:
+    post:
+      tags:
+      - imports
+      summary: Auditable compensating rollback
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_imports_id_rollback
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+              required:
+              - reason
+  /organizations/{orgId}/reconciliations:
+    get:
+      tags:
+      - reconciliation
+      summary: List reconciliations
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_reconciliations
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+    post:
+      tags:
+      - reconciliation
+      summary: Calculate and save check
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_reconciliations
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reconciliation'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                account_id: *id014
+                period_start: *id015
+                period_end: *id015
+                observed_closing: *id011
+                snapshot_id: *id014
+              required:
+              - account_id
+              - period_start
+              - period_end
+              - observed_closing
+  /organizations/{orgId}/dashboard:
+    get:
+      tags:
+      - reports
+      summary: Management overview
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_dashboard
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+  /organizations/{orgId}/reports/cash-flow:
+    get:
+      tags:
+      - reports
+      summary: Get cash-flow report
+      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
+        reasons are mandatory. Export uses same canonical query and data revision.
+      operationId: get_organizations_orgId_reports_cash_flow
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialReport'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+  /organizations/{orgId}/reports/operating-result:
+    get:
+      tags:
+      - reports
+      summary: Get operating-result report
+      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
+        reasons are mandatory. Export uses same canonical query and data revision.
+      operationId: get_organizations_orgId_reports_operating_result
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialReport'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+  /organizations/{orgId}/reports/obligations:
+    get:
+      tags:
+      - reports
+      summary: Get obligations report
+      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
+        reasons are mandatory. Export uses same canonical query and data revision.
+      operationId: get_organizations_orgId_reports_obligations
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialReport'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: account_id
+        in: query
+        schema: *id014
+  /organizations/{orgId}/reports/exports:
+    post:
+      tags:
+      - reports
+      summary: Queue report export
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_reports_exports
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                type:
+                  type: string
+                  enum:
+                  - cash-flow
+                  - operating-result
+                  - obligations
+                period:
+                  $ref: '#/components/schemas/Period'
+                format:
+                  type: string
+                  enum:
+                  - csv
+                  - pdf
+                expected_data_revision:
+                  type: integer
+              required:
+              - type
+              - period
+              - format
+              - expected_data_revision
+  /organizations/{orgId}/reports/exports/{id}:
+    get:
+      tags:
+      - reports
+      summary: Export job and short-lived signed download URL
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_reports_exports_id
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+  /organizations/{orgId}/exchange-rates:
+    get:
+      tags:
+      - fx
+      summary: Reference and override rates
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_exchange_rates
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from_currency
+        in: query
+        schema: *id010
+      - name: to_currency
+        in: query
+        schema: *id010
+      - name: effective_on
+        in: query
+        schema: *id009
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+  /organizations/{orgId}/exchange-rates/overrides:
+    post:
+      tags:
+      - fx
+      summary: Create reasoned manual rate for selected transaction
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_exchange_rates_overrides
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rate'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                transaction_id: *id014
+                rate: *id016
+                rate_on: *id009
+                reason:
+                  type: string
+                  minLength: 10
+              required:
+              - transaction_id
+              - rate
+              - rate_on
+              - reason
+  /organizations/{orgId}/audit-events:
+    get:
+      tags:
+      - audit
+      summary: Read audit trail
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_audit_events
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema: *id012
+      - name: limit
+        in: query
+        schema: *id013
+      - name: from
+        in: query
+        schema: *id009
+      - name: to_exclusive
+        in: query
+        schema: *id009
+      - name: subject_id
+        in: query
+        schema: *id014
+      - name: action
+        in: query
+        schema:
+          type: string
+  /organizations/{orgId}/settings:
+    get:
+      tags:
+      - settings
+      summary: Organization and user settings
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: get_organizations_orgId_settings
+      x-required-permission: viewer
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+    patch:
+      tags:
+      - settings
+      summary: Update company display settings
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: patch_organizations_orgId_settings
+      x-required-permission: owner
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                timezone:
+                  type: string
+                reporting_start: *id009
+                notification_email:
+                  type: boolean
+              required:
+              - timezone
+              - reporting_start
+              - notification_email
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: finora_session
+      description: HttpOnly Secure SameSite=Lax server session; unsafe requests require X-CSRFToken header.
+  parameters:
+    OrgId:
+      name: orgId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Idempotency:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+      description: Unique per organization, endpoint, actor and semantic request; same payload returns same result
+        for 24h, changed payload 409.
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Current resource revision ETag; stale revision 412.
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id: *id014
+        details:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+            required:
+            - field
+            - code
+      required:
+      - code
+      - message
+      - request_id
+    ListMeta:
+      type: object
+      additionalProperties: false
+      properties:
+        next_cursor:
+          type: string
+        data_revision:
+          type: integer
+      required: []
+    Status:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+        id: *id014
+      required:
+      - status
+    Money:
+      type: object
+      additionalProperties: false
+      properties:
+        amount: *id011
+        currency: *id010
+      required:
+      - amount
+      - currency
+    Period:
+      type: object
+      additionalProperties: false
+      properties:
+        from: *id009
+        to_exclusive: *id009
+      required:
+      - from
+      - to_exclusive
+    Page:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+        meta:
+          $ref: '#/components/schemas/ListMeta'
+      required:
+      - items
+      - meta
+    Empty:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        email:
+          type: string
+          format: email
+        verified:
+          type: boolean
+        locale:
+          type: string
+        timezone:
+          type: string
+      required:
+      - id
+      - email
+      - verified
+    Organization:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        base_currency: *id010
+        timezone:
+          type: string
+        reporting_start: *id009
+        data_revision:
+          type: integer
+      required:
+      - id
+      - name
+      - base_currency
+      - timezone
+      - reporting_start
+    Membership:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        user_id: *id014
+        role:
+          type: string
+          enum:
+          - owner
+          - editor
+          - viewer
+        state:
+          type: string
+          enum:
+          - active
+          - revoked
+      required:
+      - id
+      - user_id
+      - role
+      - state
+    Invitation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - editor
+          - viewer
+        expires_at: *id015
+        state:
+          type: string
+      required:
+      - id
+      - email
+      - role
+      - expires_at
+    Account:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        name:
+          type: string
+          maxLength: 160
+        type:
+          type: string
+          enum:
+          - bank
+          - cash
+          - processor
+        currency: *id010
+        state:
+          type: string
+          enum:
+          - active
+          - archived
+        opening_balance:
+          $ref: '#/components/schemas/Money'
+        opening_on: *id009
+      required:
+      - id
+      - name
+      - type
+      - currency
+      - state
+    Transaction:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        account_id: *id014
+        effective_at: *id015
+        amount: *id011
+        currency: *id010
+        description:
+          type: string
+          maxLength: 500
+        status:
+          type: string
+          enum:
+          - posted
+          - pending
+          - voided
+        current_revision:
+          type: integer
+        source_id: *id014
+        classification_state:
+          type: string
+          enum:
+          - unclassified
+          - classified
+          - partial
+      required:
+      - id
+      - account_id
+      - effective_at
+      - amount
+      - currency
+      - status
+      - current_revision
+    Category:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        name:
+          type: string
+          maxLength: 120
+        kind: *id017
+        archived:
+          type: boolean
+      required:
+      - id
+      - name
+      - kind
+    Transfer:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        from_transaction_id: *id014
+        to_transaction_id: *id014
+        actual_rate: *id016
+        state:
+          type: string
+          enum:
+          - matched
+          - unmatched
+      required:
+      - id
+      - from_transaction_id
+      - to_transaction_id
+      - state
+    Refund:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        original_transaction_id: *id014
+        refund_transaction_id: *id014
+        amount_original_currency: *id016
+        kind:
+          type: string
+          enum:
+          - customer
+          - supplier
+      required:
+      - id
+      - original_transaction_id
+      - refund_transaction_id
+      - amount_original_currency
+      - kind
+    Loan:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        name:
+          type: string
+        direction:
+          type: string
+          enum:
+          - borrowed
+          - lent
+        currency: *id010
+        opening_principal: *id016
+        principal_outstanding: *id016
+      required:
+      - id
+      - name
+      - direction
+      - currency
+    Obligation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        direction:
+          type: string
+          enum:
+          - receivable
+          - payable
+        counterparty:
+          type: string
+        currency: *id010
+        total_amount: *id016
+        outstanding_amount: *id016
+        due_on: *id009
+        status:
+          type: string
+          enum:
+          - open
+          - partially_settled
+          - settled
+          - cancelled
+      required:
+      - id
+      - direction
+      - currency
+      - total_amount
+      - outstanding_amount
+      - status
+    Settlement:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        obligation_id: *id014
+        transaction_id: *id014
+        classification_revision:
+          type: integer
+        classification_component_no:
+          type: integer
+        amount_obligation_currency: *id016
+        actual_rate: *id016
+      required:
+      - id
+      - obligation_id
+      - transaction_id
+      - amount_obligation_currency
+    ImportBatch:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        account_id: *id014
+        status:
+          type: string
+          enum:
+          - uploaded
+          - previewed
+          - confirmed
+          - processing
+          - completed
+          - completed_with_errors
+          - failed
+          - rolled_back
+        sha256:
+          type: string
+        row_count:
+          type: integer
+        successful_rows:
+          type: integer
+        error_rows:
+          type: integer
+        expires_at: *id015
+      required:
+      - id
+      - account_id
+      - status
+    ImportPreview:
+      type: object
+      additionalProperties: false
+      properties:
+        batch_id: *id014
+        mapping_id: *id014
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              row_no:
+                type: integer
+              date: *id009
+              amount: *id011
+              description:
+                type: string
+              duplicate:
+                type: boolean
+              error_code:
+                type: string
+            required:
+            - row_no
+        warnings:
+          type: array
+          items:
+            type: string
+        next_cursor:
+          type: string
+      required:
+      - batch_id
+      - rows
+    Mapping:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        name: *id018
+        format: *id019
+        column_map: *id020
+        locale:
+          type: string
+        date_format: *id021
+        decimal_separator: *id022
+        sign_convention: *id023
+        version:
+          type: integer
+      required:
+      - id
+      - name
+      - format
+      - column_map
+      - locale
+      - date_format
+      - decimal_separator
+      - sign_convention
+    Reconciliation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        account_id: *id014
+        period:
+          $ref: '#/components/schemas/Period'
+        opening_amount: *id011
+        expected_closing: *id011
+        observed_closing: *id011
+        variance: *id011
+        state:
+          type: string
+          enum:
+          - reconciled
+          - unreconciled
+          - incomplete
+        data_revision:
+          type: integer
+      required:
+      - id
+      - account_id
+      - period
+      - expected_closing
+      - observed_closing
+      - variance
+      - state
+    Rate:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        from_currency: *id010
+        to_currency: *id010
+        effective_on: *id009
+        published_at: *id015
+        provider:
+          type: string
+        rate: *id016
+        kind:
+          type: string
+          enum:
+          - reference
+          - actual
+          - manual
+        reason:
+          type: string
+      required:
+      - from_currency
+      - to_currency
+      - effective_on
+      - provider
+      - rate
+      - kind
+    FinancialReport:
+      type: object
+      additionalProperties: false
+      properties:
+        period:
+          $ref: '#/components/schemas/Period'
+        currency: *id010
+        cash_inflow: *id011
+        cash_outflow: *id011
+        cash_net: *id011
+        operating_revenue: *id011
+        operating_expense: *id011
+        operating_surplus: *id011
+        margin_percent:
+          oneOf:
+          - *id011
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        reason_codes:
+          type: array
+          items:
+            type: string
+        data_revision:
+          type: integer
+        policy_version:
+          type: string
+        lineage:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              transaction_id: *id014
+              classification_revision:
+                type: integer
+              fx_snapshot_id: *id014
+            required:
+            - transaction_id
+            - classification_revision
+      required:
+      - period
+      - currency
+      - status
+      - data_revision
+      - policy_version
+      - reason_codes
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        occurred_at: *id015
+        actor_id: *id014
+        action:
+          type: string
+        subject_type:
+          type: string
+        subject_id: *id014
+        request_id: *id014
+      required:
+      - id
+      - occurred_at
+      - action
+      - subject_type
+      - subject_id
+    Settings:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+        timezone:
+          type: string
+        reporting_start: *id009
+        notification_email:
+          type: boolean
+      required: []
+    ClassificationWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_revision:
+          type: integer
+          minimum: 0
+        allocations:
+          type: array
+          minItems: 1
+          items: &id024
+            type: object
+            additionalProperties: false
+            properties:
+              component_no:
+                type: integer
+                minimum: 1
+              amount: *id011
+              kind:
+                type: string
+                enum:
+                - operating_revenue
+                - operating_expense
+                - nonoperating_cash
+                - transfer
+                - loan_principal
+                - owner_equity
+                - asset_purchase
+                - refund_revenue
+                - refund_expense
+                - unclassified
+              category_id: *id014
+              loan_id: *id014
+            required:
+            - component_no
+            - amount
+            - kind
+        reason:
+          type: string
+          maxLength: 500
+      required:
+      - expected_revision
+      - allocations
+    ClassificationResult:
+      type: object
+      additionalProperties: false
+      properties:
+        transaction:
+          $ref: '#/components/schemas/Transaction'
+        revision:
+          type: integer
+        allocations:
+          type: array
+          items: *id024
+      required:
+      - transaction
+      - revision
+      - allocations
+    Dashboard:
+      type: object
+      additionalProperties: false
+      properties:
+        report:
+          $ref: '#/components/schemas/FinancialReport'
+        account_balances:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              account_id: *id014
+              amount: *id011
+              currency: *id010
+              reconciled:
+                type: boolean
+            required:
+            - account_id
+            - amount
+            - currency
+        obligations_due:
+          type: array
+          items:
+            $ref: '#/components/schemas/Obligation'
+      required:
+      - report
+      - account_balances
+      - obligations_due
+    ExportJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id014
+        status:
+          type: string
+          enum:
+          - queued
+          - processing
+          - ready
+          - failed
+          - expired
+        data_revision:
+          type: integer
+        expires_at: *id015
+      required:
+      - id
+      - status
+      - data_revision
+x-conventions:
+  pagination: Opaque cursor, stable sort (effective_at,id) or (created_at,id), limit<=100; tenant scoped; expired
+    cursor 400.
+  time: UTC ISO 8601 timestamps; [from,to_exclusive) on organization-local dates converted to UTC with timezone-aware
+    DST boundaries.
+  money: Decimal strings and ISO 4217 uppercase currency; account-native amounts only; never JSON numbers for money/rates.
+  idempotency: POST mutation and multipart upload require Idempotency-Key except login/token flows; 24-hour persisted
+    key+request hash; 409 on changed payload; DB uniqueness remains permanent.
+  concurrency: If-Match required for PATCH, DELETE and revision-sensitive POST; 412 stale. Consistent data_revision
+    on reports and exports.
+  validation: UUID path, same-org FK, positive rates and allocation amounts, finite decimals, supported currency
+    exponent, max lengths, date bounds, account currency, cross-row sums enforced server-side.
+  errors: Error JSON code/message/request_id/details; no sensitive source values. 422 financial invariant, 409 duplicate,
+    403 no permission, 404 resource not in tenant.
+  csrf: Session cookie auth; unsafe requests require CSRF token, origin checks.
+  rate_limit: IP and principal throttles for auth/uploads/exports, with Retry-After on 429.

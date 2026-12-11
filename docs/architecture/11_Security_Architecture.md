@@ -1,0 +1,30 @@
+# 11 — Security architecture and threat model
+Design controls, not a compliance certification. Production use requires jurisdiction-specific legal/security review.
+
+## Identity and authorization
+Django server sessions in opaque `Secure; HttpOnly; SameSite=Lax` cookie; CSRF token + Origin/Referer validation on unsafe methods. Session ID rotated at login, reset, privilege changes; idle 12h, absolute 7d proposed, revoke all on password reset or account compromise. Password Argon2id with managed pepper if feasible; email verification required before company creation; one-use hashed verification and reset tokens with 30-minute expiry; no account-enumerating response. Optional TOTP 2FA with encrypted recovery codes and rate-limited verification; stronger owner requirement before paid pilot considered. No refresh token because session architecture chosen. Rate limit by IP + account + tenant with Redis; fail closed on sensitive login/invite/export actions when rate limiter unavailable. Internal service-to-service worker credentials do not grant user rights; workers recheck membership and revision.
+
+Owner/editor/viewer policy centralized in service authorization; all queryset filters include organization_id. FK composite organization checks protect writes; object ID alone never authorizes access. No implicit organization in session for API writes. Current company in frontend is convenience only. Viewer export allowed with auditable event per Stage 01; optional owner revocation of export right is deferred (would add role). Membership revocation invalidates caches and active organization sessions immediately via DB policy check. Last active owner cannot be removed or downgraded. See 12.
+
+## Data handling
+TLS end-to-end; managed database encryption at rest plus application envelope encryption for connector tokens and potentially high-sensitivity raw financial files. Keys in dedicated secret/KMS system with versioned rotation; never in repo, logs, Redis payload or user-visible errors. Private object storage, organization-key prefix plus DB authorization and short-lived signed URL only after current membership check. Parser consumes streamed bounded file, runs with no outbound network and restricted CPU/memory; XLSX formulas, macros, external links and embedded files rejected. Exports are private, short-lived and annotated with query/data_revision; formula injection neutralized in CSV fields. No client-side persistent storage of financial statements. Redis TTL, no raw transaction data in task payload/cache; cache keys include organization + actor/role + revision; invalidate on classification, membership and FX changes. Logs contain request ID, codes, timing and hash references only; scrub email and bank details.
+
+Audit events include actor, action, subject, request ID, before/after digests and chained digest, written in same DB transaction; regular external append-only checkpoints/alerting. Tamper evidence is not absolute protection from DB superuser; least-privilege access and offsite copies needed. Secrets/tokens revoked on disconnect and deletion; client only sees masked connector metadata. Backup encrypted, separate credentials, daily full + PITR WAL target RPO 1h/RTO 4h (hypotheses); monthly isolated restoration drill, every release before pilot. Deletion: block access immediately, revoke tokens, scheduled purge and backup expiry according to reviewed retention policy. Incident response: alert, contain, preserve forensic logs, rotate credentials, assess scope and required notification with counsel, restore, retrospective. Never assert GDPR/SOC 2 completion.
+
+## Threat model
+| Threat | Entry | Controls and validation |
+|---|---|---|
+| Cross-tenant leak/BOLA | forged orgId/object UUID or export job | DB composite FK, scoped queryset, service permission, cross-org API/worker tests |
+| Account takeover | credential stuffing, reset token | Argon2id, throttles, optional TOTP, one-use tokens, session revoke, login alert |
+| Malicious import | XLSX zip bomb, formula, links, CSV injection | byte/row/ratio caps, streaming parse, reject formulas/macros/links, sandbox worker, export escaping |
+| Financial tampering | classification edits or rollback | optimistic revision, immutable source, maker audit, provenance, reconciliations and alerts |
+| Duplicate/racing imports | repeated upload and concurrent confirm | permanent source uniqueness + account lock + idempotency key + retry tests |
+| Sensitive log exposure | web, worker, exception | structured allowlist, no raw payload/token, redaction tests and restricted log access |
+| Unauthorized export | stale download link, revoked viewer | current membership check at URL mint, one-use/short TTL, private storage, audit, revoke job access |
+| Token theft (1.1) | DB, worker, webhook | envelope encryption/KMS, limited scopes, webhook HMAC/time window, rotate/revoke, no token in Redis |
+| Task impersonation | Celery message with guessed org ID | trusted queue ACL, signed or DB-recorded task ID, worker DB actor revalidation, narrow payload |
+| Cache crossover | shared cache key | tenant + actor + role + revision key, strict TTL, negative authorization tests |
+| CSRF/XSS | cross-site form, untrusted statement text | CSRF and Origin checks, output encoding, CSP, sanitized downloads, no arbitrary HTML |
+
+## Security release gates
+Independent cross-org tests for every object and async export; restore drill; secret scan and dependency audit; security review of parser and all financial mutations; incident runbook; deletion dry-run; signed and time-bounded export verification. Threat model reviewed when integrations go live.
