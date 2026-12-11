@@ -25,3 +25,7 @@ See [27](27_Stage_04_Test_Report.md). The local shell rejects socket binds and t
 ## Next implementation steps
 
 Resolve local Docker access for visual inspection, correct API contract divergences, expand concurrency security tests, complete Stage 04 forms and audit/security events, then run the remaining browser E2E flows and manually inspect the 1440/1280/768/390 screenshots against Figma before evaluating Stage 05 readiness.
+
+## Stage 04.1 hardening update — 12 December 2026
+
+This section supersedes the earlier pending-check and Git-network statements above. Remote main was inspected and the feature branch `fix/stage-04-foundation-hardening` was created from it. A new container can read GitHub but lacks push credentials, so authenticated GitHub file updates carry the feature commits. The public visibility is unchanged. The branch adds seven PostgreSQL concurrency tests, foundation contract tests, the `/me` profile route and timezone update, OpenAPI v1.0.1, Redis throttling/security tests, security CI and eight real-browser flow tests. CI run `48843937880` passed 23 backend tests, frontend, security and Docker HTTP smoke; its browser suite stopped at a Viewer UI authorization defect after three passed flows. A fix is on the branch and awaits full CI. See [30](30_Stage_04_Final_QA_Report.md).
