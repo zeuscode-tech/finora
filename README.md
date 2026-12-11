@@ -27,3 +27,7 @@ Registration, verification email, login/logout, password recovery, session revoc
 ## Current limitations
 
 GitHub Actions runs the full Docker Compose stack and a real HTTP flow through frontend, API, database and Mailpit. Run 48768041784 also passed a Chromium smoke and captured five responsive screenshots (artifact `finora-browser-screenshots`). The local machine does not have a working Docker daemon. Seven further browser acceptance flows and manual screenshot review remain unverified. The local SQLite test settings deliberately do not establish PostgreSQL correctness or production Argon2id behavior; CI uses PostgreSQL. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
+
+### Stage 04.1 quality gate
+
+Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`. Backend tests run against PostgreSQL and Redis in `.github/workflows/foundation.yml`; Compose smoke uses real Mailpit and Chromium. The new `tests/e2e/foundation_flows.py` covers registration, company switching, Editor/Viewer invitations, revocation, password reset, mobile onboarding and forged tenant access. Its final passing CI result is required before Stage 05. See `docs/30_Stage_04_Final_QA_Report.md` for evidence and limitations. Local Docker was unavailable in the QA container; use `docker compose up -d --build` in a Docker-capable environment.
