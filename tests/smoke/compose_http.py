@@ -7,8 +7,8 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:3000"
-MAIL = "http://127.0.0.1:8025"
+BASE = "http://localhost:3000"
+MAIL = "http://localhost:8025"
 cookies = http.cookiejar.CookieJar()
 client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
 
