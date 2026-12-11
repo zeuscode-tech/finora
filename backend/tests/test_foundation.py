@@ -191,6 +191,9 @@ class FoundationTests(TransactionTestCase):
         for _ in range(6):
             self.assertEqual(self.post('/auth/login',{'email':user.email,'password':'wrong'}).status_code,400)
         self.assertEqual(self.post('/auth/login',{'email':user.email,'password':'wrong'}).status_code,429)
+        for _ in range(6):
+            self.assertEqual(self.post('/auth/password/request',{'email':user.email}).status_code,200)
+        self.assertEqual(self.post('/auth/password/request',{'email':user.email}).status_code,429)
         with patch('apps.identity.services.cache.add',side_effect=ConnectionError('private test failure')):
             self.assertEqual(self.post('/auth/password/request',{'email':'failure-test@example.test'}).status_code,503)
 
