@@ -334,7 +334,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
   /auth/password/request:
     post:
       tags:
@@ -462,7 +461,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
       requestBody:
         required: true
         content:
@@ -475,7 +473,6 @@ paths:
                   type: string
                 timezone:
                   type: string
-              required:
   /organizations:
     get:
       tags:
@@ -624,7 +621,6 @@ paths:
                 timezone:
                   type: string
                 reporting_start: *id009
-              required:
   /organizations/{orgId}/deletion-request:
     post:
       tags:
@@ -920,7 +916,6 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
       requestBody:
         required: true
         content:
