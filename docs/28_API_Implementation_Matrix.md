@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.5 (60 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan operations and four FX operations are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.6 (61 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping and one guarded import retry operations are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -54,15 +54,16 @@ Updated for OpenAPI v1.0.5 (60 paths) and PostgreSQL contract tests. Implemented
 | `PATCH /organizations/{orgId}/obligations/{id}` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/obligations/{id}/settlements` | Planned Stage 05 | — |
 | `DELETE /organizations/{orgId}/settlements/{id}` | Deferred / unimplemented | — |
-| `GET /organizations/{orgId}/import-mappings` | Deferred / unimplemented | — |
-| `POST /organizations/{orgId}/import-mappings` | Deferred / unimplemented | — |
-| `GET /organizations/{orgId}/imports` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/imports` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/imports/{id}` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/imports/{id}/preview` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/imports/{id}/preview` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/imports/{id}/confirm` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/imports/{id}/rollback` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/import-mappings` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/import-mappings` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `GET /organizations/{orgId}/imports` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/imports` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `GET /organizations/{orgId}/imports/{id}` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/imports/{id}/preview` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `GET /organizations/{orgId}/imports/{id}/preview` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/imports/{id}/confirm` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/imports/{id}/rollback` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `POST /organizations/{orgId}/imports/{id}/retry` | Implemented, guarded infrastructure retry | [ADR 0009](adr/0009-statement-imports.md). |
 | `GET /organizations/{orgId}/reconciliations` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/reconciliations` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/dashboard` | Planned Stage 05 | — |

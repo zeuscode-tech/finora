@@ -191,3 +191,5 @@
 
 .fx-panel, .fx-panel article, .fx-panel code, .finance-dialog { overflow-wrap: anywhere; min-width:0; }
 .fx-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:1rem;margin:1rem 0}.fx-panel details{margin-top:.8rem}.fx-panel summary{cursor:pointer;font-weight:600}.fx-panel details p{margin:.45rem 0}
+
+.import-form{display:grid;gap:1rem}.import-form label,.import-row label,.finance-dialog label{display:grid;gap:.3rem}.import-form input:not([type=checkbox]),.import-row input,.finance-dialog input:not([type=checkbox]){border:1px solid var(--border,#cbd5e1);border-radius:.5rem;padding:.55rem;background:var(--surface,#fff);color:inherit;min-width:0;max-width:100%}.import-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:.8rem}.import-row{border-top:1px solid #cbd5e1;padding:.8rem 0;overflow-wrap:anywhere}.import-form input:focus-visible,.import-row input:focus-visible{outline:2px solid #385db1}

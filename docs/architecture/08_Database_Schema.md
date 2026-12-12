@@ -76,3 +76,7 @@ Mermaid labels for two Transfer→Transaction edges are semantic; physical const
 
 ## Stage 05.3 reconciliation
 [ADR 0007](../adr/0007-financial-relationships.md) refines the design's transfer/refund unique keys to **active** relationships and pins refunds to a specific immutable original allocation. Signed cash facts stay authoritative. Loan gains an explicit local opening date/timezone. All new registers have durable actor-scoped creation identities, reasoned or versioned history and protected deletion; current classification components may explicitly reference loans. See [implemented constraints](../../backend/apps/finance/migrations/0005_relationship_integrity.py) and [specification](../41_Financial_Relationships_Specification.md).
+
+
+### Implemented Stage 05.5 amendment
+The deployed batch/mapping/preview/record/outcome/raw/job tables and cross-account deferred source checks supersede illustrative import schema sketches. Transactions remain in the existing authoritative ledger. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).

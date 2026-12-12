@@ -28,3 +28,7 @@ Audit events include actor, action, subject, request ID, before/after digests an
 
 ## Security release gates
 Independent cross-org tests for every object and async export; restore drill; secret scan and dependency audit; security review of parser and all financial mutations; incident runbook; deletion dry-run; signed and time-bounded export verification. Threat model reviewed when integrations go live.
+
+
+### Implemented Stage 05.5 amendment
+Only scoped normalized evidence is exposed. Raw rows and originals have authenticated encryption and separate bounded lifetimes. Parse in a no-network Linux subprocess, authorize at upload and worker commit, require owner password for rollback. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).

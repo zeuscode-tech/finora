@@ -178,11 +178,11 @@ export function FinanceCreate({ org }: { org: string }) {
                   </div>
                   <Selector label="Data source" value={source} onChange={s}>
                     <option value="manual">Manual entry</option>
-                    <option value="statement">Statement import (planned)</option>
+                    <option value="statement">Statement file import</option>
                   </Selector>
                   {source === 'statement' && (
                     <Alert>
-                      This saves the account only. File import is not available yet. No bank is
+                      This saves the account only. Upload a file from the account after creation. No bank is
                       connected.
                     </Alert>
                   )}

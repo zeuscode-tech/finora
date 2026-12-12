@@ -26,3 +26,7 @@ Each connection has provider-specific cursor and exclusive lease. Webhook authen
 
 ## Provider caveats
 Plaid: country/institution/product availability and business account eligibility checked per launch; [docs](https://plaid.com/docs/api/institutions/). Stripe: merchant balance activity, not bank aggregation; distinguish gross charge, fee and payout; [docs](https://docs.stripe.com/api/balance_transactions). PayPal: transaction-search permissions for third-party merchants unverified; [docs](https://developer.paypal.com/api/transaction-search/v1). Tink/GoCardless future candidates by market, no assumed global business coverage. Stage 05.4 FX uses a bounded read-only [ECB direct daily reference adapter](../45_Historical_FX_And_Valuation_Specification.md) rather than an aggregator. Its only outbound inputs are an allowlisted public pair and exact date. This is not a bank connector or a trading feed. Missing evidence stays missing.
+
+
+### Implemented Stage 05.5 amendment
+The local reference is a private authenticated S3-compatible service and a PostgreSQL outbox delivered via Celery/Redis. Statement import is not a bank connection. No production credentials, commercial service or live account is required. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).

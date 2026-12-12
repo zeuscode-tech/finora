@@ -79,6 +79,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                   {a?.name || 'Financial account'}
                 </Link>
               </p>
+              {x.source.import_lineage && <p><Link href={href(org)+'/imports/'+x.source.import_lineage.batch_id}>Statement source · {x.source.import_lineage.worksheet} row {x.source.import_lineage.row}</Link></p>}
               {x.unresolved_kinds.length > 0 && (
                 <p>
                   Unverified relationships:{' '}
@@ -130,9 +131,9 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                   <Button onClick={() => editing(true)}>
                     Edit classification
                   </Button>
-                  <Button variant="secondary" onClick={() => show(true)}>
+                  {x.source.type==='manual' && <Button variant="secondary" onClick={() => show(true)}>
                     Void movement
-                  </Button>
+                  </Button>}
                 </div>
               )}
               {role.role === 'viewer' && <p>Read-only access</p>}
@@ -151,7 +152,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               <dl className="tx-evidence">
                 <dt>Source</dt>
                 <dd>
-                  Manual ·{' '}
+                  {x.source.type==='manual'?'Manual':x.source.type==='statement'?'Statement':'Statement reversal'} ·{' '}
                   {display({
                     amount: x.source.original_amount,
                     currency: x.source.currency,

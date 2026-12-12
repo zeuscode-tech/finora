@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.db import connection
 from apps.identity import views as i
 from apps.organizations import views as o
+from apps.ingestion import views as imp
 from apps.fx import views as fx
 from apps.accounts import views as accounts
 from apps.finance import views as finance
@@ -14,6 +15,13 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/imports",imp.Imports.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/import-mappings",imp.Templates.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>",imp.Import.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/preview",imp.Preview.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/confirm",imp.ImportAction.as_view(verb="confirm")),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/retry",imp.ImportAction.as_view(verb="retry")),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/rollback",imp.ImportAction.as_view(verb="rollback")),
     path("api/v1/organizations/<uuid:org_id>/exchange-rates",fx.Rates.as_view()),
     path("api/v1/organizations/<uuid:org_id>/exchange-rates/overrides",fx.Modify.as_view()),
     path("api/v1/organizations/<uuid:org_id>/exchange-rates/resolutions",fx.Modify.as_view(manual=False)),

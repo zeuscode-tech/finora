@@ -18,3 +18,7 @@ Structured logs with request ID and org pseudonym, no raw financial data; metric
 
 ## Capacity and costs
 Scale first by measuring slow reports and job queue, indexing `(organization_id,account_id,effective_at,id)` and asynchronous export. Avoid premature sharding/microservices; tenant isolation always at row/query level. Stage 01 $325–1,300/month illustrative infrastructure/support allowance is **not a production quote**; collect regional managed DB, KMS, storage, monitoring and data-provider quotes before launch.
+
+
+### Implemented Stage 05.5 amendment
+The development object store runs on the internal network without a published port; its credential volume is distinct from the application encryption key. Local reference storage is not approval for production deployment. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).

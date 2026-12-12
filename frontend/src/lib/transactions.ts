@@ -55,7 +55,8 @@ export type Detail = Tx & {
     event_id: string;
     fingerprint: string;
     first_seen_at: string;
-    type: 'manual';
+    type: 'manual'|'statement'|'import_reversal';
+    import_lineage?:{batch_id:string;record_id:string;row:number;worksheet:string;row_hash:string;preview_revision:number};
     original_amount: string;
     currency: string;
     author_id: string;

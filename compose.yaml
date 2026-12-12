@@ -24,17 +24,31 @@ services:
     image: axllent/mailpit:v1.22.3
     ports: ["127.0.0.1:8025:8025"]
     networks: [private]
+  import-secrets:
+    image: python:3.12.9-slim
+    command: ["python","/setup/import_secrets.py"]
+    volumes: ["importkeys:/run/finora-import","storekeys:/run/finora-store","./infrastructure/docker/import_secrets.py:/setup/import_secrets.py:ro"]
+    network_mode: none
   storage:
-    image: adobe/s3mock:5.2.3
-    environment:
-      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
-      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
-    volumes: [objectdata:/s3mockroot]
+    build: {context: ., dockerfile: infrastructure/docker/statement-store.Dockerfile}
+    command: ["server","/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    depends_on:
+      import-secrets: {condition: service_completed_successfully}
+    group_add: ["10001"]
+    volumes: ["storekeys:/run/finora-store:ro","objectdata:/data"]
     networks: [private]
   api:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
+      storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -46,7 +60,10 @@ services:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     command: celery -A config.celery worker -l INFO
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
+      storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -54,7 +71,10 @@ services:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     command: celery -A config.celery beat -l INFO
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
+      storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -70,5 +90,7 @@ volumes:
   pgdata:
   redisdata:
   objectdata:
+  importkeys:
+  storekeys:
 networks:
   private:

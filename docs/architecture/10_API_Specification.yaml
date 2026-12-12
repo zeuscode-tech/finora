@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.5
+  version: 1.0.6
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -2163,7 +2163,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/ImportMappingPage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2214,34 +2214,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                name: &id018
-                  type: string
-                format: &id019
-                  type: string
-                  enum:
-                  - csv
-                  - xlsx
-                column_map: &id020
-                  type: object
-                  additionalProperties:
-                    type: string
-                date_format: &id021
-                  type: string
-                decimal_separator: &id022
-                  type: string
-                sign_convention: &id023
-                  type: string
-              required:
-              - name
-              - format
-              - column_map
-              - date_format
-              - decimal_separator
-              - sign_convention
+            schema: {"type":"object","additionalProperties":false,"properties":{"format":{"type":"string","enum":["csv","xlsx"]},"config":{"$ref":"#/components/schemas/StatementMappingConfig"}},"required":["format","config"]}
   /organizations/{orgId}/imports:
     get:
       tags:
@@ -2257,7 +2230,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/ImportBatchPage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2311,6 +2284,9 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
+        '413': *id001
+        '415': *id001
+        '503': *id001
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Idempotency'
@@ -2371,7 +2347,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ImportPreview'
+                $ref: '#/components/schemas/ImportBatch'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2389,16 +2365,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                mapping_id: *id014
-                inline_mapping:
-                  $ref: '#/components/schemas/Mapping'
-              required:
-              - mapping_id
-              - inline_mapping
+            schema: {"type":"object","additionalProperties":false,"properties":{"mapping_id":{"type":"string","format":"uuid"},"inline_mapping":{"$ref":"#/components/schemas/StatementMappingConfig"},"decisions":{"type":"object","additionalProperties":{"type":"object","additionalProperties":false,"properties":{"action":{"type":"string","enum":["distinct","skip"]},"reason":{"type":"string"},"target_id":{"type":"string","format":"uuid"}},"required":["action","reason"]}},"archive_template":{"type":"boolean"}},"required":[],"oneOf":[{"required":["mapping_id"]},{"required":["inline_mapping"]}]}
     get:
       tags:
       - imports
@@ -2435,6 +2402,8 @@ paths:
           type: integer
           minimum: 1
           maximum: 100
+      - {name: decision, in: query, schema: {type: string}}
+      - {name: revision, in: query, schema: {type: integer, minimum: 1}}
   /organizations/{orgId}/imports/{id}/confirm:
     post:
       tags:
@@ -2468,20 +2437,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                accepted_row_count:
-                  type: integer
-                  minimum: 0
-                duplicate_policy:
-                  type: string
-                  enum:
-                  - skip_and_report
-              required:
-              - accepted_row_count
-              - duplicate_policy
+            schema: {"type":"object","additionalProperties":false,"properties":{"digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"expected_rows":{"type":"integer","minimum":0},"accept_errors":{"type":"boolean"}},"required":["digest","expected_rows","accept_errors"]}
   /organizations/{orgId}/imports/{id}/rollback:
     post:
       tags:
@@ -2515,15 +2471,41 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                reason:
-                  type: string
-                  minLength: 1
-              required:
-              - reason
+            schema: {"type":"object","additionalProperties":false,"properties":{"reason":{"type":"string","minLength":10,"maxLength":300},"confirm":{"const":true},"password":{"type":"string","writeOnly":true}},"required":["reason","confirm","password"]}
+  /organizations/{orgId}/imports/{id}/retry:
+    post:
+      tags:
+      - imports
+      summary: Retry an acknowledged infrastructure failure
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_imports_id_retry
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {confirm: {const: true}}, required: [confirm]}
   /organizations/{orgId}/reconciliations:
     get:
       tags:
@@ -3975,93 +3957,22 @@ components:
       - obligation_id
       - transaction_id
       - amount_obligation_currency
+    StatementMappingConfig:
+      {"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"columns":{"type":"object","additionalProperties":false,"properties":{"date":{"type":"integer","minimum":0,"maximum":19},"description":{"type":"integer","minimum":0,"maximum":19},"amount":{"type":"integer","minimum":0,"maximum":19},"debit":{"type":"integer","minimum":0,"maximum":19},"credit":{"type":"integer","minimum":0,"maximum":19},"counterparty":{"type":"integer","minimum":0,"maximum":19},"currency":{"type":"integer","minimum":0,"maximum":19},"external_id":{"type":"integer","minimum":0,"maximum":19},"row_type":{"type":"integer","minimum":0,"maximum":19}},"required":["date","description"],"oneOf":[{"required":["amount"],"not":{"anyOf":[{"required":["debit"]},{"required":["credit"]}]}},{"required":["debit","credit"],"not":{"required":["amount"]}}]},"timezone":{"type":"string"},"encoding":{"type":"string","enum":["utf-8","utf-8-sig"]},"header":{"type":"integer","minimum":1,"maximum":20},"delimiter":{"type":"string","enum":[",",";","\t"]},"sheet":{"type":"string"},"sign":{"type":"string","enum":["normal","inverted"]},"date_format":{"type":"string","enum":["iso_date","day_first","month_first","local_datetime","offset"]},"decimal":{"type":"string","enum":[".",","]},"grouping":{"type":"string","enum":["",".",","," "]},"scheme":{"type":"string"},"assume_currency":{"type":"boolean"}},"required":["columns","timezone"]}
+    ImportCounts:
+      {"type":"object","additionalProperties":false,"properties":{"ready":{"type":"integer","minimum":0},"duplicate":{"type":"integer","minimum":0},"blocked":{"type":"integer","minimum":0},"possible":{"type":"integer","minimum":0},"ignored":{"type":"integer","minimum":0},"detected":{"type":"integer","minimum":0},"posted":{"type":"integer","minimum":0},"skipped":{"type":"integer","minimum":0},"errors":{"type":"integer","minimum":0},"compensated":{"type":"integer","minimum":0},"net":{"type":"string","pattern":"^-?[0-9]+(\\.[0-9]{1,8})?$"},"ledger_before":{"type":"string","pattern":"^-?[0-9]+(\\.[0-9]{1,8})?$"},"ledger_after":{"type":"string","pattern":"^-?[0-9]+(\\.[0-9]{1,8})?$"},"currency":{"type":"string"}},"required":[]}
+    ImportRow:
+      {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"coordinate":{"type":"integer","minimum":0},"worksheet":{"type":"string"},"decision":{"type":"string","enum":["ready","duplicate","invalid","conflict","possible","ignored"]},"reason":{"type":"string"},"evidence":{"type":"object","additionalProperties":false,"properties":{"amount":{"type":"string","pattern":"^-?[0-9]+(\\.[0-9]{1,8})?$"},"currency":{"type":"string"},"effective_at":{"type":"string","format":"date-time"},"description":{"type":"string"},"counterparty":{"type":"string"},"precision":{"type":"string","enum":["date_only","local_datetime","timestamp"]},"source_zone":{"type":"string"},"business_date":{"type":"string","format":"date"},"reporting_timezone":{"type":"string"},"trusted_identity":{"type":"boolean"},"fx":{"type":"string","enum":["identity","historical_reference","missing_review"]},"target_id":{"type":"string","format":"uuid"},"target_row":{"type":"integer","minimum":0},"candidates":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":[]},"outcome":{"anyOf":[{"type":"string","enum":["posted","skipped","invalid","ignored"]},{"type":"null"}]},"transaction_id":{"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]}},"required":["id","coordinate","worksheet","decision","reason","evidence","outcome","transaction_id"]}
+    ImportBatchPage:
+      {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/ImportBatch"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["items","meta"]}
+    ImportMappingPage:
+      {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Mapping"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["items","meta"]}
     ImportBatch:
-      type: object
-      additionalProperties: false
-      properties:
-        id: *id014
-        account_id: *id014
-        status:
-          type: string
-          enum:
-          - uploaded
-          - previewed
-          - confirmed
-          - processing
-          - completed
-          - completed_with_errors
-          - failed
-          - rolled_back
-        sha256:
-          type: string
-        row_count:
-          type: integer
-        successful_rows:
-          type: integer
-        error_rows:
-          type: integer
-        expires_at: *id015
-      required:
-      - id
-      - account_id
-      - status
+      {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"account_id":{"type":"string","format":"uuid"},"filename":{"type":"string"},"format":{"type":"string","enum":["csv","xlsx"]},"status":{"type":"string","enum":["uploaded","previewed","confirmed","processing","completed","completed_with_errors","failed","rolled_back"]},"revision":{"type":"integer","minimum":0},"preview_revision":{"type":"integer","minimum":0},"digest":{"anyOf":[{"type":"string","pattern":"^[0-9a-f]{64}$"},{"type":"null"}]},"counts":{"$ref":"#/components/schemas/ImportCounts"},"structure":{"type":"object","additionalProperties":false,"properties":{"worksheets":{"type":"array","items":{"type":"string"}},"column_count":{"type":"integer","minimum":0},"suggested_delimiter":{"type":"string"},"review_required":{"type":"boolean"}},"required":[]},"byte_length":{"type":"integer","minimum":0},"created_at":{"type":"string","format":"date-time"},"expires_at":{"type":"string","format":"date-time"},"raw_expires_at":{"type":"string","format":"date-time"},"original_purged":{"type":"boolean"},"error":{"type":"string"},"job":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["inspect","preview","post","rollback"]},"phase":{"type":"string","enum":["queued","running","done","failed"]},"attempt":{"type":"integer","minimum":0},"error":{"type":"string"}},"required":["id","action","phase","attempt","error"]},{"type":"null"}]},"mapping":{"anyOf":[{"$ref":"#/components/schemas/Mapping"},{"type":"null"}]},"coverage":{"const":"not_assessed"}},"required":["id","account_id","filename","format","status","revision","preview_revision","digest","counts","structure","byte_length","created_at","expires_at","raw_expires_at","original_purged","error","job","mapping","coverage"]}
     ImportPreview:
-      type: object
-      additionalProperties: false
-      properties:
-        batch_id: *id014
-        mapping_id: *id014
-        rows:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            properties:
-              row_no:
-                type: integer
-              date: *id009
-              amount: *id011
-              description:
-                type: string
-              duplicate:
-                type: boolean
-              error_code:
-                type: string
-            required:
-            - row_no
-        warnings:
-          type: array
-          items:
-            type: string
-        next_cursor:
-          type: string
-      required:
-      - batch_id
-      - rows
+      {"type":"object","additionalProperties":false,"properties":{"revision":{"type":"integer","minimum":0},"digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"counts":{"$ref":"#/components/schemas/ImportCounts"},"items":{"type":"array","items":{"$ref":"#/components/schemas/ImportRow"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["revision","digest","counts","items","meta"]}
     Mapping:
-      type: object
-      additionalProperties: false
-      properties:
-        id: *id014
-        name: *id018
-        format: *id019
-        column_map: *id020
-        locale:
-          type: string
-        date_format: *id021
-        decimal_separator: *id022
-        sign_convention: *id023
-        version:
-          type: integer
-      required:
-      - id
-      - name
-      - format
-      - column_map
-      - locale
-      - date_format
-      - decimal_separator
-      - sign_convention
+      {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"version":{"type":"integer","minimum":0},"format":{"type":"string","enum":["csv","xlsx"]},"config":{"$ref":"#/components/schemas/StatementMappingConfig"}},"required":["id","name","version","config"]}
     Reconciliation:
       type: object
       additionalProperties: false
@@ -4368,7 +4279,7 @@ components:
           type: string
           format: uuid
         type:
-          const: manual
+          enum: [manual, statement, import_reversal]
         event_id:
           type: string
           format: uuid
@@ -4387,6 +4298,7 @@ components:
         author_id:
           type: string
           format: uuid
+        import_lineage: {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"},"record_id":{"type":"string","format":"uuid"},"worksheet":{"type":"string"},"row":{"type":"integer","minimum":0},"row_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},"preview_revision":{"type":"integer","minimum":0}},"required":["batch_id","record_id","worksheet","row","row_hash","preview_revision"]}
     ClassificationRevision:
       type: object
       additionalProperties: false
