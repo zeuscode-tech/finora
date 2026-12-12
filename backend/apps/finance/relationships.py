@@ -177,7 +177,9 @@ def info(r, detail=True):
     common.update(state=r.state, history=hist)
     if isinstance(r, Transfer):
         a, b = r.from_transaction, r.to_transaction
+        from apps.fx.services import transfer_value
         return dict(
+            reporting=transfer_value(r),
             **common,
             from_transaction_id=str(a.id),
             to_transaction_id=str(b.id),

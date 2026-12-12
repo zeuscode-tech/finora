@@ -8,6 +8,8 @@ from decimal import Decimal, localcontext
 import hashlib, json, uuid
 from zoneinfo import ZoneInfo
 from django.db import transaction as db
+from django.db.models.functions import Coalesce
+from apps.fx.models import ExchangeRateSnapshot
 from django.db.models import (
     Func,
     BigIntegerField,
@@ -110,6 +112,7 @@ def txquery(org, detail=True):
     q = q.annotate(
         public_revision=F("revision")
         + Func(F("id"), function="fin53_rel_changes", output_field=BigIntegerField())
+        + Coalesce(ExchangeRateSnapshot.objects.filter(transaction_id=OuterRef("pk")).order_by("-revision").values("revision")[:1],1) - 1
     )
     if detail:
         return q.prefetch_related(
@@ -214,6 +217,8 @@ def serialized(t, details=False):
         from .relationships import detail_fields
 
         out.update(detail_fields(t))
+        from apps.fx.services import facts
+        out["valuation"] = facts(t)
         out["voided_at"] = t.voided_at.isoformat() if t.voided_at else None
     return out
 
@@ -278,6 +283,8 @@ def post_records(
         ("classification.created", t, {"revision": 1}),
     ]:
         base.log(org, user, request_id, action, obj, after=facts)
+    from apps.fx.services import initial
+    initial(org,t,user,request_id)
     return t
 
 

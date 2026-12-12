@@ -48,6 +48,7 @@ export type Tx = Stock & {
   compensation_id: string | null;
 };
 export type Detail = Tx & {
+  valuation: import('./fx').FlowValue;
   counterparty?: string;
   source: {
     id: string;
@@ -95,10 +96,10 @@ export function mutate<T>(
   body: unknown,
   method: 'POST' | 'PATCH' | 'DELETE',
   key?: string,
-  rev?: number,
+  rev?: number|string,
 ) {
   const headers: Record<string, string> = {};
   if (key) headers['Idempotency-Key'] = key;
-  if (rev !== undefined) headers['If-Match'] = '"' + rev + '"';
+  if (rev !== undefined) headers['If-Match'] = typeof rev==="string"?rev:'"'+rev+'"';
   return api<T>(path, { method, headers, body: JSON.stringify(body) });
 }

@@ -8,3 +8,5 @@ class Currency(models.Model):
     enabled = models.BooleanField(default=True)
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(minor_units__gte=0) & Q(minor_units__lte=4), name="currency_precision_range")]
+
+from .valuation_models import ExchangeRate, ExchangeRateSnapshot

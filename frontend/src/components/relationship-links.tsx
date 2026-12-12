@@ -375,9 +375,14 @@ export function RelationshipLinks({
               {z.actual_rate && (
                 <p>
                   Actual rate: {z.actual_rate} {z.outgoing?.currency} per{' '}
-                  {z.incoming?.currency}
+                  {z.incoming?.currency}. Execution evidence, not a reporting rate. Inspect each leg below for its frozen base value.
                 </p>
               )}
+              {z.actual_rate && z.reporting && <div className="fx-panel">
+                <strong>Reporting valuations · {z.reporting.currency}</strong>
+                <p>Outgoing: {z.reporting.outgoing.base_amount ?? 'Unavailable'} ({z.reporting.outgoing.kind}); incoming: {z.reporting.incoming.base_amount ?? 'Unavailable'} ({z.reporting.incoming.kind}). Rates are {z.reporting.currency} per native unit.</p>
+                <p>Translation effect: {z.reporting.translation_effect ?? 'Unavailable: missing or changed evidence'}. Not operating profit; no extra cash posting.</p>
+              </div>}
               {z.remaining_refundable !== undefined && (
                 <p>
                   Remaining refundable: {z.remaining_refundable}{' '}
