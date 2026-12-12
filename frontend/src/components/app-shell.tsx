@@ -2,14 +2,14 @@
 import {useEffect,useState} from 'react';
 import {usePathname,useRouter} from 'next/navigation';
 import Link from 'next/link';
-import {Building2,ChartNoAxesCombined,Users,Settings,ScrollText,LogOut,Menu} from 'lucide-react';
+import {Building2,ChartNoAxesCombined,Users,Settings,ScrollText,LogOut,Menu,Landmark} from 'lucide-react';
 import {api,Organization,post} from '@/lib/api';
 export function AppShell({children,orgId}:{children:React.ReactNode;orgId?:string}){
  const router=useRouter(),path=usePathname(),[orgs,setOrgs]=useState<Organization[]>([]),[mobile,setMobile]=useState(false),[role,setRole]=useState<'owner'|'editor'|'viewer'|null>(null);
  useEffect(()=>{api<{items:Organization[]}>('/organizations').then(p=>setOrgs(p.items)).catch(()=>router.replace('/login'))},[router]);
  useEffect(()=>{if(orgId)api<{role:'owner'|'editor'|'viewer'}>(`/organizations/${orgId}/my-membership`).then(m=>setRole(m.role)).catch(()=>router.replace('/organizations'))},[orgId,router]);
  const current=orgs.find(o=>o.id===orgId);
- const nav=[['Overview',`/o/${orgId}/overview`,ChartNoAxesCombined],['Team',`/o/${orgId}/team`,Users],['Audit log',`/o/${orgId}/audit`,ScrollText],['Settings',`/o/${orgId}/settings`,Settings]] as const;
- const links=<><Link className="navlink" href="/organizations"><Building2 size={18}/> All organizations</Link>{orgId&&<div className="navgroup"><h2>Workspace</h2>{nav.filter(([label])=>current?.id&& (label==='Overview'||role==='owner')).map(([label,url,Icon])=><Link key={label} className={`navlink ${path===url?'active':''}`} href={url}><Icon size={18}/>{label}</Link>)}</div>}</>;
+ const nav=[['Overview',`/o/${orgId}/overview`,ChartNoAxesCombined],['Accounts',`/o/${orgId}/accounts`,Landmark],['Team',`/o/${orgId}/team`,Users],['Audit log',`/o/${orgId}/audit`,ScrollText],['Settings',`/o/${orgId}/settings`,Settings]] as const;
+ const links=<><Link className="navlink" href="/organizations"><Building2 size={18}/> All organizations</Link>{orgId&&<div className="navgroup"><h2>Workspace</h2>{nav.filter(([label])=>current?.id&& ((label==='Overview'||label==='Accounts')||role==='owner')).map(([label,url,Icon])=><Link key={label} className={`navlink ${(path===url||path.startsWith(url+'/'))?'active':''}`} href={url}><Icon size={18}/>{label}</Link>)}</div>}</>;
  return <div className="shell"><aside className="sidebar"><Link className="brand" href="/organizations">◇ Finora</Link>{orgId&&<select aria-label="Switch organization" className="input" value={orgId} onChange={e=>router.push(`/o/${e.target.value}/overview`)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}{links}<button className="btn btn-secondary" onClick={async()=>{await post('/auth/logout',{});router.replace('/login')}}><LogOut size={16}/> Log out</button></aside><div className="main"><nav className="mobile-nav"><button aria-label="Toggle menu" className="btn btn-secondary" onClick={()=>setMobile(!mobile)}><Menu size={18}/></button><Link className="brand" href="/organizations">◇ Finora</Link></nav>{mobile&&<nav className="mobile-nav">{links}</nav>}{children}</div></div>
 }

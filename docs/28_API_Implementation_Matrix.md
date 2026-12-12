@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Financial routes are planned for Stage 05, no fabricated responses.
+Updated for OpenAPI v1.0.2 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six financial-account methods are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -24,12 +24,12 @@ Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented
 | `POST /organizations/{orgId}/invitations` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `DELETE /organizations/{orgId}/invitations/{id}` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /invitations/accept` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
-| `GET /organizations/{orgId}/accounts` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/accounts` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/accounts/{id}` | Planned Stage 05 | — |
-| `PATCH /organizations/{orgId}/accounts/{id}` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/accounts/{id}/balance-snapshots` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/accounts/{id}/balance-snapshots` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/accounts` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
+| `POST /organizations/{orgId}/accounts` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
+| `GET /organizations/{orgId}/accounts/{id}` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
+| `PATCH /organizations/{orgId}/accounts/{id}` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
+| `GET /organizations/{orgId}/accounts/{id}/balance-snapshots` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
+| `POST /organizations/{orgId}/accounts/{id}/balance-snapshots` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
 | `GET /organizations/{orgId}/transactions` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/transactions` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/transactions/{id}` | Planned Stage 05 | — |
@@ -79,4 +79,4 @@ Updated for OpenAPI v1.0.1 (58 paths) and PostgreSQL contract tests. Implemented
 
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
 
-Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; future financial endpoints remain planned, not implemented.
+Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; other financial endpoints remain planned, not implemented.

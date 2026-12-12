@@ -58,7 +58,7 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose up -d --build
       - run: docker compose exec -T api python manage.py migrate --noinput
-      - run: docker compose exec -T api python manage.py shell -c "from apps.fx.models import Currency; Currency.objects.get_or_create(code='USD', defaults={'name':'US Dollar','minor_units':2})"
+      - run: docker compose exec -T api python manage.py seed_currencies
       - run: python3 tests/smoke/compose_http.py
       - run: python3 -m pip install playwright==1.65.3
       - run: python3 -m playwright install --with-deps chromium
@@ -69,7 +69,32 @@ jobs:
         with:
           name: finora-browser-screenshots
           path: tests/e2e/screenshots/
-          retention-days: 3
+          retention-days: 14
+      - if: always()
+        run: docker compose ps && docker compose logs --tail=80 api frontend mail
+      - if: always()
+        run: docker compose down -v
+  # Independent real stack: the Stage 04 smoke + workflows already exercise the
+  # six-verifications-per-IP window. Do not disable protection or clear its cache.
+  financial-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: cp .env.example .env
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build
+      - run: docker compose exec -T api python manage.py migrate --noinput
+      - run: docker compose exec -T api python manage.py seed_currencies
+      - run: python3 -m pip install playwright==1.65.3
+      - run: python3 -m playwright install --with-deps chromium
+      - run: python3 tests/e2e/financial_flows.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-financial-screenshots
+          path: tests/e2e/screenshots/
+          retention-days: 14
       - if: always()
         run: docker compose ps && docker compose logs --tail=80 api frontend mail
       - if: always()
