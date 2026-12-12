@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.4
+  version: 1.0.5
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -2846,7 +2846,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/FxEvidencePage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2857,6 +2857,9 @@ paths:
         '429': *id008
       parameters:
       - $ref: '#/components/parameters/OrgId'
+      - name: view
+        in: query
+        schema: {type: string, enum: [reference, missing, valuations]}
       - name: from_currency
         in: query
         schema: *id010
@@ -2891,7 +2894,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Rate'
+                $ref: '#/components/schemas/FrozenValuation'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2913,16 +2916,52 @@ paths:
               additionalProperties: false
               properties:
                 transaction_id: *id014
-                rate: *id016
+                rate: {"$ref": "#/components/schemas/ReportingRate"}
                 rate_on: *id009
                 reason:
                   type: string
                   minLength: 10
+                  maxLength: 500
               required:
               - transaction_id
               - rate
               - rate_on
               - reason
+  /organizations/{orgId}/exchange-rates/resolutions:
+    post:
+      tags: ["fx"]
+      summary: "Append explicitly reviewed dated evidence; no network or implicit revaluation"
+      operationId: "resolveHistoricalFlowValuation"
+      x-required-permission: "editor"
+      parameters: [{"$ref":"#/components/parameters/OrgId"},{"$ref":"#/components/parameters/Idempotency"},{"$ref":"#/components/parameters/IfMatch"}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"properties":{"transaction_id":{"type":"string","format":"uuid"},"reason":{"type":"string","minLength":10,"maxLength":500}},"required":["transaction_id","reason"]}}}}
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/FrozenValuation"}}}}
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/transactions/{id}/valuations/{revision}:
+    get:
+      tags: ["fx"]
+      summary: "Reproduce pinned native movement and signed component valuations"
+      operationId: "getPinnedFlowValuation"
+      x-required-permission: "viewer"
+      parameters: [{"$ref":"#/components/parameters/OrgId"},{"$ref":"#/components/parameters/Id"},{"name":"revision","in":"path","required":true,"schema":{"type":"integer","minimum":1}},{"name":"classification_revision","in":"query","schema":{"type":"integer","minimum":1}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PinnedFlow"}}}}
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
   /organizations/{orgId}/audit-events:
     get:
       tags:
@@ -3518,6 +3557,7 @@ components:
           $ref: '#/components/schemas/RelationshipLeg'
         incoming:
           $ref: '#/components/schemas/RelationshipLeg'
+        reporting: {"type": "object", "properties": {"currency": {"type": "string"}, "translation_effect": {"type": ["string", "null"]}, "outgoing": {"type": "object", "additionalProperties": false, "properties": {"base_amount": {"type": ["string", "null"]}, "kind": {"type": "string"}, "rate": {"type": ["string", "null"]}, "valuation_id": {"type": ["string", "null"]}}, "required": ["kind", "rate", "valuation_id", "base_amount"]}, "incoming": {"type": "object", "additionalProperties": false, "properties": {"base_amount": {"type": ["string", "null"]}, "kind": {"type": "string"}, "rate": {"type": ["string", "null"]}, "valuation_id": {"type": ["string", "null"]}}, "required": ["kind", "rate", "valuation_id", "base_amount"]}}, "required": ["currency", "translation_effect", "incoming", "outgoing"], "additionalProperties": false}
         actual_rate:
           oneOf:
           - type: string
@@ -3541,6 +3581,7 @@ components:
       - actual_rate
       - rate_direction
       - processor_payout
+      - reporting
     Refund:
       type: object
       additionalProperties: false
@@ -4400,6 +4441,46 @@ components:
             - component_no
             - amount
             - kind
+    ReportingRate:
+      type: "string"
+      pattern: "^(?!0+(\\.0+)?$)\\d{1,16}(\\.\\d{1,14})?$"
+    PublicQuote:
+      type: "object"
+      additionalProperties: false
+      properties: {"id":{"type":"string","format":"uuid"},"kind":{"type":"string","enum":["reference"]},"scope":{"type":"string","enum":["global"]},"from_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"to_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"direction":{"type":"string","enum":["target_per_source"]},"rate":{"$ref":"#/components/schemas/ReportingRate"},"effective_on":{"type":"string","format":"date"},"published_at":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"recorded_at":{"type":"string","format":"date-time"},"provider":{"type":"string","enum":["ECB","DEMO"]},"source_revision":{"type":"string"},"digest":{"type":"string"}}
+      required: ["id","kind","scope","from_currency","to_currency","direction","rate","effective_on","published_at","recorded_at","provider","source_revision","digest"]
+    FrozenValuation:
+      type: "object"
+      additionalProperties: false
+      properties: {"id":{"type":"string","format":"uuid"},"transaction_id":{"type":"string","format":"uuid"},"source_id":{"type":"string","format":"uuid"},"revision":{"type":"integer","minimum":0},"kind":{"type":"string","enum":["identity","actual","manual","reference","missing"]},"scope":{"type":"string","enum":["transaction"]},"direction":{"type":"string","enum":["target_per_source"]},"original_amount":{"type":"string","pattern":"^-?\\d{1,16}(\\.\\d{1,8})?$"},"from_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"to_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"source_units":{"type":"integer","minimum":0},"target_units":{"type":"integer","minimum":0},"rate":{"anyOf":[{"$ref":"#/components/schemas/ReportingRate"},{"type":"null"}]},"rate_on":{"anyOf":[{"type":"string","format":"date"},{"type":"null"}]},"base_amount":{"anyOf":[{"type":"string","pattern":"^-?\\d{1,16}(\\.\\d{1,8})?$"},{"type":"null"}]},"business_date":{"type":"string","format":"date"},"reporting_timezone":{"type":"string"},"effective_at":{"type":"string","format":"date-time"},"created_at":{"type":"string","format":"date-time"},"policy":{"type":"string"},"method":{"type":"string"},"reason_code":{"anyOf":[{"type":"string"},{"type":"null"}]},"reason":{"type":"string"},"classification_revision":{"type":"integer","minimum":0},"org_revision":{"type":"integer","minimum":0},"supersedes_id":{"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]},"actor_id":{"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]},"reference":{"anyOf":[{"$ref":"#/components/schemas/PublicQuote"},{"type":"null"}]},"transfer_id":{"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]},"transfer_revision":{"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]}}
+      required: ["id","transaction_id","source_id","revision","kind","scope","direction","original_amount","from_currency","to_currency","source_units","target_units","rate","rate_on","base_amount","business_date","reporting_timezone","effective_at","created_at","policy","method","reason_code","reason","classification_revision","org_revision","supersedes_id","actor_id","reference","transfer_id","transfer_revision"]
+    FrozenComponent:
+      type: "object"
+      additionalProperties: false
+      properties: {"id":{"type":"string","format":"uuid"},"component_no":{"type":"integer","minimum":0},"kind":{"type":"string"},"revision":{"type":"integer","minimum":0},"native_amount":{"type":"string","pattern":"^-?\\d{1,16}(\\.\\d{1,8})?$"},"base_amount":{"anyOf":[{"type":"string","pattern":"^-?\\d{1,16}(\\.\\d{1,8})?$"},{"type":"null"}]}}
+      required: ["id","component_no","kind","revision","native_amount","base_amount"]
+    FlowValuation:
+      type: "object"
+      additionalProperties: false
+      properties: {"etag":{"type":"string"},"current":{"anyOf":[{"$ref":"#/components/schemas/FrozenValuation"},{"type":"null"}]},"history":{"type":"array","items":{"$ref":"#/components/schemas/FrozenValuation"}},"evidence_changed":{"type":"boolean"},"manual_allowed":{"type":"boolean"},"base_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"target_units":{"type":"integer","minimum":0},"business_date":{"type":"string","format":"date"},"status":{"type":"string","enum":["known","pending","FX_MISSING"]},"allocations":{"type":"array","items":{"$ref":"#/components/schemas/FrozenComponent"}}}
+      required: ["etag","current","history","evidence_changed","manual_allowed","base_currency","target_units","business_date","status","allocations"]
+    MovementEvidence:
+      type: "object"
+      additionalProperties: false
+      properties: {"transaction_id":{"type":"string","format":"uuid"},"account_id":{"type":"string","format":"uuid"},"description":{"type":"string"},"source_id":{"type":"string","format":"uuid"},"business_date":{"type":"string","format":"date"},"from_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"to_currency":{"type":"string","pattern":"^[A-Z]{3}$"},"original_amount":{"type":"string","pattern":"^-?\\d{1,16}(\\.\\d{1,8})?$"},"reason_code":{"anyOf":[{"type":"string"},{"type":"null"}]},"valuation":{"anyOf":[{"$ref":"#/components/schemas/FrozenValuation"},{"type":"null"}]}}
+      required: ["transaction_id","account_id","description","source_id","business_date","from_currency","to_currency","original_amount","reason_code","valuation"]
+    KnownMovementSubtotal:
+      type: "object"
+      additionalProperties: false
+      properties: {"known_subtotal":{"anyOf":[{"type":"string","pattern":"^-?\\d+(\\.\\d{1,8})?$"},{"type":"null"}]},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"known_count":{"type":"integer","minimum":0},"missing_count":{"type":"integer","minimum":0},"fx_status":{"type":"string","enum":["valued","FX_MISSING","no_movements"]},"native_movements":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"amount":{"type":"string","pattern":"^-?\\d+(\\.\\d{1,8})?$"}},"required":["currency","amount"]}},"coverage":{"type":"string","enum":["not_assessed"]},"reconciliation":{"type":"string","enum":["not_assessed"]}}
+      required: ["known_subtotal","currency","known_count","missing_count","fx_status","native_movements","coverage","reconciliation"]
+    PinnedFlow:
+      type: "object"
+      additionalProperties: false
+      properties: {"valuation":{"$ref":"#/components/schemas/FrozenValuation"},"allocations":{"type":"array","items":{"$ref":"#/components/schemas/FrozenComponent"}}}
+      required: ["valuation","allocations"]
+    FxEvidencePage:
+      oneOf: [{"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/PublicQuote"}}, "meta": {"type": "object", "properties": {"next_cursor": {"type": "string", "format": "uuid"}}, "additionalProperties": false}, "provider_status": {"type": "object", "additionalProperties": false, "properties": {"code": {"enum": ["provider_unavailable", "invalid_source", "historical_rate_missing"]}, "checked_at": {"type": "string", "format": "date-time"}}, "required": ["code", "checked_at"]}}, "required": ["items", "meta"]}, {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/MovementEvidence"}}, "meta": {"type": "object", "properties": {"next_cursor": {"type": "string", "format": "uuid"}}, "additionalProperties": false}, "summary": {"$ref": "#/components/schemas/KnownMovementSubtotal"}}, "required": ["items", "meta", "summary"]}]
     TransactionDetail:
       type: object
       additionalProperties: false
@@ -4423,7 +4504,9 @@ components:
       - voided_at
       - relationships
       - refundable_components
+      - valuation
       properties:
+        valuation: {"$ref": "#/components/schemas/FlowValuation"}
         relationships: {"type": "array", "items": {"$ref": "#/components/schemas/RelationshipSummary"}}
         refundable_components: {"type": "array", "items": {"$ref": "#/components/schemas/RefundableComponent"}}
         id:

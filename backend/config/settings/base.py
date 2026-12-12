@@ -46,3 +46,6 @@ REST_FRAMEWORK = {"DEFAULT_AUTHENTICATION_CLASSES": ["api.v1.authentication.Stri
 CELERY_BROKER_URL = required("REDIS_URL")
 CELERY_RESULT_BACKEND = required("REDIS_URL")
 LOGGING = {"version": 1, "disable_existing_loggers": False, "formatters": {"safe": {"format": "%(levelname)s %(name)s %(message)s"}}, "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "safe"}}, "root": {"handlers": ["console"], "level": "INFO"}}
+
+# Opt-in explicitly labeled synthetic data in disposable demo/test databases only.
+FX_FIXTURE_MODE = os.getenv("FINORA_FX_FIXTURES") == "1"

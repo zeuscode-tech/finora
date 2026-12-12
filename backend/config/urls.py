@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.db import connection
 from apps.identity import views as i
 from apps.organizations import views as o
+from apps.fx import views as fx
 from apps.accounts import views as accounts
 from apps.finance import views as finance
 from apps.finance import relationship_views as rel
@@ -13,6 +14,10 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/exchange-rates",fx.Rates.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/exchange-rates/overrides",fx.Modify.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/exchange-rates/resolutions",fx.Modify.as_view(manual=False)),
+    path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>/valuations/<int:rev>",fx.Pinned.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transfers",rel.Register.as_view(which="transfers")),
     path("api/v1/organizations/<uuid:org_id>/refunds",rel.Register.as_view(which="refunds")),
     path("api/v1/organizations/<uuid:org_id>/loans",rel.Register.as_view(which="loans")),
