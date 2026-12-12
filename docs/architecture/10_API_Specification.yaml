@@ -1276,6 +1276,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                counterparty: {type: string, minLength: 1, maxLength: 160}
                 event_id: *id014
                 account_id: *id014
                 effective_at: *id015
@@ -4018,6 +4019,7 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
+        counterparty: {type: string, maxLength: 160}
         description:
           type: string
           maxLength: 500

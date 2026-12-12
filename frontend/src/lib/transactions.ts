@@ -42,6 +42,7 @@ export type Tx = Stock & {
   compensation_id: string | null;
 };
 export type Detail = Tx & {
+  counterparty?: string;
   source: {
     id: string;
     event_id: string;

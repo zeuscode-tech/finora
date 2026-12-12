@@ -4,7 +4,7 @@ Baseline: 51 PostgreSQL tests, 4 frontend unit tests and 16 business browser wor
 
 | Check | Observed result |
 |---|---|
-| PostgreSQL / Redis | **78 passed (51 existing + 27 new).** Full suite includes immutable-source and classification guards, cross-org/account/currency direct inserts, failed/deferred commit rollback, amount precision/overflow, latest-version and date filters, old receipts, independent source replay, contested voids/classifications and revocation, audit and the eight-operation HTTP contract. |
+| PostgreSQL / Redis | **79 passed (51 existing + 28 new).** Full suite includes immutable-source and classification guards, cross-org/account/currency direct inserts, failed/deferred commit rollback, amount precision/overflow, latest-version and date filters, old receipts, independent source replay, contested voids/classifications and revocation, audit and the eight-operation HTTP contract. |
 | Migrations | An independent disposable-database test seeds existing user, membership, account and KWD stocks; upgraded the existing accounts schema, reversed finance then ingestion then accounts timezone migration in an isolated PostgreSQL schema, re-applied successfully; no new model changes detected. No live database was reset. |
 | OpenAPI | 1.0.3 validated: 58 paths. Request and response examples for all eight planned transaction/category operations were validated against the real producer. |
 | Frontend | Lint, TypeScript, 8 unit tests (4 previous + 4 exact signed-money/split cases) and Next production build. |

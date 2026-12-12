@@ -23,11 +23,16 @@ def movement(page, org, aid, direction, amount, desc, *, screens=False):
     page.get_by_label("Effective local time").fill("2024-04-01T10:00")
     page.get_by_label("Description", exact=True).fill(desc)
     if screens:
+        page.get_by_label("Counterparty (optional)").fill("Example customer")
         capture(page, "transactions-create")
     button(page, "Review movement").click()
     button(page, "Post movement").click()
     page.wait_for_url(re.compile(r"/transactions/[0-9a-f-]{36}$"))
     expect(page.get_by_role("heading", name=desc, exact=True)).to_be_visible()
+    if screens:
+        expect(
+            page.get_by_text("Counterparty: Example customer", exact=True)
+        ).to_be_visible()
     return page.url.rsplit("/", 1)[1]
 
 

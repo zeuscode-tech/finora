@@ -50,6 +50,7 @@ class Transaction(Owned):
     amount = models.DecimalField(max_digits=24, decimal_places=8)
     effective_at = models.DateTimeField()
     description = models.CharField(max_length=500)
+    counterparty = models.CharField(max_length=160, null=True, blank=True)
     status = models.CharField(max_length=10, default="posted")
     current_revision = models.PositiveIntegerField(default=1)
     revision = models.PositiveBigIntegerField(default=1)
@@ -81,4 +82,5 @@ class Transaction(Owned):
         indexes = [
             models.Index(fields=["organization", "-effective_at", "-id"]),
             models.Index(fields=["organization", "account", "effective_at"]),
+            models.Index(fields=["organization", "status", "-effective_at"]),
         ]

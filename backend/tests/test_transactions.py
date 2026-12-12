@@ -300,6 +300,19 @@ class PostingTests(Base, TestCase):
             self.client.get(self.tx, {"needs_classification": "maybe"}).status_code, 400
         )
 
+    def test_optional_counterparty_is_immutable_and_part_of_event_identity(self):
+        event = str(uuid4())
+        t = self.create_tx(event_id=event, counterparty="Example supplier")
+        self.assertEqual(t["counterparty"], "Example supplier")
+        self.assertEqual(
+            self.post(
+                self.tx, self.payload_for(event_id=event, counterparty="Other supplier")
+            ).status_code,
+            409,
+        )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Tx.objects.filter(pk=t["id"]).update(counterparty="Changed")
+
     def test_noncontributing_pending(self):
         a = FinancialAccount.objects.get(pk=self.a["id"])
         src = Src.objects.create(

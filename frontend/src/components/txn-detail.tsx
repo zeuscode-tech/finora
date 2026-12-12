@@ -51,6 +51,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                     {x.status} · {x.classification_state}
                   </span>
                   <h2>{x.description}</h2>
+                  {x.counterparty && <p>Counterparty: {x.counterparty}</p>}
                 </div>
                 <strong className={'tx-total ' + (x.amount.startsWith('-') ? 'tx-debit' : '')}>
                   {display(x)}

@@ -20,6 +20,7 @@ export function TxCreate({ org }: { org: string }) {
     [value, amount] = useState(''),
     [when, date] = useState(localInputNow),
     [desc, describe] = useState(''),
+    [party, setParty] = useState(''),
     [err, fail] = useState(''),
     [review, check] = useState(false);
   const a = res.data?.find((x) => x.id === id),
@@ -47,6 +48,7 @@ export function TxCreate({ org }: { org: string }) {
       currency: a.currency,
       effective_at: new Date(when).toISOString(),
       description: desc.trim(),
+      ...(party.trim() ? { counterparty: party.trim() } : {}),
     };
     void m.run(body, async (key) => {
       const t = await mutate<Detail>(
@@ -124,6 +126,13 @@ export function TxCreate({ org }: { org: string }) {
                   value={desc}
                   onChange={(e) => describe(e.target.value)}
                 />
+                <Field
+                  id="tx-counterparty"
+                  label="Counterparty (optional)"
+                  maxLength={160}
+                  value={party}
+                  onChange={(e) => setParty(e.target.value)}
+                />
                 <Button>Review movement</Button>
               </>
             ) : (
@@ -133,7 +142,9 @@ export function TxCreate({ org }: { org: string }) {
                   {a && display({ amount: signed, currency: a.currency })}
                 </strong>
                 <p>
-                  {desc} · {a?.name} · {new Date(when).toLocaleString()}
+                  {desc}
+                  {party.trim() ? ' · ' + party.trim() : ''} · {a?.name} ·{' '}
+                  {new Date(when).toLocaleString()}
                 </p>
                 <p>Recorded immediately as posted and unclassified.</p>
                 <div className="actions">

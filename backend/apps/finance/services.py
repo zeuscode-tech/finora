@@ -166,6 +166,8 @@ def serialized(t, details=False):
         ),
     }
     if details:
+        if t.counterparty:
+            out["counterparty"] = t.counterparty
         s = t.source
         out["source"] = {
             "id": str(s.id),
@@ -215,6 +217,7 @@ def post_records(
     reason,
     request_id,
     reverses=None,
+    counterparty=None,
 ):
     src = Source.objects.create(
         organization=org,
@@ -234,6 +237,7 @@ def post_records(
         amount=amount,
         effective_at=when,
         description=description,
+        counterparty=counterparty,
         reverses=reverses,
     )
     Allocation.objects.create(
@@ -263,13 +267,18 @@ def post_records(
 def create(user, org_id, data, key, request_id):
     org = base.writer(user, org_id)
     required = {"account_id", "effective_at", "amount", "currency", "description"}
-    base.fields(data, required | {"event_id", "reason"}, required)
+    base.fields(data, required | {"event_id", "reason", "counterparty"}, required)
     a = base.get_account(org_id, uid(data["account_id"]))
     if data["currency"] != a.currency_id:
         raise ValidationError({"currency": "Must match account currency."})
     when = base.timestamp(data["effective_at"])
     amount = exact(data["amount"], a.currency)
     desc = string(data["description"], "description")
+    party = (
+        string(data["counterparty"], "counterparty", 160)
+        if "counterparty" in data
+        else None
+    )
     reason = string(data["reason"], "reason") if "reason" in data else "Manual entry"
     # Legacy clients derive a permanent actor+organization-specific ID from the retry key.
     event = (
@@ -286,6 +295,8 @@ def create(user, org_id, data, key, request_id):
         "description": desc,
         "reason": reason,
     }
+    if party:
+        payload["counterparty"] = party
 
     def perform():
         prior = Source.objects.filter(organization=org, event_id=event).first()
@@ -303,7 +314,17 @@ def create(user, org_id, data, key, request_id):
                 "Posting must be in enabled native currency, from opening local midnight through now."
             )
         t = post_records(
-            org, user, a, event, payload, amount, when, desc, reason, request_id
+            org,
+            user,
+            a,
+            event,
+            payload,
+            amount,
+            when,
+            desc,
+            reason,
+            request_id,
+            counterparty=party,
         )
         revision_bump(org, a)
         return serialized(scoped(org.id, t.pk), True)
