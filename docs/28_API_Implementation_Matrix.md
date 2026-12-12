@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.3 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six financial-account methods and eight transaction/category methods are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.4 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category and ten transfer/refund/loan operations are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -38,16 +38,16 @@ Updated for OpenAPI v1.0.3 (58 paths) and PostgreSQL contract tests. Implemented
 | `GET /organizations/{orgId}/categories` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `POST /organizations/{orgId}/categories` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `PATCH /organizations/{orgId}/categories/{id}` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
-| `GET /organizations/{orgId}/transfers` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/transfers` | Planned Stage 05 | — |
-| `DELETE /organizations/{orgId}/transfers/{id}` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/refunds` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/refunds` | Planned Stage 05 | — |
-| `DELETE /organizations/{orgId}/refunds/{id}` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/loans` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/loans` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/loans/{id}` | Planned Stage 05 | — |
-| `PATCH /organizations/{orgId}/loans/{id}` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/transfers` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `POST /organizations/{orgId}/transfers` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `DELETE /organizations/{orgId}/transfers/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `GET /organizations/{orgId}/refunds` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `POST /organizations/{orgId}/refunds` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `DELETE /organizations/{orgId}/refunds/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `GET /organizations/{orgId}/loans` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `POST /organizations/{orgId}/loans` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `GET /organizations/{orgId}/loans/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
+| `PATCH /organizations/{orgId}/loans/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
 | `GET /organizations/{orgId}/obligations` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/obligations` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/obligations/{id}` | Planned Stage 05 | — |

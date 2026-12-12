@@ -1,0 +1,24 @@
+# Stage 05.3 · evidence and reproducibility
+
+| Check | Observed result |
+|---|---|
+| Django + PostgreSQL 16.2, Redis, prepared synthetic data | 112 tests passed: 79 pre-existing plus 33 relationship/fixture/authorization/concurrency tests. |
+| Migrations | No model drift. Disposable forward → reverse → forward exercises preserved the earlier identity, membership, opening stock, observed snapshot, exact signed transaction, source identity and immutable classification. Refusal to erase populated new registers is intentional. |
+| OpenAPI | v1.0.4 validates, 58 paths. Live request/response schema tests exercise all 10 relationship operations and existing classification/detail operations. |
+| Frontend | ESLint, TypeScript, 10/10 unit tests and the Next.js production build passed. Two new unit cases cover exact refund amounts and invalid precision. |
+| Chromium + production frontend, Django, PostgreSQL, Redis and Mailpit | 8 foundation + 8 account + 9 transaction + 13 relationship workflows = 38. Authentic sessions, actual memberships, real HTTP writes. Synthetic fixtures only; no mocked financial successes. |
+| Responsive evidence | 32 rendered screenshots across 1440, 1280, 768 and 390 px; no page overflow in captured states. Tested labels, visible focus, keyboard containment/restoration and financial-value/control clipping in those states. Not a WCAG conformance claim. |
+
+**Browser acceptance:** domestic transfer with unchanged total; Editor cross-currency match; partial customer refund; supplier refund and remaining basis; excess refund disabled and no extra link; borrowed loan/drawdown/split repayment; lent loan and interest; processor receipt/fee/payout; reasoned correction/history and restored keyboard focus; protected void rejected; Viewer read-only; organization switch and foreign direct access; mobile loan creation.
+
+**Independently calculated fixture A, USD:** bank **1,255**, cash **100**, owned cash **1,355**; gross inflows **610**, gross outflows **255**, net **355**. Borrowed principal **250**. Remaining refundable revenue/expense **180 / 70**. Test-only operating bridge: adjusted revenue **180**, expense **75**, surplus **105**, margin **58.33%**. Expected literals are independent of the executable implementation. The test derives actual results from persisted movements and classifications. This is not a new production report. Additional cases include two-currency execution plus separate fee, partial/cumulative/over-limit refunds, lent and opening principal, exact interest split, processor settlement, stale edits, concurrent competing writes, direct invalid database inserts and immutable history.
+- [Independent expected values](../tests/fixtures/stage-05-3-oracle.json)
+- [PostgreSQL suite](../backend/tests/test_relationships.py)
+- [Migration exercise](../tests/migrations/stage_05_3_upgrade.py)
+- [Real browser journeys](../tests/e2e/relationship_flows.py)
+
+**Real screenshots:** [Transfer register, 1440](evidence/stage-05-3/relationships-transfers-1440.png) · [Cross-currency confirmation, 1280](evidence/stage-05-3/relationships-cross-currency-1280.png) · [Customer refund, 1280](evidence/stage-05-3/relationships-refund-customer-1280.png) · [Supplier refund, 768](evidence/stage-05-3/relationships-refund-supplier-768.png) · [Loan detail, 768](evidence/stage-05-3/relationships-loan-history-768.png) · [Principal split, 390](evidence/stage-05-3/relationships-loan-split-390.png) · [Unmatch dialog, 390](evidence/stage-05-3/relationships-correction-390.png) · [Mobile loan register](evidence/stage-05-3/relationships-mobile-loans-390.png). All 32 full PNGs are in the relationship-browser CI artifact.
+
+**CI:** [Implementation checks](https://github.com/zeuscode-tech/finora/actions/runs/48985417861) · [PR #5 checks](https://github.com/zeuscode-tech/finora/pull/5/checks) · [final main runs](https://github.com/zeuscode-tech/finora/actions/workflows/foundation.yml?query=branch%3Amain). Existing six jobs retained, plus `relationship-browser`. CI includes PostgreSQL + Redis, real Compose smoke and browser flows, migrations, contract, lint, type, build, gitleaks and dependency checks. Local verification used isolated services rather than Docker.
+
+**Reproduce:** use the documented Compose services. In the backend environment run `python manage.py test tests`, `python manage.py makemigrations --check --dry-run`; at repo root run `python tests/contracts/validate_contract.py`. In frontend run `npm ci && npm run lint && npm run typecheck && npm test && npm run build`. The two migration scripts are **only** for the explicitly marked disposable CI database, in the order shown in the workflow. Run foundation, account, transaction and relationship browser scripts on independent fresh integration stacks to preserve real rate limits. Do not clear a production database or disable rate limiting for tests.

@@ -73,3 +73,6 @@ Global Currency/Plan/ExchangeRate retained as versioned reference data; User dea
   Currency ||--o{ ExchangeRate : quotes
 ```
 Mermaid labels for two Transfer→Transaction edges are semantic; physical constraints use distinct from/to foreign keys. Every tenant relationship additionally carries matching organization_id and is checked in the database. Cross-row invariants use serializable transactions/row locks plus deferrable triggers where indicated; PostgreSQL CHECK alone cannot validate them.
+
+## Stage 05.3 reconciliation
+[ADR 0007](../adr/0007-financial-relationships.md) refines the design's transfer/refund unique keys to **active** relationships and pins refunds to a specific immutable original allocation. Signed cash facts stay authoritative. Loan gains an explicit local opening date/timezone. All new registers have durable actor-scoped creation identities, reasoned or versioned history and protected deletion; current classification components may explicitly reference loans. See [implemented constraints](../../backend/apps/finance/migrations/0005_relationship_integrity.py) and [specification](../41_Financial_Relationships_Specification.md).

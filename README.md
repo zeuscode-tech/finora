@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 05.2: immutable manual transactions, versioned classification and native-currency account ledgers.** Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Stage 05.3: verified transfers and refunds, native-currency loans and versioned principal allocation over the existing immutable cash ledger.** Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -32,10 +32,11 @@ Open a workspace → **Accounts** → create a native account → **Transactions
 
 `backend/` Django modules and tests; `frontend/` Next application; `infrastructure/docker/` images; `docs/product`, `docs/architecture`, `docs/design` prior decisions; `docs/adr` implementation choices; `tests/` contracts and E2E; `.github/workflows` CI. See [Stage 04 report](docs/26_Foundation_Implementation_Report.md) when complete.
 
-## Current limitations
+### Stage 05.3 · financial relationships
+Open **Transfers**, **Refunds** or **Loans** in a verified workspace. Link previously recorded movements, review or correct relationship evidence, and inspect exact principal separately from cash. No linking action creates a posting. [Implementation](docs/39_Stage_05_3_Implementation_Report.md) · [Test results and screenshots](docs/40_Stage_05_3_Test_Report.md) · [Domain and concurrency rules](docs/41_Financial_Relationships_Specification.md) · [Stage 05.4 handoff](docs/42_Stage_05_4_Handoff.md).
 
-GitHub Actions runs the full Docker Compose stack with PostgreSQL, Redis, Mailpit and real Chromium. Stage 04.1 CI run 48846833516 passed 24 PostgreSQL tests and all eight browser journeys, and uploaded 33 responsive screenshots. Local Docker was unavailable during QA; the PostgreSQL and Redis results come from CI, not a local SQLite substitute. Historical Stage 01–03 source documents are copied into `docs/`; they may contain provisional commercial assumptions but no live credentials.
+## Current limits and verification
 
-### Stage 04.1 quality gate
+No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, historical valuation, complete reports or reconciliation. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
 
-Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`. Backend tests run against PostgreSQL and Redis in `.github/workflows/foundation.yml`; Compose smoke uses real Mailpit and Chromium. The new `tests/e2e/foundation_flows.py` covers registration, company switching, Editor/Viewer invitations, revocation, password reset, mobile onboarding and forged tenant access. Its final passing CI result is required before Stage 05. See `docs/30_Stage_04_Final_QA_Report.md` for evidence and limitations. Local Docker was unavailable in the QA container; use `docker compose up -d --build` in a Docker-capable environment.
+GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [current test evidence](docs/40_Stage_05_3_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
