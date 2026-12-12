@@ -93,5 +93,3 @@ def accept(page, token):
     page.goto(BASE + "/invitation?token=" + token)
     page.get_by_role("button", name="Accept invitation").click()
     page.wait_for_url("**/organizations")
-
-
