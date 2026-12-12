@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import {
@@ -126,7 +127,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
               : 'Account information and recorded evidence'
           }
         >
-          {acc && <span className={'pill ' + acc.state}>{acc.state}</span>}
+          {acc && <><span className={'pill ' + acc.state}>{acc.state}</span><Link href={'/o/'+org+'/transactions?account_id='+acc.id}>Recorded account movements</Link></>}
         </Cap>
         <Msg message={denied || error} />
         {error && (

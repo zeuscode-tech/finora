@@ -5,7 +5,14 @@ import { AppShell } from './app-shell';
 import { Button, Field } from './ui';
 import { Busy, Cap, display, Modal, Msg, useRole } from './finance-shared';
 import { useResource, useMutation } from './txn-shared';
-import { endpoint, href, label, mutate, type Detail, type Category } from '@/lib/transactions';
+import {
+  endpoint,
+  href,
+  label,
+  mutate,
+  type Detail,
+  type Category,
+} from '@/lib/transactions';
 import type { Account } from '@/lib/accounts';
 import { TxClassify } from './txn-classification';
 export function TxDetail({ org, id }: { org: string; id: string }) {
@@ -20,7 +27,11 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
     [reason, why] = useState('');
   const x = t.data,
     a = as.data?.find((a) => a.id === x?.account_id),
-    can = role.write && a?.state === 'active' && x?.status === 'posted' && !x.reverses_id;
+    can =
+      role.write &&
+      a?.state === 'active' &&
+      x?.status === 'posted' &&
+      !x.reverses_id;
   const done = () => {
     editing(false);
     t.reload();
@@ -53,7 +64,11 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                   <h2>{x.description}</h2>
                   {x.counterparty && <p>Counterparty: {x.counterparty}</p>}
                 </div>
-                <strong className={'tx-total ' + (x.amount.startsWith('-') ? 'tx-debit' : '')}>
+                <strong
+                  className={
+                    'tx-total ' + (x.amount.startsWith('-') ? 'tx-debit' : '')
+                  }
+                >
                   {display(x)}
                 </strong>
               </div>
@@ -65,14 +80,34 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               </p>
               {x.unresolved_kinds.length > 0 && (
                 <p>
-                  Unverified relationships: {x.unresolved_kinds.map(label).join(', ')}. No transfer,
-                  loan or refund link has been established.
+                  Unverified relationships:{' '}
+                  {x.unresolved_kinds.map(label).join(', ')}. Classification
+                  alone is not verified.
                 </p>
               )}
+              {x.relationships.map((r) => (
+                <p key={r.id}>
+                  <Link href={href(org) + '/' + r.type + '#r-' + r.id}>
+                    {label(r.type)} · {r.state} · revision {r.revision}
+                  </Link>
+                </p>
+              ))}
+              {x.history
+                .at(-1)
+                ?.allocations.filter((p) => p.loan_id)
+                .map((p) => (
+                  <p key={p.component_no}>
+                    <Link href={href(org) + '/loans/' + p.loan_id}>
+                      Verified loan · component {p.component_no}
+                    </Link>
+                  </p>
+                ))}
               {x.reverses_id && (
                 <p>
                   Compensates:{' '}
-                  <Link href={href(org) + '/transactions/' + x.reverses_id}>Original movement</Link>
+                  <Link href={href(org) + '/transactions/' + x.reverses_id}>
+                    Original movement
+                  </Link>
                 </p>
               )}
               {x.compensation_id && (
@@ -85,13 +120,15 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               )}
               {a && (
                 <p>
-                  Recorded ledger: <strong>{display(a.ledger_balance)}</strong>. Coverage not
-                  assessed.
+                  Recorded ledger: <strong>{display(a.ledger_balance)}</strong>.
+                  Coverage not assessed.
                 </p>
               )}
               {can && (
                 <div className="actions">
-                  <Button onClick={() => editing(true)}>Edit classification</Button>
+                  <Button onClick={() => editing(true)}>
+                    Edit classification
+                  </Button>
                   <Button variant="secondary" onClick={() => show(true)}>
                     Void movement
                   </Button>
@@ -99,14 +136,24 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               )}
               {role.role === 'viewer' && <p>Read-only access</p>}
             </section>
-            {edit && can && <TxClassify org={org} t={x} categories={cs.data || []} done={done} />}
+            {edit && can && (
+              <TxClassify
+                org={org}
+                t={x}
+                categories={cs.data || []}
+                done={done}
+              />
+            )}
             <section className="card">
               <h2>Source evidence</h2>
               <dl className="tx-evidence">
                 <dt>Source</dt>
                 <dd>
                   Manual ·{' '}
-                  {display({ amount: x.source.original_amount, currency: x.source.currency })}
+                  {display({
+                    amount: x.source.original_amount,
+                    currency: x.source.currency,
+                  })}
                 </dd>
                 <dt>First seen</dt>
                 <dd>{new Date(x.source.first_seen_at).toLocaleString()}</dd>
@@ -136,10 +183,21 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                     <ul>
                       {h.allocations.map((p) => (
                         <li key={p.component_no}>
-                          {display({ amount: p.amount, currency: x.currency })} · {label(p.kind)}
+                          {display({ amount: p.amount, currency: x.currency })}{' '}
+                          · {label(p.kind)}
+                          {p.loan_id && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <Link href={href(org) + '/loans/' + p.loan_id}>
+                                Loan register
+                              </Link>
+                            </>
+                          )}
                           {p.category_id
                             ? ' · ' +
-                              (cs.data?.find((c) => c.id === p.category_id)?.name || p.category_id)
+                              (cs.data?.find((c) => c.id === p.category_id)
+                                ?.name || p.category_id)
                             : ''}
                         </li>
                       ))}
@@ -150,8 +208,8 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
             {open && can && (
               <Modal title="Void this movement?" onClose={() => show(false)}>
                 <p>
-                  A new opposite movement will be posted now. The original stays visible in
-                  historical balances.
+                  A new opposite movement will be posted now. The original stays
+                  visible in historical balances.
                 </p>
                 <form
                   onSubmit={(e) => {

@@ -5,6 +5,7 @@ from apps.identity import views as i
 from apps.organizations import views as o
 from apps.accounts import views as accounts
 from apps.finance import views as finance
+from apps.finance import relationship_views as rel
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -12,6 +13,13 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/transfers",rel.Register.as_view(which="transfers")),
+    path("api/v1/organizations/<uuid:org_id>/refunds",rel.Register.as_view(which="refunds")),
+    path("api/v1/organizations/<uuid:org_id>/loans",rel.Register.as_view(which="loans")),
+    path("api/v1/organizations/<uuid:org_id>/transfers/<uuid:pk>",rel.LinkCorrection.as_view(which="transfers")),
+    path("api/v1/organizations/<uuid:org_id>/refunds/<uuid:pk>",rel.LinkCorrection.as_view(which="refunds")),
+    path("api/v1/organizations/<uuid:org_id>/loans/<uuid:pk>",rel.LoanDetails.as_view()),
+
     path("api/v1/organizations/<uuid:org_id>/transactions", finance.Transactions.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>", finance.Transaction.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>/classifications", finance.Classify.as_view()),

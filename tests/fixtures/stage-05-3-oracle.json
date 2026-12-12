@@ -1,0 +1,8 @@
+{
+  "USD_bank_closing":"1255.00", "USD_cash_closing":"100.00","owned_USD":"1355.00",
+  "gross_inflows":"610.00","gross_outflows":"255.00","net_cash":"355.00",
+  "borrowed_principal":"250.00","remaining_customer":"180.00","remaining_supplier":"70.00",
+  "adjusted_revenue":"180.00","adjusted_expense":"75.00","surplus":"105.00","margin_percent":"58.33",
+  "lent_principal":"300.00","lent_net_cash":"-290.00","processor_closing":"0.00","payout_bank_delta":"97.00",
+  "cross":{"USD":"-112.00","EUR":"100.00"},"domestic_fee_net":"-5.00"
+}

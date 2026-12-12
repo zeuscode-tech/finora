@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Button, Field } from './ui';
 import { Msg, Selector } from './finance-shared';
-import { useMutation } from './txn-shared';
+import { useMutation, useResource } from './txn-shared';
 import { allocationPreview } from '@/lib/transaction-money';
 import {
   endpoint,
@@ -31,6 +31,10 @@ export function TxClassify({
     [reason, why] = useState(''),
     [err, fail] = useState(''),
     m = useMutation();
+  const loans = useResource<import('@/lib/relationships').Loan[]>(
+    endpoint(org) + '/loans?status=open&currency=' + t.currency,
+    true,
+  );
   const units = t.amount.split('.')[1]?.length || 0;
   let preview: null | ReturnType<typeof allocationPreview> = null,
     issue = '';
@@ -76,7 +80,10 @@ export function TxClassify({
       }}
     >
       <h2>Classify movement</h2>
-      <p>Keep each component’s original sign. Previously saved versions remain visible.</p>
+      <p>
+        Keep each component’s original sign. Previously saved versions remain
+        visible.
+      </p>
       {pieces.map((p, i) => (
         <fieldset className="tx-piece" key={i}>
           <legend>Component {i + 1}</legend>
@@ -91,7 +98,13 @@ export function TxClassify({
           <Selector
             label={'Kind ' + (i + 1)}
             value={p.kind}
-            onChange={(v) => change(i, { kind: v as Kind, category_id: undefined })}
+            onChange={(v) =>
+              change(i, {
+                kind: v as Kind,
+                category_id: undefined,
+                loan_id: undefined,
+              })
+            }
           >
             {kinds.map((k) => (
               <option key={k} value={k}>
@@ -113,6 +126,24 @@ export function TxClassify({
                 </option>
               ))}
           </Selector>
+          {p.kind === 'loan_principal' && (
+            <>
+              <Selector
+                label={'Verified loan ' + (i + 1)}
+                value={p.loan_id || ''}
+                onChange={(v) => change(i, { loan_id: v || undefined })}
+              >
+                <option value="">Unresolved (no loan selected)</option>
+                {loans.data?.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} · {l.direction} · {l.principal_outstanding}{' '}
+                    {l.currency}
+                  </option>
+                ))}
+              </Selector>
+              <Msg message={loans.err} />
+            </>
+          )}
           {pieces.length > 1 && (
             <Button
               type="button"
@@ -129,7 +160,14 @@ export function TxClassify({
           type="button"
           variant="secondary"
           onClick={() =>
-            set([...pieces, { component_no: pieces.length + 1, amount: '', kind: 'unclassified' }])
+            set([
+              ...pieces,
+              {
+                component_no: pieces.length + 1,
+                amount: '',
+                kind: 'unclassified',
+              },
+            ])
           }
         >
           Split amount

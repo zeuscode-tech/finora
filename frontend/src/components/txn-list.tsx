@@ -7,9 +7,9 @@ import { Busy, Cap, display, Msg, Selector, useRole } from './finance-shared';
 import { endpoint, href, kinds, label, type Tx, type Page } from '@/lib/transactions';
 import type { Account } from '@/lib/accounts';
 import { useResource } from './txn-shared';
-export function TxList({ org }: { org: string }) {
+export function TxList({org,accountId}:{org:string;accountId?:string}) {
   const role = useRole(org),
-    [q, filter] = useState<Record<string, string>>({}),
+    [q, filter] = useState<Record<string, string>>(accountId?{account_id:accountId}:{}),
     [cursor, page] = useState('');
   const accounts = useResource<Account[]>(endpoint(org) + '/accounts', true);
   const params = new URLSearchParams({
