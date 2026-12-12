@@ -156,8 +156,12 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
               </div>
               <div className="stock">
                 <small>Calculated ledger balance</small>
-                <strong>Not available</strong>
-                <span>No posted movements ledger yet</span>
+                <strong data-testid="recorded-ledger">{display(acc.ledger_balance)}</strong>
+                <span>Recorded movements only · coverage not assessed</span>
+                <small>
+                  Inflows {acc.ledger_balance.inflows} · Outflows {acc.ledger_balance.outflows} ·
+                  Net {acc.ledger_balance.net}
+                </small>
               </div>
             </div>
             <section className="card">

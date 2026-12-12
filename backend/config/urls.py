@@ -4,6 +4,7 @@ from django.db import connection
 from apps.identity import views as i
 from apps.organizations import views as o
 from apps.accounts import views as accounts
+from apps.finance import views as finance
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -11,6 +12,13 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/transactions", finance.Transactions.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>", finance.Transaction.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>/classifications", finance.Classify.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>/void", finance.Void.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/categories", finance.Categories.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/categories/<uuid:pk>", finance.Category.as_view()),
+
     path("api/v1/organizations/<uuid:org_id>/accounts",accounts.Accounts.as_view()),
     path("api/v1/organizations/<uuid:org_id>/accounts/<uuid:pk>",accounts.Account.as_view()),
     path("api/v1/organizations/<uuid:org_id>/accounts/<uuid:pk>/balance-snapshots",accounts.Snapshots.as_view()),

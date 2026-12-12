@@ -11,7 +11,14 @@ export type Account = {
   opening_on: string;
   opening_balance: Stock;
   observed_balance: (Stock & { as_of: string }) | null;
-  ledger_balance: null;
+  ledger_balance: Stock & {
+    inflows: string;
+    outflows: string;
+    net: string;
+    opening_id: string;
+    as_of: string;
+    coverage: 'not_assessed';
+  };
   reconciliation_status: 'not_assessed';
   revision: number;
 };
@@ -24,7 +31,12 @@ export type Observation = Stock & {
 export type Currencies = { code: string; minor_units: number }[];
 export type List = {
   items: Account[];
-  meta: { next_cursor?: string; opening_totals: Stock[]; currencies: Currencies };
+  meta: {
+    next_cursor?: string;
+    opening_totals: Stock[];
+    ledger_totals: Stock[];
+    currencies: Currencies;
+  };
 };
 export type History = { items: Observation[]; meta: { next_cursor?: string } };
 export { amountError } from './money-input';

@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.2 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six financial-account methods are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.3 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six financial-account methods and eight transaction/category methods are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -30,14 +30,14 @@ Updated for OpenAPI v1.0.2 (58 paths) and PostgreSQL contract tests. Implemented
 | `PATCH /organizations/{orgId}/accounts/{id}` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
 | `GET /organizations/{orgId}/accounts/{id}/balance-snapshots` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
 | `POST /organizations/{orgId}/accounts/{id}/balance-snapshots` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
-| `GET /organizations/{orgId}/transactions` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/transactions` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/transactions/{id}` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/transactions/{id}/classifications` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/transactions/{id}/void` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/categories` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/categories` | Planned Stage 05 | — |
-| `PATCH /organizations/{orgId}/categories/{id}` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/transactions` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `POST /organizations/{orgId}/transactions` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `GET /organizations/{orgId}/transactions/{id}` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `POST /organizations/{orgId}/transactions/{id}/classifications` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `POST /organizations/{orgId}/transactions/{id}/void` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `GET /organizations/{orgId}/categories` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `POST /organizations/{orgId}/categories` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `PATCH /organizations/{orgId}/categories/{id}` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `GET /organizations/{orgId}/transfers` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/transfers` | Planned Stage 05 | — |
 | `DELETE /organizations/{orgId}/transfers/{id}` | Planned Stage 05 | — |

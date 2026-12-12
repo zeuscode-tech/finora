@@ -26,6 +26,7 @@ class FinancialAccount(Owned):
     source_kind = models.CharField(max_length=16)
     state = models.CharField(max_length=16, default="active")
     opened_at = models.DateField()
+    opening_timezone = models.CharField(max_length=64, default="UTC", editable=False)
     external_ref_hash = models.BinaryField(max_length=32, null=True, editable=False)
     revision = models.PositiveBigIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)

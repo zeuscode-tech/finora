@@ -38,7 +38,9 @@ class Accounts(PrivateView):
 
 class Account(PrivateView):
     def get(self, request, org_id, pk):
-        return with_revision(services.detail(request.user, org_id, pk))
+        return with_revision(
+            services.detail(request.user, org_id, pk, request.query_params)
+        )
 
     def patch(self, request, org_id, pk):
         return with_revision(

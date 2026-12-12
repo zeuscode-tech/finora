@@ -1,0 +1,90 @@
+import { api } from './api';
+import type { Stock } from './accounts';
+export const kinds = [
+  'operating_revenue',
+  'operating_expense',
+  'nonoperating_cash',
+  'transfer',
+  'loan_principal',
+  'owner_equity',
+  'asset_purchase',
+  'refund_revenue',
+  'refund_expense',
+  'unclassified',
+] as const;
+export type Kind = (typeof kinds)[number];
+export type Category = {
+  id: string;
+  name: string;
+  kind: Kind;
+  archived: boolean;
+  revision: number;
+};
+export type Component = { component_no: number; amount: string; kind: Kind; category_id?: string };
+export type HistoryRow = {
+  revision: number;
+  reason: string;
+  author_id: string;
+  at: string;
+  allocations: Component[];
+};
+export type Tx = Stock & {
+  id: string;
+  account_id: string;
+  description: string;
+  effective_at: string;
+  status: 'posted' | 'voided' | 'pending';
+  revision: number;
+  current_revision: number;
+  source_id: string;
+  classification_state: string;
+  reverses_id: string | null;
+  compensation_id: string | null;
+};
+export type Detail = Tx & {
+  counterparty?: string;
+  source: {
+    id: string;
+    event_id: string;
+    fingerprint: string;
+    first_seen_at: string;
+    type: 'manual';
+    original_amount: string;
+    currency: string;
+    author_id: string;
+  };
+  history: HistoryRow[];
+  unresolved_kinds: Kind[];
+  voided_at: string | null;
+};
+export type Page<T> = { items: T[]; meta: { next_cursor?: string } };
+export const endpoint = (org: string) => '/organizations/' + org;
+export const href = (org: string) => '/o/' + org;
+export const label = (s: string) => s.replaceAll('_', ' ');
+export async function allPages<T>(resource: string): Promise<T[]> {
+  const result: T[] = [];
+  const seen = new Set<string>();
+  let cursor = '';
+  do {
+    const q = new URLSearchParams({ limit: '100' });
+    if (cursor) q.set('cursor', cursor);
+    const res = await api<Page<T>>(resource + (resource.includes('?') ? '&' : '?') + q);
+    result.push(...res.items);
+    cursor = res.meta.next_cursor || '';
+    if (seen.has(cursor)) throw Error('Repeated pagination cursor.');
+    seen.add(cursor);
+  } while (cursor);
+  return result;
+}
+export function mutate<T>(
+  path: string,
+  body: unknown,
+  method: 'POST' | 'PATCH',
+  key?: string,
+  rev?: number,
+) {
+  const headers: Record<string, string> = {};
+  if (key) headers['Idempotency-Key'] = key;
+  if (rev !== undefined) headers['If-Match'] = '"' + rev + '"';
+  return api<T>(path, { method, headers, body: JSON.stringify(body) });
+}
