@@ -1,0 +1,9 @@
+export type Counts={ready?:number;duplicate?:number;blocked?:number;possible?:number;ignored?:number;detected?:number;posted?:number;skipped?:number;errors?:number;net?:string;currency?:string;compensated?:number;ledger_before?:string;ledger_after?:string};
+export type Mapping={id:string;name:string;version:number;format?:string;config:Record<string,unknown>};
+export type Batch={id:string;account_id:string;filename:string;format:string;status:string;revision:number;preview_revision:number;digest:string|null;counts:Counts;structure:{worksheets?:string[];column_count?:number};byte_length:number;created_at:string;expires_at:string;raw_expires_at:string;original_purged:boolean;error:string;job:{action:string;phase:string;attempt:number;error:string}|null;mapping:Mapping|null};
+export type Row={id:string;coordinate:number;worksheet:string;decision:string;reason:string;evidence:{amount?:string;currency?:string;effective_at?:string;description?:string;candidates?:string[];fx?:string;precision?:string;target_id?:string};outcome:string|null;transaction_id:string|null};
+export type Page<T>={items:T[];meta:{next_cursor?:string}};
+export const url=(org:string)=>'/organizations/'+org+'/imports';
+export const href=(org:string)=>'/o/'+org+'/imports';
+export const active=(b:Batch)=>b.job?.phase==='queued'||b.job?.phase==='running';
+

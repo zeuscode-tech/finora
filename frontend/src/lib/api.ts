@@ -10,7 +10,7 @@ export async function csrfToken(): Promise<string> {
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = options.method ?? 'GET';
   const headers = new Headers(options.headers);
-  if (options.body) headers.set('Content-Type', 'application/json');
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   if (method !== 'GET' && method !== 'HEAD') headers.set('X-CSRFToken', await csrfToken());
   const response = await fetch(`/api/v1${path}`, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
   if (response.status === 204) return undefined as T;

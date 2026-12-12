@@ -136,6 +136,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
           </Button>
         )}
         {!error && !denied && !acc && <Busy />}
+        {write && acc?.state === "active" && <p><Link href={"/o/"+org+"/imports/new?account_id="+id}>Import a statement</Link></p>}
         {acc && (
           <>
             <div className="stock-grid">
