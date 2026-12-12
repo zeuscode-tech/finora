@@ -976,3 +976,29 @@ class DatabaseTests(Cases, TransactionTestCase):
         self.assertEqual(
             self.client.get(self.tx, {"candidate": "transfer_out"}).json()["items"], []
         )
+
+    def test_loan_without_currency_account_still_locks_minor_units(self):
+        from apps.fx.models import Currency
+
+        self.loan(currency="KWD", opening_principal="0.001")
+        self.check_db(lambda: Currency.objects.filter(pk="KWD").update(minor_units=2))
+        self.assertEqual(Currency.objects.get(pk="KWD").minor_units, 3)
+
+    def test_match_and_unmatch_change_etag_without_posting_or_reclassifying(self):
+        a, b = self.pair()
+        url = self.tx + "/" + a["id"]
+        before = self.client.get(url)
+        v0 = before.json()["revision"]
+        c0 = before.json()["current_revision"]
+        t = self.link(a, b)
+        mid = self.client.get(url)
+        self.assertEqual(mid["ETag"], f'"{v0+1}"')
+        self.assertEqual(
+            self.set_class(a, [self.component(1, a["amount"], "transfer")]).status_code,
+            412,
+        )
+        self.must(self.corr("transfers", t, {"reason": "Evidence corrected"}), 200)
+        end = self.client.get(url)
+        self.assertEqual(end["ETag"], f'"{v0+2}"')
+        self.assertEqual(end.json()["current_revision"], c0)
+        self.assertEqual(Tx.objects.count(), 2)

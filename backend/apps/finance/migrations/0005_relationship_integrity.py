@@ -71,7 +71,7 @@ DECLARE u int; enabled_currency bool;
 BEGIN
  PERFORM 1 FROM organizations_organization WHERE id=NEW.organization_id FOR UPDATE;
  IF TG_OP='INSERT' THEN
- SELECT c.minor_units,c.enabled INTO STRICT u,enabled_currency FROM fx_currency c WHERE c.code=NEW.currency_id;
+ SELECT c.minor_units,c.enabled INTO STRICT u,enabled_currency FROM fx_currency c WHERE c.code=NEW.currency_id FOR SHARE;
  IF NOT enabled_currency OR NEW.status<>'open' OR NEW.revision<>1 OR NEW.payload_digest !~ '^[0-9a-f]{64}$' OR NEW.opening_principal::text IN ('NaN','Infinity','-Infinity')
   OR NEW.opening_principal<>trunc(NEW.opening_principal,u) OR NEW.opening_date>(clock_timestamp() AT TIME ZONE NEW.opening_timezone)::date THEN
   RAISE EXCEPTION 'invalid opening principal' USING ERRCODE='23514'; END IF;
@@ -110,6 +110,10 @@ BEGIN
  IF EXISTS(SELECT FROM fin53_principal(x) WHERE balance<0) THEN RAISE EXCEPTION 'principal can never become negative' USING ERRCODE='23514'; END IF;
  END LOOP; RETURN NULL;
 END $$;
+CREATE FUNCTION fin53_loan_exponent() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NEW.minor_units<>OLD.minor_units AND EXISTS(SELECT FROM finance_loan WHERE currency_id=OLD.code) THEN
+ RAISE EXCEPTION 'currency precision in use by loan stock' USING ERRCODE='23514'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER loan_currency_units BEFORE UPDATE OF minor_units ON fx_currency FOR EACH ROW EXECUTE FUNCTION fin53_loan_exponent();
 CREATE TRIGGER transfer_shape BEFORE INSERT OR UPDATE ON finance_transfer FOR EACH ROW EXECUTE FUNCTION fin53_shape();
 CREATE TRIGGER refund_shape BEFORE INSERT OR UPDATE ON finance_refund FOR EACH ROW EXECUTE FUNCTION fin53_shape();
 CREATE TRIGGER loan_shape_guard BEFORE INSERT OR UPDATE ON finance_loan FOR EACH ROW EXECUTE FUNCTION fin53_loan_guard();
@@ -125,6 +129,7 @@ UNDO = """
 -- A reversible schema is not permission to erase evidence created after cutover.
 DO $$ BEGIN IF EXISTS(SELECT FROM finance_transfer) OR EXISTS(SELECT FROM finance_refund)
  OR EXISTS(SELECT FROM finance_loan) THEN RAISE EXCEPTION 'Stage 05.3 contains financial evidence: use a reviewed forward migration or a verified backup; downgrade refused'; END IF; END $$;
+DROP TRIGGER loan_currency_units ON fx_currency; DROP FUNCTION fin53_loan_exponent();
 DROP TRIGGER principal_after_tx ON ingestion_transaction; DROP TRIGGER principal_after_piece ON finance_transactionclassification;
 DROP TRIGGER protect_links ON ingestion_transaction; DROP TRIGGER verified_component ON finance_transactionclassification;
 DROP TRIGGER transfer_shape ON finance_transfer; DROP TRIGGER refund_shape ON finance_refund; DROP TRIGGER loan_shape_guard ON finance_loan;
