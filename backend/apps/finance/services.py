@@ -127,6 +127,8 @@ def component(p, units):
         "amount": amount_string(p.amount, units),
         "kind": p.kind,
     }
+    if p.loan_id:
+        c["loan_id"] = str(p.loan_id)
     if p.category_id:
         c["category_id"] = str(p.category_id)
     return c
@@ -195,7 +197,9 @@ def serialized(t, details=False):
             )
             r["allocations"].append(component(p, units))
         out["history"] = list(history.values())
-        out["unresolved_kinds"] = sorted(kinds.intersection(UNRESOLVED))
+        from .relationships import detail_fields
+
+        out.update(detail_fields(t))
         out["voided_at"] = t.voided_at.isoformat() if t.voided_at else None
     return out
 
@@ -350,6 +354,12 @@ def classify(user, org_id, pk, data, etag, key, request_id):
             raise base.Stale("Stale classification.")
         if t.status != "posted" or t.reverses_id:
             raise base.Conflict("Only posted original events are classifiable.")
+        from . import relationships as rel
+
+        if rel.flags(t):
+            raise base.Conflict(
+                "Unlink confirmed relationships before reclassifying this movement."
+            )
         raw = data["allocations"]
         if not isinstance(raw, list) or not 1 <= len(raw) <= 100:
             raise ValidationError("Provide 1–100 signed components.")
@@ -358,7 +368,7 @@ def classify(user, org_id, pk, data, etag, key, request_id):
         for p in raw:
             base.fields(
                 p,
-                {"component_no", "amount", "kind", "category_id"},
+                {"component_no", "amount", "kind", "category_id", "loan_id"},
                 {"component_no", "amount", "kind"},
             )
             n = p["component_no"]
@@ -383,6 +393,19 @@ def classify(user, org_id, pk, data, etag, key, request_id):
                             "category_id": "Choose an active compatible category in this workspace."
                         }
                     )
+            loan = None
+            if "loan_id" in p:
+                if k != "loan_principal":
+                    raise ValidationError(
+                        "A loan reference is permitted only on principal."
+                    )
+                loan = rel.Loan.objects.filter(
+                    organization=org, pk=uid(p["loan_id"])
+                ).first()
+                if not loan:
+                    raise ValidationError(
+                        {"loan_id": "Choose an open loan in this workspace."}
+                    )
             pieces.append(
                 Allocation(
                     organization=org,
@@ -392,6 +415,7 @@ def classify(user, org_id, pk, data, etag, key, request_id):
                     amount=v,
                     kind=k,
                     category=c,
+                    loan=loan,
                     author=user,
                     reason=reason,
                 )
@@ -400,6 +424,7 @@ def classify(user, org_id, pk, data, etag, key, request_id):
             ctx.prec = 40
             if sum(p.amount for p in pieces) != t.amount:
                 raise ValidationError("Allocations must exactly equal the movement.")
+        rel.principal_changes(org, t, pieces, user, reason, request_id)
         old = t.current_revision
         t.current_revision += 1
         t.revision += 1
@@ -441,7 +466,14 @@ def void(user, org_id, pk, data, etag, key, request_id):
             raise base.Conflict(
                 "Only original posted manual events can be voided once."
             )
-        # Later relationship modules must veto voids of confirmed linked events here.
+        from .relationships import flags
+
+        if flags(t) or any(
+            p.loan_id and p.revision == t.current_revision for p in t.parts
+        ):
+            raise base.Conflict(
+                "Unlink verified relationships before voiding this movement."
+            )
         when = timezone.now()
         event = uuid.uuid5(t.pk, "manual-compensation")
         rev = post_records(
@@ -571,11 +603,58 @@ def listing(user, org_id, query):
         "status",
         "account_id",
         "needs_classification",
+        "candidate",
         "limit",
         "cursor",
     }:
         raise ValidationError("Unknown transaction filter.")
     q = txquery(org_id, detail=False)
+    if "candidate" in query:
+        from .relationships import Transfer, Refund
+
+        choices = {
+            "transfer_out": ("transfer", -1),
+            "transfer_in": ("transfer", 1),
+            "customer_original": ("operating_revenue", 1),
+            "supplier_original": ("operating_expense", -1),
+            "customer_refund": ("refund_revenue", -1),
+            "supplier_refund": ("refund_expense", 1),
+        }
+        purpose = base.choice(query, "candidate", choices)
+        kind, sign = choices[purpose]
+        parts = Allocation.objects.filter(
+            transaction_id=OuterRef("pk"),
+            revision=OuterRef("current_revision"),
+            kind=kind,
+        )
+        if not purpose.endswith("_original"):
+            parts = parts.filter(amount=F("transaction__amount"))
+        q = q.filter(
+            Exists(parts),
+            status="posted",
+            reverses__isnull=True,
+            account__state="active",
+            **({"amount__gt": 0} if sign > 0 else {"amount__lt": 0}),
+        )
+        if purpose.startswith("transfer"):
+            q = q.exclude(
+                Exists(
+                    Transfer.objects.filter(organization=org, state="matched").filter(
+                        Q(from_transaction_id=OuterRef("pk"))
+                        | Q(to_transaction_id=OuterRef("pk"))
+                    )
+                )
+            )
+        if purpose.endswith("_refund"):
+            q = q.exclude(
+                Exists(
+                    Refund.objects.filter(
+                        organization=org,
+                        state="matched",
+                        refund_transaction_id=OuterRef("pk"),
+                    )
+                )
+            )
     if "account_id" in query:
         aid = uid(query["account_id"])
         base.get_account(org_id, aid)

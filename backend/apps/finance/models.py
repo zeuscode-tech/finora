@@ -46,6 +46,7 @@ class TransactionCategory(Owned):
 
 
 class TransactionClassification(Owned):
+    loan = models.ForeignKey("finance.Loan", null=True, on_delete=models.PROTECT)
     transaction = models.ForeignKey(
         "ingestion.Transaction", on_delete=models.PROTECT, related_name="allocations"
     )
@@ -75,3 +76,7 @@ class TransactionClassification(Owned):
             models.Index(fields=["organization", "kind"]),
             models.Index(fields=["transaction", "revision"]),
         ]
+
+
+# Imported here for Django model discovery.
+from .relationship_models import Transfer, Refund, Loan
