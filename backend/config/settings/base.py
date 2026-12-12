@@ -51,3 +51,8 @@ LOGGING = {"version": 1, "disable_existing_loggers": False, "formatters": {"safe
 # Operational hint only: accessing it must not stall or invalidate new native postings.
 CACHES["fx_availability"] = {**CACHES["default"], "OPTIONS": {"socket_connect_timeout": .2, "socket_timeout": .2, "retry_on_timeout": False}}
 FX_FIXTURE_MODE = os.getenv("FINORA_FX_FIXTURES") == "1"
+
+# Only scoped IDs reach Redis. Requeue the durable outbox, never statement data.
+CELERY_BEAT_SCHEDULE={"dispatch_statement_outbox":{"task":"apps.ingestion.tasks.recover","schedule":60.0},"expire_statement_evidence":{"task":"apps.ingestion.tasks.purge","schedule":900.0}}
+DATA_UPLOAD_MAX_NUMBER_FILES=1
+FILE_UPLOAD_MAX_MEMORY_SIZE=262144

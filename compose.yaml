@@ -24,17 +24,28 @@ services:
     image: axllent/mailpit:v1.22.3
     ports: ["127.0.0.1:8025:8025"]
     networks: [private]
+  import-secrets:
+    image: python:3.12.9-slim
+    command: ["python","/setup/import_secrets.py"]
+    volumes: ["importkeys:/run/finora-import","./infrastructure/docker/import_secrets.py:/setup/import_secrets.py:ro"]
+    network_mode: none
   storage:
-    image: adobe/s3mock:5.2.3
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ["server","/data"]
     environment:
-      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
-      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
-    volumes: [objectdata:/s3mockroot]
+      MINIO_ROOT_USER_FILE: /run/finora-import/access
+      MINIO_ROOT_PASSWORD_FILE: /run/finora-import/secret
+    depends_on:
+      import-secrets: {condition: service_completed_successfully}
+    volumes: ["importkeys:/run/finora-import:ro","objectdata:/data"]
     networks: [private]
   api:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro"]
     depends_on:
+      storage: {condition: service_started}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -46,7 +57,10 @@ services:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     command: celery -A config.celery worker -l INFO
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro"]
     depends_on:
+      storage: {condition: service_started}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -54,7 +68,10 @@ services:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     command: celery -A config.celery beat -l INFO
     env_file: .env
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
+    volumes: ["importkeys:/run/finora-import:ro"]
     depends_on:
+      storage: {condition: service_started}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
     networks: [private]
@@ -70,5 +87,6 @@ volumes:
   pgdata:
   redisdata:
   objectdata:
+  importkeys:
 networks:
   private:

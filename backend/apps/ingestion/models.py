@@ -17,6 +17,7 @@ class TransactionSource(Owned):
     fingerprint = models.CharField(max_length=64)
     payload_digest = models.CharField(max_length=64)
     source_type = models.CharField(max_length=16, default="manual")
+    import_record = models.ForeignKey("ingestion.ImportRecord", null=True, on_delete=P)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=P)
 
     class Meta:
@@ -33,9 +34,10 @@ class TransactionSource(Owned):
                 name="src_scoped_fact",
             ),
             models.CheckConstraint(
-                condition=Q(source_type="manual") & ~Q(original_amount=0),
-                name="src_manual_nonzero",
+                condition=(Q(source_type="manual", import_record__isnull=True) | Q(source_type__in=["statement","import_reversal"], import_record__isnull=False)) & ~Q(original_amount=0),
+                name="src_origin_nonzero",
             ),
+            models.UniqueConstraint(fields=["import_record","source_type"],condition=Q(import_record__isnull=False),name="imp_source_once"),
         ]
 
 
@@ -84,3 +86,5 @@ class Transaction(Owned):
             models.Index(fields=["organization", "account", "effective_at"]),
             models.Index(fields=["organization", "status", "-effective_at"]),
         ]
+
+from .import_models import ImportBatch, ImportMapping, ImportPreview, ImportRecord, ImportJob, ImportOutcome, ImportRaw

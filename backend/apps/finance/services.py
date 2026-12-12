@@ -198,6 +198,9 @@ def serialized(t, details=False):
             "currency": s.currency_id,
             "author_id": str(s.author_id),
         }
+        if s.import_record_id:
+            row=s.import_record
+            out["source"]["import_lineage"]={"batch_id":str(row.batch_id),"row":row.coordinate,"worksheet":row.sheet,"record_id":str(row.pk),"row_hash":row.row_hash,"preview_revision":row.preview.version}
         history = {}
         for p in t.parts:
             if p.revision > t.current_revision:
@@ -241,16 +244,19 @@ def post_records(
     request_id,
     reverses=None,
     counterparty=None,
+    *, import_record=None,
 ):
     src = Source.objects.create(
         organization=org,
         account=account,
         currency_id=account.currency_id,
         original_amount=amount,
+        source_type=("import_reversal" if reverses else "statement") if import_record else "manual",
+        import_record=import_record,
         event_id=event,
         author=user,
         fingerprint=digest([str(org.pk), str(account.pk), str(event)]),
-        payload_digest=digest(payload),
+        payload_digest=import_record.fact_hash if import_record and not reverses else digest(payload),
     )
     t = Tx.objects.create(
         organization=org,
