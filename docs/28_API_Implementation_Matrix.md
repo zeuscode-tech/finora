@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.5 (60 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan operations and four FX operations are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.6 (61 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping and one guarded import retry operations are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
