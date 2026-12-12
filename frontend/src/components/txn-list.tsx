@@ -45,8 +45,16 @@ export function TxList({ org }: { org: string }) {
             <h2>Movement history</h2>
             <Button
               variant="secondary"
-              aria-pressed={q.kind === 'unclassified'}
-              onClick={() => change('kind', q.kind === 'unclassified' ? '' : 'unclassified')}
+              aria-pressed={q.needs_classification === 'true'}
+              onClick={() => {
+                page('');
+                filter({
+                  ...q,
+                  kind: '',
+                  status: '',
+                  needs_classification: q.needs_classification === 'true' ? '' : 'true',
+                });
+              }}
             >
               Needs classification
             </Button>

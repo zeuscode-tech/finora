@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 05.1: financial accounts and native-currency stocks.** No transaction posting, statement parsing, bank connection, reports or checkout is implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Stage 05.2: immutable manual transactions, versioned classification and native-currency account ledgers.** Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -21,6 +21,12 @@ The Next server proxies `/api/v1/*` to the Django service on the private Compose
 Registration, verification email, login/logout, password recovery, session revocation, company creation and listing, scoped membership/invitations, role changes/revocation, ownership transfer, audit history. Frontend includes landing/auth/onboarding, overview, team, settings, audit and financial accounts. Open a workspace → Accounts → Add account; select a native currency, enter opening stock, review, and create. Open the persisted details to rename, archive or record manual observations (verified Owner/Editor); Viewer has read-only access. No consolidated or reconciled balance is fabricated.
 
 [Implementation](docs/31_Stage_05_1_Implementation_Report.md) · [Test evidence and screenshots](docs/32_Stage_05_1_Test_Report.md) · [Exact money and currency catalog](docs/33_Monetary_Foundation_Specification.md) · [Stage 05.2 handoff](docs/34_Stage_05_2_Handoff.md).
+
+### Stage 05.2 · signed transactions
+
+Open a workspace → **Accounts** → create a native account → **Transactions** → **Add transaction**. Choose inflow/outflow, enter an exact native amount and effective time, review and post. The detail screen has provenance, classifications, correction history, and a link to the account ledger. A manual void posts a dated compensation; it never erases the original. Use **Categories** to maintain compatible labels. Viewer sessions are read-only.
+
+[Implementation](docs/35_Stage_05_2_Implementation_Report.md) · [Tests and real screenshots](docs/36_Stage_05_2_Test_Report.md) · [Transaction and classification rules](docs/37_Transaction_And_Classification_Specification.md) · [Stage 05.3 handoff](docs/38_Stage_05_3_Handoff.md).
 
 ## Repository
 

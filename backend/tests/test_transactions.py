@@ -286,6 +286,20 @@ class PostingTests(Base, TestCase):
             400,
         )
 
+    def test_actionable_queue_omits_voids_and_reversals(self):
+        a = self.create_tx()
+        b = self.create_tx("-80")
+        self.must(
+            self.post(self.tx + "/" + a["id"] + "/void", {"reason": "Duplicate"}, rev=1)
+        )
+        queued = self.client.get(self.tx, {"needs_classification": "true"}).json()[
+            "items"
+        ]
+        self.assertEqual([item["id"] for item in queued], [b["id"]])
+        self.assertEqual(
+            self.client.get(self.tx, {"needs_classification": "maybe"}).status_code, 400
+        )
+
     def test_noncontributing_pending(self):
         a = FinancialAccount.objects.get(pk=self.a["id"])
         src = Src.objects.create(
@@ -668,6 +682,101 @@ class DatabaseAndConcurrency(Base, TransactionTestCase):
             )
         )
         self.assertEqual(Tx.objects.get(pk=row.pk).current_revision, 1)
+
+    def test_composite_posting_source_key_rejects_wrong_account_currency_or_amount(
+        self,
+    ):
+        a = FinancialAccount.objects.get(pk=self.a["id"])
+        other = FinancialAccount.objects.get(pk=self.create()["id"])
+        source = Src.objects.create(
+            organization=self.org,
+            account=a,
+            currency_id="USD",
+            original_amount=7,
+            event_id=uuid4(),
+            fingerprint="8" * 64,
+            payload_digest="6" * 64,
+            author=self.owner,
+        )
+        for account, currency, amount in [
+            (other, "USD", 7),
+            (a, "EUR", 7),
+            (a, "USD", 8),
+        ]:
+            with self.subTest(account=account.id, currency=currency, amount=amount):
+                self.invalid(
+                    lambda: Tx.objects.create(
+                        organization=self.org,
+                        account=account,
+                        currency_id=currency,
+                        amount=amount,
+                        source=source,
+                        effective_at=timezone.now(),
+                        description="Scoped proof",
+                    )
+                )
+        self.assertFalse(Tx.objects.exists())
+
+    def test_database_compensation_cannot_be_duplicated_or_forged(self):
+        t = self.create_tx()
+        self.must(
+            self.post(
+                self.tx + "/" + t["id"] + "/void", {"reason": "Correction"}, rev=1
+            )
+        )
+        original = Tx.objects.get(pk=t["id"])
+        a = original.account
+
+        def invalid_reversal():
+            src = Src.objects.create(
+                organization=self.org,
+                account=a,
+                currency=a.currency,
+                original_amount=-original.amount,
+                event_id=uuid4(),
+                fingerprint="b" * 64,
+                payload_digest="e" * 64,
+                author=self.owner,
+            )
+            Tx.objects.create(
+                organization=self.org,
+                account=a,
+                currency=a.currency,
+                amount=-original.amount,
+                source=src,
+                effective_at=timezone.now(),
+                description="Second reversal",
+                reverses=original,
+            )
+
+        self.invalid(invalid_reversal)
+        self.assertEqual(Tx.objects.count(), 2)
+
+    def test_competing_void_and_classification_only_one_succeeds(self):
+        t = self.create_tx()
+        body = {
+            "expected_revision": 1,
+            "reason": "Review",
+            "allocations": [self.component(1, "200", "operating_revenue")],
+        }
+        adj = lambda: s.classify(
+            self.owner, self.org.pk, t["id"], body, '"1"', str(uuid4()), uuid4()
+        )
+        void = lambda: s.void(
+            self.editor,
+            self.org.pk,
+            t["id"],
+            {"reason": "Correction"},
+            '"1"',
+            str(uuid4()),
+            uuid4(),
+        )
+        self.assertCountEqual([r[0] for r in self.run_pair(adj, void)], ["ok", 412])
+        obj = Tx.objects.get(pk=t["id"])
+        self.assertEqual(obj.revision, 2)
+        self.assertEqual(
+            self.balance()["amount"], "1000.00" if obj.status == "voided" else "1200.00"
+        )
 
     def run_pair(self, f, g):
         barrier = Barrier(2)

@@ -517,15 +517,26 @@ def edit_category(user, org_id, pk, data, etag, rid):
         c.archived_at = timezone.now() if data["archived"] else None
         c.revision += 1
         c.save()
-        base.log(
-            org,
-            user,
-            rid,
-            "category.archived" if c.archived_at else "category.renamed",
-            c,
-            before=before,
-            after=category_data(c),
-        )
+        if before["name"] != c.name:
+            base.log(
+                org,
+                user,
+                rid,
+                "category.renamed",
+                c,
+                before=before,
+                after=category_data(c),
+            )
+        if c.archived_at:
+            base.log(
+                org,
+                user,
+                rid,
+                "category.archived",
+                c,
+                before=before,
+                after=category_data(c),
+            )
         revision_bump(org)
     return category_data(c)
 
@@ -538,6 +549,7 @@ def listing(user, org_id, query):
         "kind",
         "status",
         "account_id",
+        "needs_classification",
         "limit",
         "cursor",
     }:
@@ -547,6 +559,16 @@ def listing(user, org_id, query):
         aid = uid(query["account_id"])
         base.get_account(org_id, aid)
         q = q.filter(account_id=aid)
+    if "needs_classification" in query:
+        if query["needs_classification"] not in ("true", "false"):
+            raise ValidationError("Invalid review queue flag.")
+        if query["needs_classification"] == "true":
+            q = q.filter(
+                has_unknown=True,
+                status="posted",
+                reverses_id__isnull=True,
+                account__state="active",
+            )
     if "status" in query:
         q = q.filter(status=base.choice(query, "status", STATES))
     if "kind" in query:

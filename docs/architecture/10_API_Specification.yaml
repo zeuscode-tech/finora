@@ -1227,6 +1227,10 @@ paths:
       - name: to_exclusive
         in: query
         schema: *id009
+      - name: needs_classification
+        in: query
+        description: Active-account posted originals with a current unclassified component; excludes reversals and voided entries.
+        schema: {type: boolean}
       - name: account_id
         in: query
         schema: *id014
