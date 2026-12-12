@@ -42,4 +42,3 @@ python tests/e2e/import_flows.py
 ```
 
 The import browser runner executes canonical CSV, multi-sheet XLSX and locale, invalid file and remap, file/confirmation replay, ID overlap, distinct similar inputs, missing FX, stale denial, eligible/blocked rollback, read-only/foreign URL, mobile keyboard, and a real interrupted worker/resume. It waits for persistent status; it does not interpret a timeout as success. The integration configuration, fixtures, exact dependency commands, migration order and artifact retention are [in the workflow](../.github/workflows/foundation.yml).
-

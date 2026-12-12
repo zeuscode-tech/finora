@@ -9,4 +9,3 @@ Read [the import rules](49_Statement_Import_And_Deduplication_Specification.md),
 5. Test overlap/retries before and after request receipt expires, two simultaneous assignments, revoked access, three currency exponents, stale classification/valuation, explicit missing coverage, historical cutoffs, and direct cross-tenant rejection. Extend the numerical oracle independently.
 
 Not delivered here: obligations/settlements, billing, reconciliation, consolidated financial reports, bank synchronization, production KMS deployment or professional approval.
-

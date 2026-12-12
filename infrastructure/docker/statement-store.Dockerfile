@@ -18,4 +18,3 @@ COPY infrastructure/docker/start-statement-store.sh /usr/local/bin/start-store
 USER 10001:10001
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/start-store"]
 CMD ["server", "/data"]
-
