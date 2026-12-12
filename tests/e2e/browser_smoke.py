@@ -24,7 +24,7 @@ with sync_playwright() as playwright:
     page.goto(BASE + "/organizations")
     page.get_by_role("link", name="Smoke Company", exact=False).click()
     page.wait_for_url("**/overview")
-    expect(page.get_by_text("No balances or financial results are available.", exact=False)).to_be_visible()
+    expect(page.get_by_text("No consolidated financial results are available.", exact=False)).to_be_visible()
     overview_url = page.url
     for width in (1440, 1280, 768, 390):
         page.set_viewport_size({"width": width, "height": 900})

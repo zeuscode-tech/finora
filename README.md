@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 04 foundation in progress.** No financial engine, statement import, bank connection, reports or checkout is implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Stage 05.1: financial accounts and native-currency stocks.** No transaction posting, statement parsing, bank connection, reports or checkout is implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -11,14 +11,16 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind 4; Django 5.2 LTS, DRF, Po
 1. `cp .env.example .env` and replace the example Django secret and database password. Never commit `.env`.
 2. `docker compose up --build -d`. The frontend is at http://localhost:3000; Mailpit at http://localhost:8025. PostgreSQL, Redis and storage are private Compose services.
 3. `docker compose exec api python manage.py migrate`.
-4. Seed supported reference currencies before company creation: `docker compose exec api python manage.py shell -c "from apps.fx.models import Currency; [Currency.objects.get_or_create(code=c, defaults={'name':n,'minor_units':2}) for c,n in [('USD','US Dollar'),('EUR','Euro'),('GBP','Pound Sterling')]]"`.
+4. Seed or verify all 13 reference currencies: `docker compose exec api python manage.py seed_currencies`. This preserves existing records and rejects conflicting exponents.
 5. `docker compose exec api python manage.py test tests`; frontend `npm run typecheck && npm run build` inside frontend service. Use `docker compose down` to stop. `docker compose down -v` deletes development data and must only be used on disposable local data.
 
 The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally. The local S3Mock image is for development only and has no production security guarantees.
 
 ## Current implementation
 
-Registration, verification email, login/logout, password recovery, session revocation, company creation and listing, scoped membership/invitations, role changes/revocation, ownership transfer, audit history. Frontend includes landing/auth/onboarding/empty overview/team/settings/audit shells. Future financial routes are unavailable; no fabricated balances.
+Registration, verification email, login/logout, password recovery, session revocation, company creation and listing, scoped membership/invitations, role changes/revocation, ownership transfer, audit history. Frontend includes landing/auth/onboarding, overview, team, settings, audit and financial accounts. Open a workspace → Accounts → Add account; select a native currency, enter opening stock, review, and create. Open the persisted details to rename, archive or record manual observations (verified Owner/Editor); Viewer has read-only access. No consolidated or reconciled balance is fabricated.
+
+[Implementation](docs/31_Stage_05_1_Implementation_Report.md) · [Test evidence and screenshots](docs/32_Stage_05_1_Test_Report.md) · [Exact money and currency catalog](docs/33_Monetary_Foundation_Specification.md) · [Stage 05.2 handoff](docs/34_Stage_05_2_Handoff.md).
 
 ## Repository
 
