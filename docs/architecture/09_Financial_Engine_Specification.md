@@ -27,3 +27,7 @@ Processor example: opens 0, gross sale +100, fee -3, payout -97; bank +97. Proce
 Each report row references posted transaction IDs, classification version IDs, FX snapshots, source import record or manual-entry audit event, and reconciliation snapshot. Amounts are exact before display formatting; report equation and policy version recorded. No period report is certified by this design alone.
 
 Stage 05.4 delivery: [frozen flow valuation policy](../45_Historical_FX_And_Valuation_Specification.md). The permitted historical reference policy is exact-day direct only; no carry-forward, reference inverse or triangulation. Manual corrections supersede without overwriting. Stock valuation/reconciliation and reports remain future work.
+
+
+### Implemented Stage 05.5 amendment
+Statement rows post at most one authoritative signed movement; skipped references, closing stock and snapshots never create cash. Rollback appends distinct opposite events, leaving historical native positions and FX evidence intact. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).

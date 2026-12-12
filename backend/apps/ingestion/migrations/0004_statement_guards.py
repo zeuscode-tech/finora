@@ -1,29 +1,89 @@
 """Immediate tenant edges and commit-time ownership. Refuse a destructive downgrade."""
+
 from django.db import migrations
+
 
 def scope(table, name, cols, target, refs):
     return f"ALTER TABLE {table} ADD CONSTRAINT {name} FOREIGN KEY ({cols}) REFERENCES {target} ({refs});"
 
-edges=[
-("ingestion_importbatch","i55_account","organization_id,account_id","accounts_financialaccount","organization_id,id"),
-("ingestion_importpreview","i55_preview_batch","organization_id,account_id,batch_id","ingestion_importbatch","organization_id,account_id,id"),
-("ingestion_importpreview","i55_preview_map","organization_id,mapping_id","ingestion_importmapping","organization_id,id"),
-("ingestion_importrecord","i55_record_preview","organization_id,account_id,batch_id,preview_id","ingestion_importpreview","organization_id,account_id,batch_id,id"),
-("ingestion_importraw","i55_raw_row","organization_id,record_id","ingestion_importrecord","organization_id,id"),
-("ingestion_importjob","i55_job_batch","organization_id,batch_id","ingestion_importbatch","organization_id,id"),
-("ingestion_importoutcome","i55_out_row","organization_id,account_id,record_id","ingestion_importrecord","organization_id,account_id,id"),
-("ingestion_importoutcome","i55_out_tx","organization_id,account_id,movement_id","ingestion_transaction","organization_id,account_id,id"),
-("ingestion_transactionsource","i55_source_row","organization_id,account_id,import_record_id","ingestion_importrecord","organization_id,account_id,id"),
+
+edges = [
+    (
+        "ingestion_importbatch",
+        "i55_account",
+        "organization_id,account_id",
+        "accounts_financialaccount",
+        "organization_id,id",
+    ),
+    (
+        "ingestion_importpreview",
+        "i55_preview_batch",
+        "organization_id,account_id,batch_id",
+        "ingestion_importbatch",
+        "organization_id,account_id,id",
+    ),
+    (
+        "ingestion_importpreview",
+        "i55_preview_map",
+        "organization_id,mapping_id",
+        "ingestion_importmapping",
+        "organization_id,id",
+    ),
+    (
+        "ingestion_importrecord",
+        "i55_record_preview",
+        "organization_id,account_id,batch_id,preview_id",
+        "ingestion_importpreview",
+        "organization_id,account_id,batch_id,id",
+    ),
+    (
+        "ingestion_importraw",
+        "i55_raw_row",
+        "organization_id,record_id",
+        "ingestion_importrecord",
+        "organization_id,id",
+    ),
+    (
+        "ingestion_importjob",
+        "i55_job_batch",
+        "organization_id,batch_id",
+        "ingestion_importbatch",
+        "organization_id,id",
+    ),
+    (
+        "ingestion_importoutcome",
+        "i55_out_row",
+        "organization_id,account_id,record_id",
+        "ingestion_importrecord",
+        "organization_id,account_id,id",
+    ),
+    (
+        "ingestion_importoutcome",
+        "i55_out_tx",
+        "organization_id,account_id,movement_id",
+        "ingestion_transaction",
+        "organization_id,account_id,id",
+    ),
+    (
+        "ingestion_transactionsource",
+        "i55_source_row",
+        "organization_id,account_id,import_record_id",
+        "ingestion_importrecord",
+        "organization_id,account_id,id",
+    ),
 ]
-immutable=["importpreview","importrecord","importoutcome"]
-sql="""
+immutable = ["importpreview", "importrecord", "importoutcome"]
+sql = """
 ALTER TABLE ingestion_importbatch ADD CONSTRAINT i55_batch_org UNIQUE(organization_id,id);
 ALTER TABLE ingestion_importrecord ADD CONSTRAINT i55_record_org UNIQUE(organization_id,id);
 ALTER TABLE ingestion_transaction ADD CONSTRAINT i55_tx_account UNIQUE(organization_id,account_id,id);
 """
-sql+="".join(scope(*e) for e in edges)
-sql+="".join(f"CREATE TRIGGER i55_nochange BEFORE UPDATE OR DELETE ON ingestion_{t} FOR EACH ROW EXECUTE FUNCTION fin52_fail();" for t in immutable)
-sql+=r"""
+sql += "".join(scope(*e) for e in edges)
+sql += "".join(
+    f"CREATE TRIGGER i55_nochange BEFORE UPDATE OR DELETE ON ingestion_{t} FOR EACH ROW EXECUTE FUNCTION fin52_fail();"
+    for t in immutable
+)
+sql += r"""
 ALTER TABLE ingestion_importbatch ADD CONSTRAINT i55_digest_length CHECK (sha256~'^[0-9a-f]{64}$');
 ALTER TABLE ingestion_importpreview ADD CONSTRAINT i55_preview_version CHECK(version>=1 AND digest~'^[0-9a-f]{64}$');
 ALTER TABLE ingestion_importmapping ADD CONSTRAINT i55_map_version CHECK(version>=1 AND format IN ('csv','xlsx'));
@@ -104,18 +164,28 @@ END $$;
 CREATE CONSTRAINT TRIGGER i55_check_source AFTER INSERT ON ingestion_transactionsource DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION i55_complete();
 CREATE CONSTRAINT TRIGGER i55_check_outcome AFTER INSERT ON ingestion_importoutcome DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION i55_complete();
 """
-sql+="".join(f"CREATE TRIGGER i55_update BEFORE UPDATE OR DELETE ON ingestion_{t} FOR EACH ROW EXECUTE FUNCTION i55_update();" for t in ("importraw","importmapping","importbatch","importjob"))
-undo=r"""DO $$ BEGIN IF EXISTS(SELECT 1 FROM ingestion_importbatch) OR EXISTS(SELECT 1 FROM ingestion_importmapping) THEN RAISE EXCEPTION 'populated statement history: downgrade refused'; END IF; END $$;
+sql += "".join(
+    f"CREATE TRIGGER i55_update BEFORE UPDATE OR DELETE ON ingestion_{t} FOR EACH ROW EXECUTE FUNCTION i55_update();"
+    for t in ("importraw", "importmapping", "importbatch", "importjob")
+)
+undo = r"""DO $$ BEGIN IF EXISTS(SELECT 1 FROM ingestion_importbatch) OR EXISTS(SELECT 1 FROM ingestion_importmapping) THEN RAISE EXCEPTION 'populated statement history: downgrade refused'; END IF; END $$;
 ALTER TABLE ingestion_importbatch DROP CONSTRAINT i55_digest_length;
 ALTER TABLE ingestion_importpreview DROP CONSTRAINT i55_preview_version; ALTER TABLE ingestion_importmapping DROP CONSTRAINT i55_map_version; ALTER TABLE ingestion_importrecord DROP CONSTRAINT i55_fingerprint;
 DROP TRIGGER i55_initial ON ingestion_importbatch; DROP FUNCTION i55_origin();
 DROP TRIGGER i55_check_source ON ingestion_transactionsource; DROP TRIGGER i55_check_outcome ON ingestion_importoutcome; DROP FUNCTION i55_complete();
 """
-undo+="".join(f"DROP TRIGGER i55_update ON ingestion_{t};" for t in ("importraw","importmapping","importbatch","importjob"))+"DROP FUNCTION i55_update();"
-undo+="".join(f"DROP TRIGGER i55_nochange ON ingestion_{t};" for t in immutable)
-undo+="".join(f"ALTER TABLE {t} DROP CONSTRAINT {n};" for t,n,*_ in reversed(edges))
-undo+="ALTER TABLE ingestion_transaction DROP CONSTRAINT i55_tx_account; ALTER TABLE ingestion_importrecord DROP CONSTRAINT i55_record_org; ALTER TABLE ingestion_importbatch DROP CONSTRAINT i55_batch_org;"
-class Migration(migrations.Migration):
-    dependencies=[("ingestion","0003_statement_import")]
-    operations=[migrations.RunSQL(sql,undo)]
+undo += (
+    "".join(
+        f"DROP TRIGGER i55_update ON ingestion_{t};"
+        for t in ("importraw", "importmapping", "importbatch", "importjob")
+    )
+    + "DROP FUNCTION i55_update();"
+)
+undo += "".join(f"DROP TRIGGER i55_nochange ON ingestion_{t};" for t in immutable)
+undo += "".join(f"ALTER TABLE {t} DROP CONSTRAINT {n};" for t, n, *_ in reversed(edges))
+undo += "ALTER TABLE ingestion_transaction DROP CONSTRAINT i55_tx_account; ALTER TABLE ingestion_importrecord DROP CONSTRAINT i55_record_org; ALTER TABLE ingestion_importbatch DROP CONSTRAINT i55_batch_org;"
 
+
+class Migration(migrations.Migration):
+    dependencies = [("ingestion", "0003_statement_import")]
+    operations = [migrations.RunSQL(sql, undo)]

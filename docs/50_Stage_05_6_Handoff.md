@@ -1,0 +1,12 @@
+# Next handoff: Stage 05.6 — Obligations (not implemented here)
+
+Read [the import rules](49_Statement_Import_And_Deduplication_Specification.md), [the FX rules](45_Historical_FX_And_Valuation_Specification.md), [financial relationships](41_Financial_Relationships_Specification.md), [transactions and classifications](37_Transaction_And_Classification_Specification.md) and [ADR 0009](adr/0009-statement-imports.md). Start from the merged commit only after its own Actions run is green.
+
+1. A receivable or payable is not cash. A future settlement should reference an eligible signed **existing** native movement and exact current classification component/revision. Do not create an extra posting merely because a posted statement row settles an obligation. Distinguish face value, remaining unpaid obligation, cash posted and observed balance. Missing FX is not zero.
+2. Store explicit organization, immutable source/transaction/component keys and currency. Enforce same-org/account/currency with composite PostgreSQL keys plus deferred invariants as needed. Keep immutable historical assignments/corrections and audit. Define allocation limits and prevent the same component amount being consumed twice across competing links.
+3. Serialize settlement attach/release, reclassification, refund/loan/transfer edits, account changes, compensation and import rollback in the established organization-first order; revalidate active role under lock. Extend the shared protected-link predicate **before** allowing settlement links. A protected batch should fail all-or-nothing without deleting or silently releasing settlements.
+4. Pin the actual FX snapshot revision, business date, timezone, exact native amount, classification revision and source coordinate that supported a decision. Subsequent explicit FX evidence is a new revision, not permission to revalue or mutate historical settlements. A skipped statement row references a posting it does not own. Expiry of original/raw data must not invalidate settlement provenance.
+5. Test overlap/retries before and after request receipt expires, two simultaneous assignments, revoked access, three currency exponents, stale classification/valuation, explicit missing coverage, historical cutoffs, and direct cross-tenant rejection. Extend the numerical oracle independently.
+
+Not delivered here: obligations/settlements, billing, reconciliation, consolidated financial reports, bank synchronization, production KMS deployment or professional approval.
+
