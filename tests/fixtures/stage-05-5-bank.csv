@@ -1,0 +1,10 @@
+Date,Description,Amount,ID
+2024-04-01,Synthetic sale A,200,A
+2024-04-01,Synthetic supply B,-80,B
+2024-04-02,Synthetic receipt C,300,C
+2024-04-02,Synthetic payment D,-100,D
+2024-04-03,Synthetic payment E,-55,E
+2024-04-03,Synthetic payment F,-20,F
+2024-04-04,Synthetic receipt G,10,G
+2024-04-01,Synthetic sale A,200,A
+2024-04-04,Synthetic invalid value,not-an-amount,H

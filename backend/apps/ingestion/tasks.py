@@ -29,6 +29,7 @@ def recover(limit=50):
 def rights(j):
     org=core.writer(j.actor,j.organization_id);b=cmd.find(org.pk,j.batch_id)
     posting.active(b.account)
+    if not j.actor.is_active:raise PermissionDenied("Inactive user.")
     if j.verb=="rollback":membership(j.actor,org.pk,owner=True)
     return b
 
@@ -101,6 +102,7 @@ def execute(org_id,job_id):
             if not j or j.phase in ("done","failed") or (j.phase=="running" and j.lease_until>timezone.now()):return
             j.phase="running";j.attempt+=1;j.lease_token=token;j.lease_until=timezone.now()+timedelta(minutes=10)
             j.save(update_fields=["phase","attempt","lease_token","lease_until"]);leased=True
+        if j.attempt>3:raise RuntimeError("worker lease exhausted")
         with transaction.atomic():
             b=rights(j)
             if j.verb in ("inspect","preview") and (b.original_expires<=timezone.now() or b.purged_at):raise Reject("expired")
@@ -110,7 +112,8 @@ def execute(org_id,job_id):
             data=storage.get(b.object_key)
             check(len(data)==b.byte_length and hashlib.sha256(data).hexdigest()==b.sha256,"file_digest_mismatch")
             opts=Mapping.objects.get(organization_id=org_id,pk=j.params["mapping_id"]).config if j.verb=="preview" else {}
-            tab=parse_private(data,b.format,{"delimiter":opts.get("delimiter",","),"sheet":opts.get("sheet","")})
+            tab=parse_private(data,b.format,{"delimiter":opts.get("delimiter",","),"sheet":opts.get("sheet",""),"inspect":j.verb=="inspect"})
+        if j.attempt>3:raise RuntimeError("worker lease exhausted")
         with transaction.atomic():
             b=rights(j);j=Job.objects.select_for_update().get(organization_id=org_id,pk=job_id)
             if j.phase!="running" or j.lease_token!=token:return
@@ -118,7 +121,7 @@ def execute(org_id,job_id):
             if j.verb=="inspect":
                 header=next((cs for _,cs in tab["rows"] if cs),[])
                 # No arbitrary headers from a presumed non-header row in DB or broker.
-                cmd.revise(b,structure={"worksheets":tab["sheets"],"column_count":len(header),"suggested_delimiter":",","review_required":True},error="")
+                cmd.revise(b,structure={"worksheets":tab["sheets"],"column_count":len(header),"suggested_delimiter":tab.get("suggested_delimiter") or "","review_required":True},error="")
             elif j.verb=="preview":save_preview(b,j,tab)
             elif j.verb=="post":commit_rows(b,j)
             elif j.verb=="rollback":compensate(b,j)
@@ -137,8 +140,9 @@ def execute(org_id,job_id):
                 changes={"error":public}
                 if j.verb!="rollback":
                     changes["status"]="failed"
+                    changes["original_expires"]=min(b.original_expires, timezone.now()+timedelta(hours=24))
                     # No posting escaped this transaction. Retain old approval in immutable audit/job.
-                    if j.verb=="post" and public=="stale_preview":changes.update(confirmed_digest="",confirmed_at=None,confirmed_by=None)
+                    if j.verb=="post" and public=="stale_preview":changes.update(confirmed_digest="",confirmed_at=None,confirmed_by=None,original_expires=min(b.original_expires,b.created_at+timedelta(hours=24)))
                 cmd.revise(b,**changes)
             core.log(org,None,j.id,"import.job_failed",b,after={"code":public,"retry":retry,"attempt":j.attempt})
 

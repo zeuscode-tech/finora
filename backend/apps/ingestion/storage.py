@@ -38,8 +38,8 @@ def unseal(data, context):
 
 def client():
     return boto3.client("s3", endpoint_url=os.environ.get("FINORA_STATEMENT_ENDPOINT","http://storage:9000"),
-        region_name="us-east-1",aws_access_key_id=secret("FINORA_STATEMENT_ACCESS","/run/finora-import/access"),
-        aws_secret_access_key=secret("FINORA_STATEMENT_SECRET","/run/finora-import/secret"),
+        region_name="us-east-1",aws_access_key_id=secret("FINORA_STATEMENT_ACCESS","/run/finora-store/access"),
+        aws_secret_access_key=secret("FINORA_STATEMENT_SECRET","/run/finora-store/secret"),
         config=Config(signature_version="s3v4",connect_timeout=2,read_timeout=8,retries={"max_attempts":1},s3={"addressing_style":"path"}))
 
 def put(key,data):

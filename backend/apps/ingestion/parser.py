@@ -97,7 +97,7 @@ def package(data):
     return objects
 
 
-def read_xlsx(data, selected=None):
+def read_xlsx(data, selected=None, numeric_cells=None):
     parts=package(data)
     wb=parts["xl/workbook.xml"]
     prop=wb.find(q("workbookPr"))
@@ -150,6 +150,7 @@ def read_xlsx(data, selected=None):
                 value="".join(t.text or "" for t in c.iter(q("t")))
             elif cell_type=="n":
                 if value:
+                    if numeric_cells is not None: numeric_cells.setdefault(str(n),[]).append(col)
                     check(re.fullmatch(r"-?\d{1,22}(?:\.\d{1,16})?",value),"unsupported_numeric_lexeme")
                     if int(c.get("s","0")) in date_styles:
                         check(value.isdigit() and int(value)<2957000 and (epoch1904 or int(value)!=60),"unsupported_excel_date")
@@ -166,11 +167,17 @@ def parse(data, fmt, opts):
     check(0<len(data)<=FILE,"file_size")
     if fmt=="csv":
         check(not data.startswith(b"PK"),"content_mismatch")
-        rs=read_csv(data,opts.get("delimiter",","))
-        return {"sheets":[],"sheet":"","rows":rs}
+        delim=opts.get("delimiter",",");suggested=None
+        if opts.get("inspect"):
+            try:suggested=csv.Sniffer().sniff(data[:8192].decode("utf-8-sig","strict"),delimiters=",;\t").delimiter
+            except (csv.Error,UnicodeError):pass
+            delim=suggested or ","
+        rs=read_csv(data,delim)
+        return {"sheets":[],"sheet":"","rows":rs,"suggested_delimiter":suggested}
     check(fmt=="xlsx" and data.startswith(b"PK\x03\x04"),"content_mismatch")
-    names,selected,rs=read_xlsx(data,opts.get("sheet"))
-    return {"sheets":names,"sheet":selected,"rows":rs}
+    numeric={}
+    names,selected,rs=read_xlsx(data,opts.get("sheet"),numeric)
+    return {"sheets":names,"sheet":selected,"rows":rs,"numeric":numeric}
 
 
 def restrict():

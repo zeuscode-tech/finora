@@ -146,7 +146,7 @@ export function FinanceList({ org }: { org: string }) {
                       </h2>
                       <p className="muted">
                         {a.type} · {a.currency} ·{' '}
-                        {a.source_kind === 'manual' ? 'Manual' : 'Statement import planned'}
+                        {a.source_kind === 'manual' ? 'Manual' : 'Statement file import'}
                       </p>
                       <div className="metric">
                         <small>Opening balance</small>

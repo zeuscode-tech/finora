@@ -1,5 +1,6 @@
 """Deterministic projection. Preview has no authority to post."""
 from collections import Counter,defaultdict
+from datetime import datetime,time,timedelta
 from decimal import Decimal,localcontext
 import uuid
 from django.utils import timezone
@@ -39,7 +40,7 @@ def build(batch,m,table,decisions):
             if di<len(cells) and cells[di].strip().casefold() in ("opening balance","closing balance","balance brought forward","total","subtotal"):
                 r.update(decision="ignored",reason_code="nonmovement");continue
             check(len(cells)==len(header),"inconsistent_columns")
-            v=normalize(cells,m,a,o.timezone,now)
+            v=normalize(cells,m,a,o.timezone,now,table.get("numeric",{}).get(str(coord),[]))
             ext=v.pop("external")
             signature=digest([v[k] for k in ("amount","currency","effective_at","description","counterparty")])
             token=bool(m["scheme"] and ext)
@@ -61,11 +62,18 @@ def build(batch,m,table,decisions):
                 r.update(decision="duplicate",reason_code="exact_id")
                 if src:r["evidence"]["target_id"]=str(src.movement.pk)
                 else:r["evidence"]["target_row"]=group[0]["coordinate"]
+    trusted_sigs=Counter(r["fact_hash"] for r,_ in attempts if r["evidence"].get("trusted_identity"))
     used=set()
     for signature,group in similar.items():
         first=group[0]["evidence"]
-        matches=list(Transaction.objects.filter(organization=o,account=a,effective_at=first["effective_at"],amount=Decimal(first["amount"]),description=first["description"],counterparty=first["counterparty"] or None,reverses__isnull=True).order_by("id").values_list("id",flat=True)[:21])
-        peers=[r for r,_ in attempts if r["fact_hash"]==signature and r["evidence"].get("trusted_identity")]
+        when=datetime.fromisoformat(first["effective_at"])
+        qs=Transaction.objects.filter(organization=o,account=a,amount=Decimal(first["amount"]),description=first["description"],counterparty=first["counterparty"] or None,reverses__isnull=True)
+        if first["precision"]=="date_only":
+            zone=ZoneInfo(first["source_zone"]);day=when.astimezone(zone).date()
+            qs=qs.filter(effective_at__gte=datetime.combine(day,time.min,zone),effective_at__lt=datetime.combine(day+timedelta(days=1),time.min,zone))
+        else:qs=qs.filter(effective_at=when)
+        matches=list(qs.order_by("id").values_list("id",flat=True)[:21])
+        peers=trusted_sigs[signature]
         for r in group:
             if not matches and len(group)==1 and not peers:continue
             rowkey=str(r["coordinate"]);decision=decisions.get(rowkey)

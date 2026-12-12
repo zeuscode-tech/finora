@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>",imp.Import.as_view()),
     path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/preview",imp.Preview.as_view()),
     path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/confirm",imp.ImportAction.as_view(verb="confirm")),
+    path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/retry",imp.ImportAction.as_view(verb="retry")),
     path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>/rollback",imp.ImportAction.as_view(verb="rollback")),
     path("api/v1/organizations/<uuid:org_id>/exchange-rates",fx.Rates.as_view()),
     path("api/v1/organizations/<uuid:org_id>/exchange-rates/overrides",fx.Modify.as_view()),

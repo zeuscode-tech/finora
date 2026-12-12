@@ -152,7 +152,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               <dl className="tx-evidence">
                 <dt>Source</dt>
                 <dd>
-                  Manual ·{' '}
+                  {x.source.type==='manual'?'Manual':x.source.type==='statement'?'Statement':'Statement reversal'} ·{' '}
                   {display({
                     amount: x.source.original_amount,
                     currency: x.source.currency,

@@ -115,6 +115,9 @@ def action(user,org_id,pk,verb,data,key,tag,rid):
                 m=Mapping.objects.create(organization=org,name=cfg["name"],format=b.format,config=cfg,version=v)
             decisions=clean.get("decisions",{})
             if not isinstance(decisions,dict) or len(decisions)>20000:raise ValidationError("Invalid review decisions.")
+            for coord,d in decisions.items():
+                if not re.fullmatch(r"[1-9][0-9]{0,4}",str(coord)) or not isinstance(d,dict) or set(d)-{"action","reason","target_id"} or d.get("action") not in ("skip","distinct") or not isinstance(d.get("reason"),str) or not 5<=len(d["reason"].strip())<=300:raise ValidationError("Invalid review decision or reason.")
+                if d["action"]=="skip":finance.uid(d.get("target_id"))
             if clean.get("archive_template") is True:
                 m.archived_at=timezone.now();m.save(update_fields=["archived_at"])
             enqueue(b,user,"preview",{"mapping_id":str(m.id),"decisions":decisions})
@@ -127,6 +130,18 @@ def action(user,org_id,pk,verb,data,key,tag,rid):
             if type(clean["expected_rows"])!=int or counts["ready"]!=clean["expected_rows"] or counts["possible"] or type(clean["accept_errors"])!=bool or (counts["blocked"] and not clean["accept_errors"]):raise core.Conflict("Resolve potential duplicates and explicitly exclude invalid rows.")
             now=timezone.now();revise(b,status="confirmed",confirmed_digest=p.digest,confirmed_by=user,confirmed_at=now,original_expires=now+timedelta(days=30))
             enqueue(b,user,"post",{"digest":p.digest})
+        elif verb=="retry":
+            core.fields(clean,{"confirm"},{"confirm"})
+            if clean["confirm"] is not True:raise ValidationError("Retry requires confirmation.")
+            last=b.jobs.order_by("-created_at","-id").first()
+            if not last or last.phase!="failed" or last.verb=="rollback" or b.status!="failed" or last.error!="infrastructure_failure":raise core.Conflict("A fresh preview or owner rollback review is required.")
+            if last.verb in ("inspect","preview") and (b.original_expires<=timezone.now() or b.purged_at):raise core.Conflict("File expired.")
+            if last.verb=="post":
+                p=get_preview(b)
+                if not p or b.confirmed_digest!=p.digest or b.confirmed_by_id!=user.pk or a.revision!=p.account_revision or org.data_revision!=p.org_revision:raise core.Stale("Posting approval is no longer valid.")
+                revise(b,status="processing",error="")
+            else:revise(b,status="uploaded",error="")
+            enqueue(b,user,last.verb,last.params)
         elif verb=="rollback":
             core.fields(clean,{"reason","confirm"},{"reason","confirm"})
             if clean["confirm"] is not True:raise ValidationError("Explicit rollback confirmation required.")

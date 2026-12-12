@@ -2472,6 +2472,40 @@ paths:
         content:
           application/json:
             schema: {"type":"object","additionalProperties":false,"properties":{"reason":{"type":"string","minLength":10,"maxLength":300},"confirm":{"const":true},"password":{"type":"string","writeOnly":true}},"required":["reason","confirm","password"]}
+  /organizations/{orgId}/imports/{id}/retry:
+    post:
+      tags:
+      - imports
+      summary: Retry an acknowledged infrastructure failure
+      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      operationId: post_organizations_orgId_imports_id_retry
+      x-required-permission: editor
+      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatch'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412': *id006
+        '422': *id007
+        '429': *id008
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {confirm: {const: true}}, required: [confirm]}
   /organizations/{orgId}/reconciliations:
     get:
       tags:

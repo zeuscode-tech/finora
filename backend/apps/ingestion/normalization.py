@@ -46,23 +46,27 @@ def instant(s,m):
     check(len(utc)==1,"ambiguous_or_missing_local_time")
     return utc.pop(),"local_datetime" if m["date_format"]=="local_datetime" else "date_only"
 
-def normalize(row,m,account,org_tz,now):
+def normalize(row,m,account,org_tz,now,numeric_cols=()):
     c=m["columns"]
     check(all(i<len(row) for i in c.values()),"missing_column")
     get=lambda k:row[c[k]].strip() if k in c else ""
     cur=get("currency") if "currency" in c else account.currency_id
     check(cur==account.currency_id and account.currency.enabled,"currency_mismatch")
     u=account.currency.minor_units
-    if "amount" in c:v=decimal(get("amount"),m,u)
+    def number(key,signed=True):
+        layout={**m,"decimal":".","grouping":""} if c[key] in numeric_cols else m
+        return decimal(get(key),layout,u,signed)
+    if "amount" in c:v=number("amount")
     else:
         debit,credit=get("debit"),get("credit")
         check(bool(debit)!=bool(credit),"choose_debit_or_credit")
-        v=decimal(credit or debit,m,u,False)*(1 if credit else -1)
+        v=number("credit" if credit else "debit",False)*(1 if credit else -1)
     if m["sign"]=="inverted":v=-v
     when,precision=instant(get("date"),m)
     check(when<=now and when.astimezone(ZoneInfo(account.opening_timezone)).date()>=account.opened_at,"outside_posting_window")
     desc=" ".join(get("description").splitlines()).strip()
     check(0<len(desc)<=500 and len(get("counterparty"))<=160,"invalid_description")
-    ext=get("external_id");check(len(ext)<=160,"invalid_external_id")
-    return {"amount":amount_string(v,u),"currency":cur,"effective_at":when.isoformat(),"description":desc,"counterparty":get("counterparty"),"external":ext,"precision":precision,"source_zone":m["timezone"],"business_date":when.astimezone(ZoneInfo(org_tz)).date().isoformat(),"reporting_timezone":org_tz}
+    counterparty=" ".join(get("counterparty").split()); check(len(counterparty)<=160,"invalid_counterparty")
+    ext=get("external_id");check(len(ext)<=160 and all(ord(ch)>=32 for ch in ext),"invalid_external_id")
+    return {"amount":amount_string(v,u),"currency":cur,"effective_at":when.isoformat(),"description":desc,"counterparty":counterparty,"external":ext,"precision":precision,"source_zone":m["timezone"],"business_date":when.astimezone(ZoneInfo(org_tz)).date().isoformat(),"reporting_timezone":org_tz}
 

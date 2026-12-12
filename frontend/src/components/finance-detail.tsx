@@ -122,7 +122,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
                 acc.currency +
                 ' · ' +
                 (acc.source_kind === 'statement'
-                  ? 'Statement import planned (not connected)'
+                  ? 'Statement file import (no bank connection)'
                   : 'Manual entry')
               : 'Account information and recorded evidence'
           }

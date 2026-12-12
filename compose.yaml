@@ -27,23 +27,24 @@ services:
   import-secrets:
     image: python:3.12.9-slim
     command: ["python","/setup/import_secrets.py"]
-    volumes: ["importkeys:/run/finora-import","./infrastructure/docker/import_secrets.py:/setup/import_secrets.py:ro"]
+    volumes: ["importkeys:/run/finora-import","storekeys:/run/finora-store","./infrastructure/docker/import_secrets.py:/setup/import_secrets.py:ro"]
     network_mode: none
   storage:
     image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
     command: ["server","/data"]
     environment:
-      MINIO_ROOT_USER_FILE: /run/finora-import/access
-      MINIO_ROOT_PASSWORD_FILE: /run/finora-import/secret
+      MINIO_ROOT_USER_FILE: /run/finora-store/access
+      MINIO_ROOT_PASSWORD_FILE: /run/finora-store/secret
     depends_on:
       import-secrets: {condition: service_completed_successfully}
-    volumes: ["importkeys:/run/finora-import:ro","objectdata:/data"]
+    group_add: ["10001"]
+    volumes: ["storekeys:/run/finora-store:ro","objectdata:/data"]
     networks: [private]
   api:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     env_file: .env
     environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro"]
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
       storage: {condition: service_started}
       db: {condition: service_healthy}
@@ -58,7 +59,7 @@ services:
     command: celery -A config.celery worker -l INFO
     env_file: .env
     environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro"]
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
       storage: {condition: service_started}
       db: {condition: service_healthy}
@@ -69,7 +70,7 @@ services:
     command: celery -A config.celery beat -l INFO
     env_file: .env
     environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro"]
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
     depends_on:
       storage: {condition: service_started}
       db: {condition: service_healthy}
@@ -88,5 +89,6 @@ volumes:
   redisdata:
   objectdata:
   importkeys:
+  storekeys:
 networks:
   private:

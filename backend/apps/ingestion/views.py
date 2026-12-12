@@ -5,7 +5,9 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import JSONParser,MultiPartParser
 from rest_framework.response import Response
-from django.core.files.uploadhandler import FileUploadHandler, StopUpload
+from io import BytesIO
+from django.core.files.uploadhandler import FileUploadHandler
+from django.core.files.uploadedfile import InMemoryUploadedFile
 from apps.accounts.views import PrivateView,with_revision
 from apps.accounts import services as core
 from apps.finance.services import uid
@@ -19,12 +21,15 @@ class UploadLimiter(FileUploadHandler):
     def new_file(self,*args,**kwargs):
         super().new_file(*args,**kwargs)
         if getattr(self,"seen",False):raise svc.Unsupported("One file per upload.")
-        self.seen=True;self.n=0
+        self.seen=True;self.n=0;self.buffer=BytesIO()
     def receive_data_chunk(self,raw_data,start):
         self.n+=len(raw_data)
         if self.n>FILE:raise svc.TooLarge("Maximum file size is 10 MiB.")
-        return raw_data
-    def file_complete(self,file_size):return None
+        self.buffer.write(raw_data)
+        return None
+    def file_complete(self,file_size):
+        self.buffer.seek(0)
+        return InMemoryUploadedFile(self.buffer,self.field_name,self.file_name,self.content_type,file_size,self.charset,self.content_type_extra)
 
 class Imports(PrivateView):
     parser_classes=[MultiPartParser]
@@ -37,7 +42,7 @@ class Imports(PrivateView):
             if key in r.query_params:q=q.filter(**{"created_at__"+sign:datetime.combine(core.localdate(r.query_params[key],key),time.min,ZoneInfo(o.timezone))})
         return Response(page(r,q,svc.serial))
     def initialize_request(self,request,*args,**kwargs):
-        if request.method=="POST":request.upload_handlers.insert(0,UploadLimiter(request))
+        if request.method=="POST":request.upload_handlers=[UploadLimiter(request)]
         return super().initialize_request(request,*args,**kwargs)
     def post(self,r,org_id):
         with transaction.atomic():core.writer(r.user,org_id)
@@ -53,6 +58,9 @@ class ImportAction(PrivateView):
     verb="preview"
     parser_classes=[JSONParser]
     def post(self,r,org_id,pk):
+        if self.verb=="rollback":
+            from apps.identity.services import throttle
+            throttle(r,"import-rollback-reauth",limit=8,identity=str(r.user.pk))
         return with_revision(svc.action(r.user,org_id,pk,self.verb,r.data,r.headers.get("Idempotency-Key"),r.headers.get("If-Match"),r.request_id),202)
 
 class Preview(ImportAction):
