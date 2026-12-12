@@ -31,6 +31,7 @@ export type LinkRecord = Common & {
   remaining_refundable?: string;
   actual_rate?: string | null;
   processor_payout?: boolean;
+  reporting?: {currency:string;translation_effect:string|null;outgoing:{base_amount:string|null;kind:string;rate:string|null};incoming:{base_amount:string|null;kind:string;rate:string|null}};
 };
 export type Loan = Common & {
   name: string;

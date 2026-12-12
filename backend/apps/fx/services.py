@@ -2,14 +2,14 @@
 A read can reproduce a pinned revision, never select a replacement or call a provider.
 """
 
-import hashlib
 import uuid
 from datetime import date
 from decimal import Decimal, localcontext
 from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q, F, Max, Exists, OuterRef
+from django.db.models import Q, Exists, OuterRef
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, NotFound
 from apps.accounts import services as core
@@ -122,7 +122,12 @@ def reference(src, dst, day, cutoff):
     for p in provider_ids():
         row = (
             ready.filter(provider=p)
-            .order_by("-recorded_at", "-source_revision", "-id")
+            .order_by(
+                Coalesce("published_at", "recorded_at").desc(),
+                "-recorded_at",
+                "-source_revision",
+                "-id",
+            )
             .first()
         )
         if row:

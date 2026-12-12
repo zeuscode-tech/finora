@@ -14,6 +14,7 @@ import {
   type Category,
 } from '@/lib/transactions';
 import type { Account } from '@/lib/accounts';
+import { FxDetail } from './fx-detail';
 import { TxClassify } from './txn-classification';
 export function TxDetail({ org, id }: { org: string; id: string }) {
   const path = endpoint(org) + '/transactions/' + id,
@@ -136,6 +137,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               )}
               {role.role === 'viewer' && <p>Read-only access</p>}
             </section>
+            <FxDetail org={org} t={x} write={role.write} reload={done}/>
             {edit && can && (
               <TxClassify
                 org={org}

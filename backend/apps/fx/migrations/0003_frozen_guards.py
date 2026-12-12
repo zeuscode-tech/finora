@@ -21,6 +21,7 @@ END $$;
 CREATE TRIGGER fx_currency_guard BEFORE UPDATE OF minor_units ON fx_currency FOR EACH ROW EXECUTE FUNCTION fin54_currency_guard();
 CREATE FUNCTION fin54_quote_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+ PERFORM code FROM fx_currency WHERE code IN (NEW.source_currency_id,NEW.target_currency_id) ORDER BY code FOR SHARE;
  IF NOT EXISTS(SELECT 1 FROM fx_currency WHERE code=NEW.source_currency_id AND enabled) OR
  NOT EXISTS(SELECT 1 FROM fx_currency WHERE code=NEW.target_currency_id AND enabled) OR
  NEW.published_at > NEW.recorded_at OR NEW.recorded_at > clock_timestamp()
@@ -41,6 +42,7 @@ BEGIN
  OR NEW.target_units<>(SELECT minor_units FROM fx_currency WHERE code=org.base_currency_id)
  OR NEW.effective_at<>t.effective_at OR NEW.business_date<>(t.effective_at AT TIME ZONE NEW.reporting_timezone)::date
  OR NEW.revision<>coalesce(p.revision,0)+1 OR NEW.supersedes_id IS DISTINCT FROM p.id
+ OR (p.id IS NULL AND NEW.reporting_timezone NOT IN (org.timezone,(SELECT opening_timezone FROM accounts_financialaccount WHERE id=t.account_id)))
  OR (p.id IS NOT NULL AND (NEW.reporting_timezone<>p.reporting_timezone OR NEW.created_at<p.created_at OR NEW.org_revision<p.org_revision))
  OR NEW.org_revision<>org.data_revision+1 OR NEW.created_at>clock_timestamp()
  OR NEW.classification_revision<>t.current_revision

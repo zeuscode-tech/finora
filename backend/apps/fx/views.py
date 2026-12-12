@@ -53,8 +53,8 @@ class Rates(PrivateView):
             current = s.Snap.objects.filter(transaction_id=OuterRef("pk")).order_by(
                 "-revision"
             )
-            from django.db.models.functions import Coalesce, TruncDate
-            from django.db.models import F, Value, Func, DateField
+            from django.db.models.functions import Coalesce
+            from django.db.models import F, Func, DateField
 
             q = (
                 s.Movement.objects.filter(

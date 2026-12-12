@@ -188,3 +188,6 @@
 .rel-entry button{justify-self:start}.rel-entry summary{cursor:pointer}
 .finance :where(select,input){max-width:100%;min-width:0}.finance-dialog{max-height:90dvh;overflow:auto}
 .finance :focus-visible{outline:2px solid var(--primary,#285f57);outline-offset:2px}
+
+.fx-panel, .fx-panel article, .fx-panel code, .finance-dialog { overflow-wrap: anywhere; min-width:0; }
+.fx-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:1rem;margin:1rem 0}.fx-panel details{margin-top:.8rem}.fx-panel summary{cursor:pointer;font-weight:600}.fx-panel details p{margin:.45rem 0}

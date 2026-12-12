@@ -40,6 +40,8 @@ jobs:
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_2_upgrade.py
       - name: Verify Stage 05.3 upgrade, rollback and re-upgrade on preserved Stage 05.2 facts
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_3_upgrade.py
+      - name: Verify reversible FX migration and preserved relationships
+        run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_4_upgrade.py
       - run: python manage.py test tests
         working-directory: backend
       - run: python tests/contracts/validate_contract.py
@@ -141,6 +143,25 @@ jobs:
         with:
           name: finora-relationship-screenshots
           path: tests/e2e/screenshots/relationships-*.png
+          retention-days: 14
+      - if: always()
+        run: docker compose down -v
+  fx-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: cp .env.example .env && echo FINORA_FX_FIXTURES=1 >> .env && docker compose config --quiet
+      - run: docker compose up -d --build
+      - run: docker compose exec -T api python manage.py migrate --noinput && docker compose exec -T api python manage.py seed_currencies
+      - run: docker compose exec -T api python manage.py seed_demo_fx 2024-04-01 EUR USD 1.10 --revision fx-browser-fixture
+      - run: python3 -m pip install playwright==1.65.3 && python3 -m playwright install --with-deps chromium
+      - run: python3 tests/e2e/fx_flows.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-fx-screenshots
+          path: tests/e2e/screenshots/fx-*.png
           retention-days: 14
       - if: always()
         run: docker compose down -v
