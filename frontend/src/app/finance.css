@@ -182,3 +182,9 @@
 .tx-row{display:flex;gap:14px;align-items:center;justify-content:space-between;border-top:1px solid var(--finora-border);padding:16px 0;text-decoration:none;color:inherit}
 .tx-row>span:first-child{min-width:0;flex:1}.tx-row strong,.tx-row small{display:block;overflow-wrap:anywhere}.tx-row small{margin-top:5px;color:var(--finora-muted)}.tx-debit{color:#963f38}.tx-total{font-size:1.5rem}.tx-piece{border:1px solid var(--finora-border);border-radius:10px;min-width:0;display:grid;gap:10px}.tx-history{padding:10px 0;border-top:1px solid var(--finora-border)}.tx-evidence{display:grid;grid-template-columns:minmax(90px,1fr) 3fr;gap:12px}.tx-evidence dd{margin:0}.tx-evidence dd,.tx-row b,.tx-total,.tx-history,.finance h2,.finance .stock strong{overflow-wrap:anywhere}.finance form{display:grid;gap:12px}.finance :focus-visible{outline:3px solid var(--finora-brand);outline-offset:3px}
 @media(max-width:600px){.tx-row{align-items:flex-start;flex-direction:column;gap:6px}.tx-evidence{grid-template-columns:1fr;gap:4px}.tx-evidence dd{margin-bottom:10px}.tx-row .actions{justify-content:flex-start}}
+
+.rel-entry{display:grid;gap:.45rem;padding:1rem 0;border-top:1px solid var(--border);min-width:0}
+.rel-entry p,.rel-entry h3{margin:0;overflow-wrap:anywhere}
+.rel-entry button{justify-self:start}.rel-entry summary{cursor:pointer}
+.finance :where(select,input){max-width:100%;min-width:0}.finance-dialog{max-height:90dvh;overflow:auto}
+.finance :focus-visible{outline:2px solid var(--primary,#285f57);outline-offset:2px}

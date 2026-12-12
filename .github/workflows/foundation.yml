@@ -124,6 +124,24 @@ jobs:
         run: docker compose ps && docker compose logs --tail=80 api frontend mail
       - if: always()
         run: docker compose down -v
+  relationship-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: cp .env.example .env && docker compose config --quiet
+      - run: docker compose up -d --build
+      - run: docker compose exec -T api python manage.py migrate --noinput && docker compose exec -T api python manage.py seed_currencies
+      - run: python3 -m pip install playwright==1.65.3 && python3 -m playwright install --with-deps chromium
+      - run: python3 tests/e2e/relationship_flows.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-relationship-screenshots
+          path: tests/e2e/screenshots/relationships-*.png
+          retention-days: 14
+      - if: always()
+        run: docker compose down -v
   security:
     runs-on: ubuntu-latest
     permissions:

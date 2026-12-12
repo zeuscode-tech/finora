@@ -20,7 +20,13 @@ export type Category = {
   archived: boolean;
   revision: number;
 };
-export type Component = { component_no: number; amount: string; kind: Kind; category_id?: string };
+export type Component = {
+  component_no: number;
+  amount: string;
+  kind: Kind;
+  category_id?: string;
+  loan_id?: string;
+};
 export type HistoryRow = {
   revision: number;
   reason: string;
@@ -55,6 +61,12 @@ export type Detail = Tx & {
   };
   history: HistoryRow[];
   unresolved_kinds: Kind[];
+  relationships: {
+    type: 'transfers' | 'refunds';
+    id: string;
+    state: string;
+    revision: number;
+  }[];
   voided_at: string | null;
 };
 export type Page<T> = { items: T[]; meta: { next_cursor?: string } };
@@ -68,7 +80,9 @@ export async function allPages<T>(resource: string): Promise<T[]> {
   do {
     const q = new URLSearchParams({ limit: '100' });
     if (cursor) q.set('cursor', cursor);
-    const res = await api<Page<T>>(resource + (resource.includes('?') ? '&' : '?') + q);
+    const res = await api<Page<T>>(
+      resource + (resource.includes('?') ? '&' : '?') + q,
+    );
     result.push(...res.items);
     cursor = res.meta.next_cursor || '';
     if (seen.has(cursor)) throw Error('Repeated pagination cursor.');
@@ -79,7 +93,7 @@ export async function allPages<T>(resource: string): Promise<T[]> {
 export function mutate<T>(
   path: string,
   body: unknown,
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'DELETE',
   key?: string,
   rev?: number,
 ) {
