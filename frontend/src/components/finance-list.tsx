@@ -108,6 +108,20 @@ export function FinanceList({ org }: { org: string }) {
                 </div>
               </section>
             )}
+            {list.meta.ledger_totals.length > 0 && (
+              <section aria-label="Recorded totals">
+                <h2>Recorded ledger totals by currency</h2>
+                <p>Filtered accounts only. Real-world coverage is not assessed.</p>
+                <div className="stock-grid">
+                  {list.meta.ledger_totals.map((m) => (
+                    <div className="stock" key={m.currency}>
+                      <small>{m.currency} · recorded ledger</small>
+                      <strong>{display(m)}</strong>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             <section aria-label="Accounts">
               {list.items.length === 0 ? (
                 <div className="card empty-fin">

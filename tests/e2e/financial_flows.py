@@ -47,7 +47,11 @@ def main():
         capture(owner, "accounts-empty")
         usd = account(owner, org, "Operating bank", "USD", "1000")
         owner.reload()
-        expect(owner.get_by_text("USD 1,000.00", exact=True)).to_be_visible()
+        expect(
+            owner.locator(".stock")
+            .filter(has=owner.get_by_text("Opening balance", exact=True))
+            .get_by_text("USD 1,000.00", exact=True)
+        ).to_be_visible()
         expect(owner.get_by_text("Not recorded", exact=True)).to_be_visible()
         owner.get_by_role("button", name="Edit account").click()
         owner.get_by_role("textbox", name="Account name", exact=True).fill(
@@ -82,7 +86,11 @@ def main():
         capture(editor, "accounts-snapshot-form")
         editor.get_by_role("button", name="Save observation").click()
         expect(editor.locator(".observations").get_by_text("KWD 2.003")).to_be_visible()
-        expect(editor.get_by_text("KWD 1.001", exact=True)).to_be_visible()
+        expect(
+            editor.locator(".stock")
+            .filter(has=editor.get_by_text("Opening balance", exact=True))
+            .get_by_text("KWD 1.001", exact=True)
+        ).to_be_visible()
         capture(editor, "accounts-detail")
         print(
             "FINANCIAL FLOW 3 passed: Editor created a KWD account and observed balance"
@@ -141,7 +149,11 @@ def main():
         mobile_url = account(
             mobile, moborg, "Cash drawer", "JPY", "150", kind="cash", mobile=True
         )
-        expect(mobile.get_by_text("JPY 150", exact=True)).to_be_visible()
+        expect(
+            mobile.locator(".stock")
+            .filter(has=mobile.get_by_text("Opening balance", exact=True))
+            .get_by_text("JPY 150", exact=True)
+        ).to_be_visible()
         assert mobile.url == mobile_url
         print(
             "FINANCIAL FLOW 7 passed: mobile 390px account creation with zero-decimal JPY"
