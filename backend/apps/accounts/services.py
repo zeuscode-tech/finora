@@ -133,7 +133,7 @@ def account_query(org_id):
     ).order_by("-as_of", "-id")
     return (
         Account.objects.filter(organization_id=org_id)
-        .select_related("currency", "opening")
+        .select_related("currency", "opening", "organization")
         .annotate(
             observed_on=Subquery(latest.values("as_of")[:1]),
             observed_amount=Subquery(latest.values("amount")[:1]),
@@ -141,7 +141,9 @@ def account_query(org_id):
     )
 
 
-def account_data(a):
+def account_data(a, at=None):
+    from apps.finance.services import ledger
+
     units = a.currency.minor_units
     observed = (
         None
@@ -166,7 +168,7 @@ def account_data(a):
         "source_kind": a.source_kind,
         "revision": a.revision,
         "observed_balance": observed,
-        "ledger_balance": None,
+        "ledger_balance": ledger(a, at),
         "reconciliation_status": "not_assessed",
     }
 
@@ -178,9 +180,14 @@ def get_account(org_id, pk):
     return a
 
 
-def detail(user, org_id, pk):
+def detail(user, org_id, pk, query=None):
     membership(user, org_id)
-    return account_data(get_account(org_id, pk))
+    if query and set(query) - {"as_of"}:
+        raise ValidationError("Unknown account filter.")
+    return account_data(
+        get_account(org_id, pk),
+        timestamp(query["as_of"]) if query and "as_of" in query else None,
+    )
 
 
 def account_list(user, org_id, query):
@@ -209,6 +216,40 @@ def account_list(user, org_id, query):
         .annotate(total=Sum("opening__amount"))
         .order_by("currency_id")
     ]
+    from apps.ingestion.models import Transaction
+    from .money import add_native
+    from decimal import Decimal
+
+    # Aggregate movements independently of opening rows to avoid join multiplication.
+    flows = {
+        r["currency_id"]: r["total"]
+        for r in Transaction.objects.filter(
+            organization_id=org_id,
+            account_id__in=q.values("pk"),
+            status__in=["posted", "voided"],
+            effective_at__lte=timezone.now(),
+        )
+        .order_by()
+        .values("currency_id")
+        .annotate(total=Sum("amount"))
+    }
+    units = {
+        r["code"]: r["minor_units"]
+        for r in Currency.objects.values("code", "minor_units")
+    }
+    native = [
+        {
+            "currency": v["currency"],
+            "amount": amount_string(
+                add_native(
+                    (v["currency"], Decimal(v["amount"])),
+                    (v["currency"], flows.get(v["currency"], Decimal(0))),
+                )[1],
+                units[v["currency"]],
+            ),
+        }
+        for v in totals
+    ]
     currencies = list(
         Currency.objects.filter(enabled=True)
         .order_by("code")
@@ -216,6 +257,7 @@ def account_list(user, org_id, query):
     )
     return q, {
         "opening_totals": totals,
+        "ledger_totals": native,
         "currencies": currencies,
         "data_revision": org.data_revision,
     }
@@ -339,7 +381,10 @@ def create(user, org_id, data, key, request_id):
         bump(org)
         return account_data(get_account(org_id, acc.id))
 
-    return receipt(org, user, "accounts", key, payload, perform)
+    result = receipt(org, user, "accounts", key, payload, perform)
+    if result.get("ledger_balance") is None:
+        return account_data(get_account(org_id, result["id"]))
+    return result
 
 
 @transaction.atomic

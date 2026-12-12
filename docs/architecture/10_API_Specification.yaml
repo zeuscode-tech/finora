@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.2
+  version: 1.0.3
   description: Design contract only. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -1053,6 +1053,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
+      - {name: as_of, in: query, schema: {type: string, format: date-time}, description: Inclusive native ledger cutoff; observed evidence remains the separately labeled latest observation.}
     patch:
       tags:
       - accounts
@@ -1192,7 +1193,7 @@ paths:
     get:
       tags:
       - transactions
-      summary: List posted and pending movements
+      summary: List native movements including voided originals and compensations
       description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
       operationId: get_organizations_orgId_transactions
       x-required-permission: viewer
@@ -1203,7 +1204,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/TransactionPage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -1251,7 +1252,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Transaction'
+                $ref: '#/components/schemas/TransactionDetail'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -1271,14 +1272,13 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                event_id: *id014
                 account_id: *id014
                 effective_at: *id015
                 amount: *id011
                 currency: *id010
-                description:
-                  type: string
-                reason:
-                  type: string
+                description: {type: string, minLength: 1, maxLength: 500}
+                reason: {type: string, minLength: 1, maxLength: 500}
               required:
               - account_id
               - effective_at
@@ -1300,7 +1300,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Transaction'
+                $ref: '#/components/schemas/TransactionDetail'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -1363,7 +1363,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Transaction'
+                $ref: '#/components/schemas/TransactionDetail'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -1388,6 +1388,7 @@ paths:
                 reason:
                   type: string
                   minLength: 1
+                  maxLength: 500
               required:
               - reason
   /organizations/{orgId}/categories:
@@ -1405,7 +1406,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/CategoryPage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -3265,7 +3266,7 @@ components:
           oneOf:
           - {$ref: '#/components/schemas/ObservedStock'}
           - {type: 'null'}
-        ledger_balance: {type: 'null', description: No posting engine is active.}
+        ledger_balance: {$ref: '#/components/schemas/RecordedLedger'}
         reconciliation_status: {const: not_assessed}
       required:
       - id
@@ -3318,7 +3319,7 @@ components:
         meta:
           type: object
           additionalProperties: false
-          required: [opening_totals, currencies, data_revision]
+          required: [opening_totals, ledger_totals, currencies, data_revision]
           properties:
             next_cursor: {type: string}
             data_revision: {type: integer, minimum: 0}
@@ -3331,6 +3332,9 @@ components:
                 properties:
                   code: *id010
                   minor_units: {type: integer, minimum: 0, maximum: 8}
+            ledger_totals:
+              type: array
+              items: {$ref: '#/components/schemas/NativeTotal'}
             opening_totals:
               description: Sums of filtered opening stocks, not consolidated or current ledger balances.
               type: array
@@ -3361,6 +3365,9 @@ components:
           - voided
         current_revision:
           type: integer
+        revision: {type: integer, minimum: 1}
+        reverses_id: {$ref: '#/components/schemas/OptionalUUID'}
+        compensation_id: {$ref: '#/components/schemas/OptionalUUID'}
         source_id: *id014
         classification_state:
           type: string
@@ -3376,6 +3383,12 @@ components:
       - currency
       - status
       - current_revision
+      - description
+      - revision
+      - source_id
+      - compensation_id
+      - reverses_id
+      - classification_state
     Category:
       type: object
       additionalProperties: false
@@ -3385,12 +3398,15 @@ components:
           type: string
           maxLength: 120
         kind: *id017
+        revision: {type: integer, minimum: 1}
         archived:
           type: boolean
       required:
       - id
       - name
       - kind
+      - archived
+      - revision
     Transfer:
       type: object
       additionalProperties: false
@@ -3728,10 +3744,11 @@ components:
       properties:
         expected_revision:
           type: integer
-          minimum: 0
+          minimum: 1
         allocations:
           type: array
           minItems: 1
+          maxItems: 100
           items: &id024
             type: object
             additionalProperties: false
@@ -3739,6 +3756,7 @@ components:
               component_no:
                 type: integer
                 minimum: 1
+                maximum: 32767
               amount: *id011
               kind:
                 type: string
@@ -3754,23 +3772,24 @@ components:
                 - refund_expense
                 - unclassified
               category_id: *id014
-              loan_id: *id014
             required:
             - component_no
             - amount
             - kind
         reason:
           type: string
+          minLength: 1
           maxLength: 500
       required:
       - expected_revision
       - allocations
+      - reason
     ClassificationResult:
       type: object
       additionalProperties: false
       properties:
         transaction:
-          $ref: '#/components/schemas/Transaction'
+          $ref: '#/components/schemas/TransactionDetail'
         revision:
           type: integer
         allocations:
@@ -3780,6 +3799,268 @@ components:
       - transaction
       - revision
       - allocations
+    OptionalUUID:
+      oneOf:
+      - type: string
+        format: uuid
+      - type: 'null'
+    RecordedLedger:
+      type: object
+      additionalProperties: false
+      required:
+      - amount
+      - currency
+      - net
+      - inflows
+      - outflows
+      - coverage
+      - opening_id
+      - as_of
+      properties:
+        amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        net:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        inflows:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        outflows:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        coverage:
+          const: not_assessed
+        opening_id:
+          type: string
+          format: uuid
+        as_of:
+          type: string
+          format: date-time
+    NativeTotal:
+      type: object
+      additionalProperties: false
+      required:
+      - amount
+      - currency
+      properties:
+        amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+    TransactionPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor:
+              type: string
+    CategoryPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - meta
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor:
+              type: string
+    ManualSource:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - event_id
+      - fingerprint
+      - first_seen_at
+      - original_amount
+      - currency
+      - author_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          const: manual
+        event_id:
+          type: string
+          format: uuid
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        first_seen_at:
+          type: string
+          format: date-time
+        original_amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        author_id:
+          type: string
+          format: uuid
+    ClassificationRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - revision
+      - reason
+      - author_id
+      - at
+      - allocations
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+        author_id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        allocations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              component_no:
+                type: integer
+                minimum: 1
+                maximum: 32767
+              amount:
+                type: string
+                pattern: ^-?\d{1,16}(\.\d{1,8})?$
+              kind:
+                type: string
+                enum:
+                - operating_revenue
+                - operating_expense
+                - nonoperating_cash
+                - transfer
+                - loan_principal
+                - owner_equity
+                - asset_purchase
+                - refund_revenue
+                - refund_expense
+                - unclassified
+              category_id:
+                type: string
+                format: uuid
+            required:
+            - component_no
+            - amount
+            - kind
+    TransactionDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - account_id
+      - effective_at
+      - amount
+      - currency
+      - description
+      - status
+      - current_revision
+      - revision
+      - reverses_id
+      - compensation_id
+      - source_id
+      - classification_state
+      - source
+      - history
+      - unresolved_kinds
+      - voided_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        effective_at:
+          type: string
+          format: date-time
+        amount:
+          type: string
+          pattern: ^-?\d{1,16}(\.\d{1,8})?$
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        description:
+          type: string
+          maxLength: 500
+        status:
+          type: string
+          enum:
+          - posted
+          - pending
+          - voided
+        current_revision:
+          type: integer
+        revision:
+          type: integer
+          minimum: 1
+        reverses_id:
+          $ref: '#/components/schemas/OptionalUUID'
+        compensation_id:
+          $ref: '#/components/schemas/OptionalUUID'
+        source_id:
+          type: string
+          format: uuid
+        classification_state:
+          type: string
+          enum:
+          - unclassified
+          - classified
+          - partial
+        source:
+          $ref: '#/components/schemas/ManualSource'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationRevision'
+        unresolved_kinds:
+          type: array
+          items:
+            type: string
+            enum:
+            - loan_principal
+            - transfer
+            - refund_revenue
+            - refund_expense
+        voided_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
     Dashboard:
       type: object
       additionalProperties: false

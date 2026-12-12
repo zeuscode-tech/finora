@@ -179,7 +179,7 @@ class FinancialFixture:
 
 
 class AccountTests(FinancialFixture, TestCase):
-    def test_create_opening_balance_and_unknown_ledger(self):
+    def test_create_opening_balance_and_incomplete_ledger(self):
         data = self.create(source_kind="statement")
         row = Account.objects.get(pk=data["id"])
         self.assertEqual(
@@ -187,7 +187,10 @@ class AccountTests(FinancialFixture, TestCase):
         )
         self.assertEqual(data["source_kind"], "statement")
         self.assertIsNone(data["observed_balance"])
-        self.assertIsNone(data["ledger_balance"])
+        self.assertEqual(
+            data["ledger_balance"]["amount"], data["opening_balance"]["amount"]
+        )
+        self.assertEqual(data["ledger_balance"]["coverage"], "not_assessed")
         self.assertEqual(data["reconciliation_status"], "not_assessed")
         self.assertEqual(row.opening.recorded_by, self.owner)
         self.assertEqual(row.opening.organization, self.org)
@@ -355,7 +358,7 @@ class AccountTests(FinancialFixture, TestCase):
         value = self.client.get(self.base + "/" + pk).json()
         self.assertEqual(value["observed_balance"]["amount"], "987.65")
         self.assertEqual(value["opening_balance"]["amount"], "1000.00")
-        self.assertIsNone(value["ledger_balance"])
+        self.assertEqual(value["ledger_balance"]["amount"], "1000.00")
         page = self.client.get(
             self.base + "/" + pk + "/balance-snapshots", {"limit": 1}
         ).json()
