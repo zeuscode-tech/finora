@@ -8,7 +8,16 @@ from decimal import Decimal, localcontext
 import hashlib, json, uuid
 from zoneinfo import ZoneInfo
 from django.db import transaction as db
-from django.db.models import Q, F, Sum, Exists, OuterRef, Prefetch
+from django.db.models import (
+    Func,
+    BigIntegerField,
+    Q,
+    F,
+    Sum,
+    Exists,
+    OuterRef,
+    Prefetch,
+)
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 from apps.accounts import services as base
@@ -62,7 +71,8 @@ def digest(raw):
 
 
 def guard(row, etag):
-    if etag != f'"{row.revision}"':
+    visible_revision = getattr(row, "public_revision", row.revision)
+    if etag != f'"{visible_revision}"':
         raise base.Stale("Refresh before editing; the revision is stale.")
 
 
@@ -96,6 +106,10 @@ def allocations(q):
 def txquery(org, detail=True):
     q = Tx.objects.filter(organization_id=org).select_related(
         "source", "currency", "account", "compensation"
+    )
+    q = q.annotate(
+        public_revision=F("revision")
+        + Func(F("id"), function="fin53_rel_changes", output_field=BigIntegerField())
     )
     if detail:
         return q.prefetch_related(
@@ -158,7 +172,7 @@ def serialized(t, details=False):
         "amount": amount_string(t.amount, units),
         "currency": t.currency_id,
         "status": t.status,
-        "revision": t.revision,
+        "revision": getattr(t, "public_revision", t.revision),
         "current_revision": t.current_revision,
         "source_id": str(t.source_id),
         "classification_state": state,

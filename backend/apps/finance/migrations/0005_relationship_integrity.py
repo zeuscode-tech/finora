@@ -13,6 +13,10 @@ ALTER TABLE finance_refund ADD CONSTRAINT refund_payment_scope FOREIGN KEY (orga
 CREATE FUNCTION fin53_live_link(t uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
  SELECT EXISTS(SELECT FROM finance_transfer WHERE state='matched' AND t IN(from_transaction_id,to_transaction_id))
  OR EXISTS(SELECT FROM finance_refund WHERE state='matched' AND t IN(original_transaction_id,refund_transaction_id)) $$;
+-- Strong transaction ETags include append-only relationship lifecycle changes.
+CREATE FUNCTION fin53_rel_changes(t uuid) RETURNS bigint LANGUAGE sql STABLE AS $$
+ SELECT (COALESCE((SELECT sum(revision) FROM finance_transfer WHERE t IN (from_transaction_id,to_transaction_id)),0)
+ + COALESCE((SELECT sum(revision) FROM finance_refund WHERE t IN (original_transaction_id,refund_transaction_id)),0))::bigint $$;
 CREATE FUNCTION fin53_principal(l uuid) RETURNS TABLE(at_time timestamptz, balance numeric) LANGUAGE sql STABLE AS $$
  SELECT t.effective_at, l0.opening_principal + sum(sum(c.amount) * CASE l0.direction WHEN 'borrowed' THEN 1 ELSE -1 END)
  OVER (ORDER BY t.effective_at ROWS UNBOUNDED PRECEDING)
@@ -92,6 +96,8 @@ BEGIN
  SELECT * INTO STRICT t FROM ingestion_transaction WHERE id=NEW.transaction_id;
  IF NEW.kind<>'loan_principal' OR l.organization_id<>NEW.organization_id OR l.currency_id<>t.currency_id OR l.status<>'open' OR t.status<>'posted' OR t.reverses_id IS NOT NULL
   OR (t.effective_at AT TIME ZONE l.opening_timezone)::date<l.opening_date
+  OR ((SELECT count(DISTINCT p.loan_id) FROM finance_transactionclassification p WHERE p.transaction_id=t.id AND p.revision=NEW.revision-1)>1
+    AND NOT EXISTS(SELECT FROM finance_transactionclassification p WHERE p.transaction_id=t.id AND p.revision=NEW.revision-1 AND p.loan_id=NEW.loan_id AND p.component_no=NEW.component_no AND p.amount=NEW.amount))
   OR EXISTS(SELECT FROM finance_transactionclassification p WHERE p.transaction_id=t.id AND p.revision=NEW.revision-1 AND p.loan_id IS NOT NULL)
     AND NOT EXISTS(SELECT FROM finance_transactionclassification p WHERE p.transaction_id=t.id AND p.revision=NEW.revision-1 AND p.loan_id=NEW.loan_id) THEN
   RAISE EXCEPTION 'invalid linked loan component; unlink before reassignment' USING ERRCODE='23514'; END IF;
@@ -116,11 +122,14 @@ CREATE CONSTRAINT TRIGGER principal_after_tx AFTER UPDATE ON ingestion_transacti
 CREATE CONSTRAINT TRIGGER principal_after_piece AFTER INSERT ON finance_transactionclassification DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fin53_balances();
 """
 UNDO = """
+-- A reversible schema is not permission to erase evidence created after cutover.
+DO $$ BEGIN IF EXISTS(SELECT FROM finance_transfer) OR EXISTS(SELECT FROM finance_refund)
+ OR EXISTS(SELECT FROM finance_loan) THEN RAISE EXCEPTION 'Stage 05.3 contains financial evidence: use a reviewed forward migration or a verified backup; downgrade refused'; END IF; END $$;
 DROP TRIGGER principal_after_tx ON ingestion_transaction; DROP TRIGGER principal_after_piece ON finance_transactionclassification;
 DROP TRIGGER protect_links ON ingestion_transaction; DROP TRIGGER verified_component ON finance_transactionclassification;
 DROP TRIGGER transfer_shape ON finance_transfer; DROP TRIGGER refund_shape ON finance_refund; DROP TRIGGER loan_shape_guard ON finance_loan;
 DROP TRIGGER transfer_nodelete ON finance_transfer; DROP TRIGGER refund_nodelete ON finance_refund; DROP TRIGGER loan_nodelete ON finance_loan;
-DROP FUNCTION fin53_balances(), fin53_piece(), fin53_tx_guard(), fin53_loan_guard(), fin53_shape(), fin53_even(numeric,int), fin53_principal(uuid), fin53_live_link(uuid);
+DROP FUNCTION fin53_rel_changes(uuid), fin53_balances(), fin53_piece(), fin53_tx_guard(), fin53_loan_guard(), fin53_shape(), fin53_even(numeric,int), fin53_principal(uuid), fin53_live_link(uuid);
 ALTER TABLE finance_transfer DROP CONSTRAINT transfer_out_scope, DROP CONSTRAINT transfer_in_scope;
 ALTER TABLE finance_refund DROP CONSTRAINT refund_payment_scope, DROP CONSTRAINT refund_event_scope, DROP CONSTRAINT refund_piece_scope;
 ALTER TABLE finance_transactionclassification DROP CONSTRAINT alloc_verified_loan, DROP CONSTRAINT alloc_org_id;

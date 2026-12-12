@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
   version: 1.0.4
-  description: Design contract only. Cash-basis management reporting; no live banking in 1.0. All organization routes
+  description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
 - url: https://api.example.invalid/api/v1
@@ -3422,16 +3422,470 @@ components:
       - kind
       - archived
       - revision
-    RelationshipLeg: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "account_id": {"type": "string", "format": "uuid"}, "account_name": {"type": "string"}, "account_type": {"type": "string", "enum": ["bank", "cash", "processor"]}, "amount": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}, "effective_at": {"type": "string", "format": "date-time"}, "description": {"type": "string"}}, "required": ["id", "account_id", "account_name", "account_type", "amount", "currency", "effective_at", "description"]}
-    Transfer: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 1}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}, "state": {"type": "string", "enum": ["matched", "unmatched"]}, "history": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"action": {"type": "string", "enum": ["matched", "unmatched"]}, "actor_id": {"type": "string", "format": "uuid"}, "at": {"type": "string", "format": "date-time"}, "revision": {"type": "integer", "minimum": 1}, "reason": {"type": "string"}}, "required": ["action", "actor_id", "at", "revision"]}}, "from_transaction_id": {"type": "string", "format": "uuid"}, "to_transaction_id": {"type": "string", "format": "uuid"}, "outgoing": {"$ref": "#/components/schemas/RelationshipLeg"}, "incoming": {"$ref": "#/components/schemas/RelationshipLeg"}, "actual_rate": {"oneOf": [{"type": "string", "pattern": "^[0-9]{1,16}(\\.[0-9]{1,14})?$"}, {"type": "null"}]}, "rate_direction": {"const": "source_per_destination"}, "processor_payout": {"type": "boolean"}}, "required": ["id", "revision", "created_at", "updated_at", "state", "history", "from_transaction_id", "to_transaction_id", "outgoing", "incoming", "actual_rate", "rate_direction", "processor_payout"]}
-    Refund: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 1}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}, "state": {"type": "string", "enum": ["matched", "unmatched"]}, "history": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"action": {"type": "string", "enum": ["matched", "unmatched"]}, "actor_id": {"type": "string", "format": "uuid"}, "at": {"type": "string", "format": "date-time"}, "revision": {"type": "integer", "minimum": 1}, "reason": {"type": "string"}}, "required": ["action", "actor_id", "at", "revision"]}}, "original_transaction_id": {"type": "string", "format": "uuid"}, "refund_transaction_id": {"type": "string", "format": "uuid"}, "original": {"$ref": "#/components/schemas/RelationshipLeg"}, "refund": {"$ref": "#/components/schemas/RelationshipLeg"}, "kind": {"type": "string", "enum": ["customer", "supplier"]}, "amount_original_currency": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "original_revision": {"type": "integer", "minimum": 1}, "original_component_no": {"type": "integer", "minimum": 1}, "remaining_refundable": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}}, "required": ["id", "revision", "created_at", "updated_at", "state", "history", "original_transaction_id", "refund_transaction_id", "original", "refund", "kind", "amount_original_currency", "original_revision", "original_component_no", "remaining_refundable"]}
-    LoanListItem: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 1}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}, "name": {"type": "string"}, "direction": {"type": "string", "enum": ["borrowed", "lent"]}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}, "counterparty": {"type": "string"}, "opening_principal": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "opening_date": {"type": "string", "format": "date"}, "opening_timezone": {"type": "string"}, "status": {"type": "string", "enum": ["open", "closed"]}, "principal_outstanding": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}}, "required": ["id", "revision", "created_at", "updated_at", "name", "direction", "currency", "counterparty", "opening_principal", "opening_date", "opening_timezone", "status", "principal_outstanding"]}
-    Loan: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 1}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}, "name": {"type": "string"}, "direction": {"type": "string", "enum": ["borrowed", "lent"]}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}, "counterparty": {"type": "string"}, "opening_principal": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "opening_date": {"type": "string", "format": "date"}, "opening_timezone": {"type": "string"}, "status": {"type": "string", "enum": ["open", "closed"]}, "principal_outstanding": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "principal_history": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"effective_at": {"type": "string", "format": "date-time"}, "transaction_id": {"type": "string", "format": "uuid"}, "classification_revision": {"type": "integer", "minimum": 1}, "component_no": {"type": "integer", "minimum": 1}, "amount": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "principal_after_instant": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}}, "required": ["effective_at", "transaction_id", "classification_revision", "component_no", "amount", "principal_after_instant"]}}}, "required": ["id", "revision", "created_at", "updated_at", "name", "direction", "currency", "counterparty", "opening_principal", "opening_date", "opening_timezone", "status", "principal_outstanding", "principal_history"]}
-    TransferPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Transfer"}}, "meta": {"type": "object", "additionalProperties": false, "properties": {"next_cursor": {"type": "string"}}, "required": []}}, "required": ["items", "meta"]}
-    RefundPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Refund"}}, "meta": {"type": "object", "additionalProperties": false, "properties": {"next_cursor": {"type": "string"}}, "required": []}}, "required": ["items", "meta"]}
-    LoanPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/LoanListItem"}}, "meta": {"type": "object", "additionalProperties": false, "properties": {"next_cursor": {"type": "string"}}, "required": []}}, "required": ["items", "meta"]}
-    RelationshipSummary: {"type": "object", "additionalProperties": false, "properties": {"type": {"type": "string", "enum": ["transfers", "refunds"]}, "id": {"type": "string", "format": "uuid"}, "state": {"type": "string", "enum": ["matched", "unmatched"]}, "revision": {"type": "integer", "minimum": 1}}, "required": ["type", "id", "state", "revision"]}
-    RefundableComponent: {"type": "object", "additionalProperties": false, "properties": {"component_no": {"type": "integer", "minimum": 1}, "revision": {"type": "integer", "minimum": 1}, "kind": {"type": "string", "enum": ["operating_revenue", "operating_expense"]}, "amount": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}, "remaining": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]{1,8})?$"}}, "required": ["component_no", "revision", "kind", "amount", "remaining"]}
+    RelationshipLeg:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        account_name:
+          type: string
+        account_type:
+          type: string
+          enum:
+          - bank
+          - cash
+          - processor
+        amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        effective_at:
+          type: string
+          format: date-time
+        description:
+          type: string
+      required:
+      - id
+      - account_id
+      - account_name
+      - account_type
+      - amount
+      - currency
+      - effective_at
+      - description
+    Transfer:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - matched
+          - unmatched
+        history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              action:
+                type: string
+                enum:
+                - matched
+                - unmatched
+              actor_id:
+                type: string
+                format: uuid
+              at:
+                type: string
+                format: date-time
+              revision:
+                type: integer
+                minimum: 1
+              reason:
+                type: string
+            required:
+            - action
+            - actor_id
+            - at
+            - revision
+        from_transaction_id:
+          type: string
+          format: uuid
+        to_transaction_id:
+          type: string
+          format: uuid
+        outgoing:
+          $ref: '#/components/schemas/RelationshipLeg'
+        incoming:
+          $ref: '#/components/schemas/RelationshipLeg'
+        actual_rate:
+          oneOf:
+          - type: string
+            pattern: ^[0-9]{1,16}(\.[0-9]{1,14})?$
+          - type: 'null'
+        rate_direction:
+          const: source_per_destination
+        processor_payout:
+          type: boolean
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - state
+      - history
+      - from_transaction_id
+      - to_transaction_id
+      - outgoing
+      - incoming
+      - actual_rate
+      - rate_direction
+      - processor_payout
+    Refund:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - matched
+          - unmatched
+        history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              action:
+                type: string
+                enum:
+                - matched
+                - unmatched
+              actor_id:
+                type: string
+                format: uuid
+              at:
+                type: string
+                format: date-time
+              revision:
+                type: integer
+                minimum: 1
+              reason:
+                type: string
+            required:
+            - action
+            - actor_id
+            - at
+            - revision
+        original_transaction_id:
+          type: string
+          format: uuid
+        refund_transaction_id:
+          type: string
+          format: uuid
+        original:
+          $ref: '#/components/schemas/RelationshipLeg'
+        refund:
+          $ref: '#/components/schemas/RelationshipLeg'
+        kind:
+          type: string
+          enum:
+          - customer
+          - supplier
+        amount_original_currency:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        original_revision:
+          type: integer
+          minimum: 1
+        original_component_no:
+          type: integer
+          minimum: 1
+        remaining_refundable:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - state
+      - history
+      - original_transaction_id
+      - refund_transaction_id
+      - original
+      - refund
+      - kind
+      - amount_original_currency
+      - original_revision
+      - original_component_no
+      - remaining_refundable
+    LoanListItem:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        direction:
+          type: string
+          enum:
+          - borrowed
+          - lent
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        counterparty:
+          type: string
+        opening_principal:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        opening_date:
+          type: string
+          format: date
+        opening_timezone:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        principal_outstanding:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - name
+      - direction
+      - currency
+      - counterparty
+      - opening_principal
+      - opening_date
+      - opening_timezone
+      - status
+      - principal_outstanding
+    Loan:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        direction:
+          type: string
+          enum:
+          - borrowed
+          - lent
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        counterparty:
+          type: string
+        opening_principal:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        opening_date:
+          type: string
+          format: date
+        opening_timezone:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        principal_outstanding:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        principal_history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              effective_at:
+                type: string
+                format: date-time
+              transaction_id:
+                type: string
+                format: uuid
+              classification_revision:
+                type: integer
+                minimum: 1
+              component_no:
+                type: integer
+                minimum: 1
+              amount:
+                type: string
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              principal_after_instant:
+                type: string
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+            required:
+            - effective_at
+            - transaction_id
+            - classification_revision
+            - component_no
+            - amount
+            - principal_after_instant
+      required:
+      - id
+      - revision
+      - created_at
+      - updated_at
+      - name
+      - direction
+      - currency
+      - counterparty
+      - opening_principal
+      - opening_date
+      - opening_timezone
+      - status
+      - principal_outstanding
+      - principal_history
+    TransferPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transfer'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor:
+              type: string
+          required: []
+      required:
+      - items
+      - meta
+    RefundPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor:
+              type: string
+          required: []
+      required:
+      - items
+      - meta
+    LoanPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoanListItem'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor:
+              type: string
+          required: []
+      required:
+      - items
+      - meta
+    RelationshipSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - transfers
+          - refunds
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - matched
+          - unmatched
+        revision:
+          type: integer
+          minimum: 1
+      required:
+      - type
+      - id
+      - state
+      - revision
+    RefundableComponent:
+      type: object
+      additionalProperties: false
+      properties:
+        component_no:
+          type: integer
+          minimum: 1
+        revision:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          enum:
+          - operating_revenue
+          - operating_expense
+        amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+        remaining:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+      required:
+      - component_no
+      - revision
+      - kind
+      - amount
+      - remaining
     Obligation:
       type: object
       additionalProperties: false

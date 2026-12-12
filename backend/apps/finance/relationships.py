@@ -4,7 +4,7 @@ import re, uuid
 from datetime import datetime, time
 from decimal import Decimal, localcontext, ROUND_HALF_EVEN
 from zoneinfo import ZoneInfo
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q, F, Sum
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
@@ -130,7 +130,17 @@ def info(r, detail=True):
         updated_at=r.updated_at.isoformat(),
     )
     if isinstance(r, Loan):
-        val, h = principals(r)
+        if detail:
+            val, h = principals(r)
+        else:
+            with connection.cursor() as cur:
+                cur.execute(
+                    "SELECT balance FROM fin53_principal(%s) ORDER BY at_time DESC LIMIT 1",
+                    [r.id],
+                )
+                last = cur.fetchone()
+            val, h = (last[0] if last else r.opening_principal), []
+
         return dict(
             **common,
             name=r.name,
@@ -279,7 +289,11 @@ def listing(user, org_id, which, request):
                 dates[k] = base.localdate(args[k], k)
                 q = q.filter(
                     **{
-                        "created_at__"
+                        (
+                            "from_transaction__effective_at__"
+                            if which == "transfers"
+                            else "refund_transaction__effective_at__"
+                        )
                         + op: datetime.combine(
                             dates[k], time.min, ZoneInfo(org.timezone)
                         )
@@ -539,6 +553,20 @@ def change(user, org_id, which, pk, data, etag, key, rid):
 def principal_changes(org, t, pieces, user, reason, rid):
     old = {p.loan_id for p in t.parts if p.revision == t.current_revision and p.loan_id}
     new = {p.loan_id for p in pieces if p.loan_id}
+    if len(old) > 1:
+        prior = {
+            (p.loan_id, p.component_no, p.amount)
+            for p in t.parts
+            if p.revision == t.current_revision and p.loan_id
+        }
+        if any(
+            (p.loan_id, p.component_no, p.amount) not in prior
+            for p in pieces
+            if p.loan_id
+        ):
+            conflict(
+                "Unlink the affected principal components explicitly before reallocating a multi-loan split."
+            )
     if old and new - old:
         conflict(
             "Remove previous loan associations in a separate reasoned revision before assigning another loan."

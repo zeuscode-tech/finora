@@ -38,6 +38,8 @@ jobs:
       - run: python backend/manage.py makemigrations --check --dry-run
       - name: Verify reversible Stage 05.2 upgrade against existing Stage 05.1 data
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_2_upgrade.py
+      - name: Verify Stage 05.3 upgrade, rollback and re-upgrade on preserved Stage 05.2 facts
+        run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_3_upgrade.py
       - run: python manage.py test tests
         working-directory: backend
       - run: python tests/contracts/validate_contract.py

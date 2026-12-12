@@ -5,8 +5,28 @@ create/correct relationships through the rendered UI. Never intercept success re
 import os, re
 from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
-from foundation_support import BASE, company, register, accept, invite, capture
+from foundation_support import (
+    BASE,
+    company,
+    register,
+    accept,
+    invite,
+    capture as foundation_capture,
+)
 from transaction_flows import loc, button
+
+
+def capture(page, name):
+    widths = (1440, 1280, 768, 390)
+    for width in widths:
+        page.set_viewport_size({"width": width, "height": 900 if width > 390 else 844})
+        bad = page.locator(
+            ".tx-total,.stock,.rel-entry strong,.finance-dialog button"
+        ).evaluate_all(
+            "(els)=>els.filter(e=>e.getClientRects().length && e.clientWidth && e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)"
+        )
+        assert not bad, f"Clipped financial values or controls at {width}: {bad}"
+    foundation_capture(page, name, widths)
 
 
 def api(p, org, path, body=None, method=None, revision=None, expected=None):

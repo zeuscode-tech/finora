@@ -1,3 +1,4 @@
+import { minor, decimal } from './transaction-money';
 import type { Detail, Tx } from './transactions';
 export type Register = 'transfers' | 'refunds' | 'loans';
 export type Leg = Pick<
@@ -58,17 +59,13 @@ export type Refundable = {
   kind: string;
 };
 export type RelatedDetail = Detail & { refundable_components: Refundable[] };
-export function minor(raw: string, places: number) {
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(raw);
-  if (!m || (m[3] || '').length > places) throw Error('Unsupported precision');
-  return BigInt((m[1] || '') + m[2] + (m[3] || '').padEnd(places, '0'));
-}
+export { minor } from './transaction-money';
 export function difference(total: string, remaining: string) {
-  const clean = total.replace(/^-/, '');
-  const n = (remaining.split('.')[1] || '').length;
-  const v = minor(clean, n) - minor(remaining, n);
-  const s = v.toString().padStart(n + 1, '0');
-  return n ? s.slice(0, -n) + '.' + s.slice(-n) : s;
+  const places = (remaining.split('.')[1] || '').length;
+  return decimal(
+    minor(total.replace(/^-/, ''), places) - minor(remaining, places),
+    places,
+  );
 }
 export const legLabel = (x: Pick<Leg, 'description' | 'currency' | 'amount'>) =>
   x.description + ' · ' + x.amount + ' ' + x.currency;

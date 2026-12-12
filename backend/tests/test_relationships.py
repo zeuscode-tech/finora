@@ -300,7 +300,9 @@ class RelationshipTests(Cases, TestCase):
     def test_links_freeze_classification_and_void_not_cash(self):
         a, b = self.pair()
         t = self.link(a, b)
-        for x in (a, b):
+        for original in (a, b):
+            x = self.client.get(self.tx + "/" + original["id"]).json()
+            self.assertGreater(x["revision"], original["revision"])
             self.assertEqual(
                 self.set_class(
                     x, [self.component(1, x["amount"], "nonoperating_cash")]
@@ -316,6 +318,7 @@ class RelationshipTests(Cases, TestCase):
                 409,
             )
         self.must(self.corr("transfers", t, {"reason": "Incorrect transfer"}), 200)
+        a = self.client.get(self.tx + "/" + a["id"]).json()
         self.assertEqual(
             self.set_class(
                 a, [self.component(1, a["amount"], "nonoperating_cash")]
@@ -759,3 +762,217 @@ class DatabaseTests(Cases, TransactionTestCase):
             )["revision"]
 
         self.assertCountEqual(self.run_pair(allocate(x), allocate(y)), [2, 409])
+
+    def test_concurrent_matching_identical_or_opposing_writers(self):
+        a, b = self.pair()
+        body = dict(from_transaction_id=a["id"], to_transaction_id=b["id"])
+
+        def match():
+            return r.create(
+                self.owner, self.org.id, "transfers", body, str(uuid4()), uuid4()
+            )["state"]
+
+        self.assertCountEqual(self.run_pair(match, match), ["matched", 409])
+        self.assertEqual(Transfer.objects.count(), 1)
+
+    def test_link_racing_void_has_exactly_one_authoritative_outcome(self):
+        a, b = self.pair()
+
+        def match():
+            return r.create(
+                self.owner,
+                self.org.id,
+                "transfers",
+                dict(from_transaction_id=a["id"], to_transaction_id=b["id"]),
+                str(uuid4()),
+                uuid4(),
+            )["state"]
+
+        def void():
+            return s.void(
+                self.editor,
+                self.org.id,
+                a["id"],
+                {"reason": "Incorrect event"},
+                f'"{a["revision"]}"',
+                str(uuid4()),
+                uuid4(),
+            )["status"]
+
+        results = self.run_pair(match, void)
+        self.assertTrue(409 in results or 412 in results)
+        if "matched" in results:
+            self.assertEqual(Tx.objects.get(pk=a["id"]).status, "posted")
+        else:
+            self.assertIn("voided", results)
+            self.assertFalse(Transfer.objects.exists())
+
+    def test_link_racing_reclassification_serialize(self):
+        a, b = self.pair()
+        body = dict(from_transaction_id=a["id"], to_transaction_id=b["id"])
+
+        def link():
+            return r.create(
+                self.owner, self.org.id, "transfers", body, str(uuid4()), uuid4()
+            )["state"]
+
+        def classify():
+            return s.classify(
+                self.editor,
+                self.org.id,
+                a["id"],
+                dict(
+                    expected_revision=a["current_revision"],
+                    allocations=[self.component(1, a["amount"], "nonoperating_cash")],
+                    reason="Correction",
+                ),
+                f'"{a["revision"]}"',
+                str(uuid4()),
+                uuid4(),
+            )["revision"]
+
+        out = self.run_pair(link, classify)
+        self.assertTrue(409 in out or 412 in out)
+        self.assertEqual(Transfer.objects.exists(), "matched" in out)
+
+    def test_waiting_relationship_writer_rechecks_active_membership(self):
+        from threading import Event
+        from apps.organizations.services import locked_org
+
+        started = Event()
+
+        def job():
+            close_old_connections()
+            started.set()
+            try:
+                r.create(
+                    self.editor,
+                    self.org.id,
+                    "loans",
+                    self.loan_body(),
+                    str(uuid4()),
+                    uuid4(),
+                )
+            except APIException as e:
+                return e.status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                locked_org(self.org.id)
+                f = pool.submit(job)
+                self.assertTrue(started.wait(5))
+                Member.objects.filter(organization=self.org, user=self.editor).update(
+                    state="revoked"
+                )
+            self.assertEqual(f.result(timeout=12), 404)
+        self.assertFalse(Loan.objects.exists())
+
+    def test_loan_opening_boundary_respects_frozen_local_timezone(self):
+        self.org.timezone = "Asia/Bishkek"
+        self.org.save(update_fields=["timezone"])
+        l = self.loan(opening_date="2024-04-02")
+        too_early = self.create_tx("10", effective_at="2024-04-01T17:59:59Z")
+        right = self.create_tx("10", effective_at="2024-04-01T18:00:00Z")
+        self.assertEqual(
+            self.set_class(
+                too_early, [self.component(1, "10", "loan_principal", loan_id=l["id"])]
+            ).status_code,
+            409,
+        )
+        self.classify(
+            right, [self.component(1, "10", "loan_principal", loan_id=l["id"])]
+        )
+        self.assertEqual(self.loan_info(l)["principal_outstanding"], "10.00")
+
+    def test_refund_full_component_in_own_period_and_remaining_zero(self):
+        original = self.create_tx("200")
+        original = self.classify(
+            original,
+            [
+                self.component(1, "120", "operating_revenue"),
+                self.component(2, "80", "owner_equity"),
+            ],
+        )
+        credit = self.movement("-120", "refund_revenue", day="02")
+        link = self.register("refunds", self.refund_body(original, credit))
+        self.assertEqual(link["remaining_refundable"], "0.00")
+        uri = self.prefix + "/refunds"
+        self.assertEqual(
+            self.client.get(
+                uri, {"from": "2024-04-02", "to_exclusive": "2024-04-03"}
+            ).json()["items"][0]["id"],
+            link["id"],
+        )
+        self.assertEqual(
+            self.client.get(
+                uri, {"from": "2024-04-01", "to_exclusive": "2024-04-02"}
+            ).json()["items"],
+            [],
+        )
+        self.assertEqual(
+            self.set_class(
+                self.client.get(self.tx + "/" + original["id"]).json(),
+                [self.component(1, "200", "operating_revenue")],
+            ).status_code,
+            409,
+        )
+        before = self.balance()
+        self.must(
+            self.corr("refunds", link, {"reason": "Incorrect credit allocation"}), 200
+        )
+        self.assertEqual(self.balance()["amount"], before["amount"])
+
+    def test_owner_equity_and_asset_intent_do_not_create_financial_relationships(self):
+        for amount, kind in (
+            ("50", "owner_equity"),
+            ("-20", "owner_equity"),
+            ("-11", "asset_purchase"),
+            ("3", "nonoperating_cash"),
+        ):
+            t = self.movement(amount, kind)
+            self.assertEqual(t["unresolved_kinds"], [])
+            self.assertEqual(t["relationships"], [])
+        self.assertEqual(self.balance()["net"], "22.00")
+        self.assertEqual(Tx.objects.count(), 4)
+
+    def test_cross_workspace_mutation_does_not_return_sensitive_content(self):
+        l = self.loan()
+        a, b = self.pair()
+        link = self.link(a, b)
+        self.client.force_login(self.other)
+        for path in ("/transfers", "/refunds", "/loans", "/loans/" + l["id"]):
+            resp = self.client.get(self.prefix + path)
+            self.assertEqual(resp.status_code, 404)
+            self.assertNotIn("Synthetic bridge loan", resp.content.decode())
+        self.assertEqual(
+            self.corr("transfers", link, {"reason": "Wrong workspace"}).status_code, 404
+        )
+        self.assertEqual(
+            self.post(self.prefix + "/loans", self.loan_body()).status_code, 404
+        )
+
+    def test_compensated_movements_and_unclassified_net_payout_never_eligible(self):
+        a, b = self.pair()
+        v = self.must(
+            self.post(
+                self.tx + "/" + a["id"] + "/void",
+                {"reason": "Wrong event"},
+                rev=a["revision"],
+            )
+        )
+        for aid in (a["id"], v["compensation_id"]):
+            self.assertEqual(
+                self.post(
+                    self.prefix + "/transfers",
+                    dict(from_transaction_id=aid, to_transaction_id=b["id"]),
+                ).status_code,
+                409,
+            )
+        un = self.create_tx("97")
+        self.assertEqual(un["classification_state"], "unclassified")
+        self.assertEqual(un["relationships"], [])
+        self.assertEqual(
+            self.client.get(self.tx, {"candidate": "transfer_out"}).json()["items"], []
+        )
