@@ -38,6 +38,10 @@ class Quote:
     digest: str
     published: datetime | None = None
 
+    @property
+    def direction(self):
+        return "target_per_source"
+
 
 def parse_ecb(raw, target, day):
     if len(raw) > MAX_BODY:

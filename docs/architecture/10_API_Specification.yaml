@@ -4442,8 +4442,8 @@ components:
             - amount
             - kind
     ReportingRate:
-      type: "string"
-      pattern: "^(?!0+(\\.0+)?$)\\d{1,16}(\\.\\d{1,14})?$"
+      type: string
+      pattern: "^(?!0+(?:\\.0+)?$)[0-9]{1,16}(?:\\.[0-9]{1,14})?(?![\\s\\S])"
     PublicQuote:
       type: "object"
       additionalProperties: false

@@ -369,3 +369,37 @@ class AdditionalFX(Setup, TestCase):
             self.detail(t)["valuation"]["current"]["original_amount"], "100.00"
         )
         self.assertEqual(self.changefx(t).status_code, 409)
+
+    def test_real_override_resolve_request_schemas_and_14_place_wire(self):
+        from tests.test_fx import schema, SPEC
+        from jsonschema import ValidationError as InvalidSchema
+        from apps.fx.provider import parse_ecb
+
+        t = self.foreign("10")
+        body = {
+            "transaction_id": t["id"],
+            "rate": "1.12345678901234",
+            "rate_on": "2024-04-01",
+            "reason": "Confirmed evidence for input contract",
+        }
+        base = SPEC["paths"]["/organizations/{orgId}/exchange-rates/overrides"]["post"]
+        shape = base["requestBody"]["content"]["application/json"]["schema"]
+        schema(body, shape)
+        for invalid in ["0", "0.0", "1e2", "1.000000000000001", "1\n", "１", 3]:
+            with self.subTest(invalid=invalid), self.assertRaises(InvalidSchema):
+                schema({**body, "rate": invalid}, shape)
+        new = self.must(self.changefx(t, body["rate"], body["reason"]))
+        self.assertEqual(new["rate"], body["rate"])
+        schema(new, base["responses"]["201"]["content"]["application/json"]["schema"])
+        fx.ingest(quote())
+        t = self.detail(t)
+        resolve = {
+            "transaction_id": t["id"],
+            "reason": "Review dated reference evidence",
+        }
+        op = SPEC["paths"]["/organizations/{orgId}/exchange-rates/resolutions"]["post"]
+        schema(resolve, op["requestBody"]["content"]["application/json"]["schema"])
+        schema(
+            self.must(self.changefx(t, None, resolve["reason"])),
+            op["responses"]["201"]["content"]["application/json"]["schema"],
+        )

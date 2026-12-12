@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 05.3: verified transfers and refunds, native-currency loans and versioned principal allocation over the existing immutable cash ledger.** Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Stage 05.4: historical FX and immutable base-currency valuations of recorded cash movements.** Existing native transfers, refunds, loans and versioned allocations are preserved. Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -37,6 +37,11 @@ Open **Transfers**, **Refunds** or **Loans** in a verified workspace. Link previ
 
 ## Current limits and verification
 
-No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, historical valuation, complete reports or reconciliation. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
+No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, consolidated stock valuation, complete reports or reconciliation. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
 
-GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [current test evidence](docs/40_Stage_05_3_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
+GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [current test evidence](docs/44_Stage_05_4_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
+
+## Historical FX (Stage 05.4)
+Open a workspace → **Exchange rates** to browse public dated observations, or switch to the private missing queue. Open a transaction to inspect its frozen native/base amounts, evidence and history. Owners/Editors can review and confirm a reasoned transaction-local correction; Viewers can inspect, not write. Questions like “what was the old amount after a correction?” are answered by immutable revision, never by a newly fetched market rate.
+
+To load a public observation, run `docker compose exec -T api python manage.py load_historical_fx 2024-04-02 EUR USD`. Without evidence the native flow is **kept** and its base value is unknown, not zero. This does not certify account coverage or produce a consolidated cash balance. [Implementation](docs/43_Stage_05_4_Implementation_Report.md) · [Tests and screenshots](docs/44_Stage_05_4_Test_Report.md) · [Valuation policy, source and operator commands](docs/45_Historical_FX_And_Valuation_Specification.md) · [Stage 05.5 handoff](docs/46_Stage_05_5_Handoff.md).

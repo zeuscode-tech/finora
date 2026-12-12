@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.4 (58 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category and ten transfer/refund/loan operations are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.5 (60 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan operations and four FX operations are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -71,8 +71,10 @@ Updated for OpenAPI v1.0.4 (58 paths) and PostgreSQL contract tests. Implemented
 | `GET /organizations/{orgId}/reports/obligations` | Planned Stage 05 | — |
 | `POST /organizations/{orgId}/reports/exports` | Planned Stage 05 | — |
 | `GET /organizations/{orgId}/reports/exports/{id}` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/exchange-rates` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/exchange-rates/overrides` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/exchange-rates` | Implemented 05.4 | Directed reference register; tenant-scoped missing and frozen movements, date/pair/cursor, Decimal strings. |
+| `POST /organizations/{orgId}/exchange-rates/overrides` | Implemented 05.4 | Reasoned transaction-local override; membership, permanent idempotency, quoted composite If-Match. |
+| `POST /organizations/{orgId}/exchange-rates/resolutions` | Implemented 05.4 | Explicit eligible historical evidence reselection; same concurrency/authorization boundary. |
+| `GET /organizations/{orgId}/transactions/{id}/valuations/{revision}` | Implemented 05.4 | Pinned frozen revision and optional immutable classification_revision; history never mutates on GET. |
 | `GET /organizations/{orgId}/audit-events` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `GET /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `PATCH /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
@@ -80,3 +82,5 @@ Updated for OpenAPI v1.0.4 (58 paths) and PostgreSQL contract tests. Implemented
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
 
 Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; other financial endpoints remain planned, not implemented.
+
+Transaction details expose frozen valuation/history and classification amounts; transfers expose each distinct reporting leg plus nullable translation effect. See [ADR 0008](adr/0008-historical-fx-valuations.md).
