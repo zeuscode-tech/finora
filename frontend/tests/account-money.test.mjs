@@ -17,5 +17,5 @@ test('currency precision is checked without rounding entered text',()=>{
  for(const [v,u] of [['0',0],['001.23',2],['-3.142',3],['9999999999999999.99',2]])assert.equal(amountError(v,u,true),'');
 });
 test('cash restriction and negative zero',()=>{
- assert.ok(amountError('-5',2,false));assert.equal(amountError('-0.00',2,false),'');
+ assert.ok(amountError('-5',2,false));assert.equal(amountError('-0.00',2,false),'');assert.equal(amountError('-00.00',2,false),'');
 });

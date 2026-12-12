@@ -1,8 +1,6 @@
 """Eight real authenticated PostgreSQL journeys; social/email identities are synthetic."""
-from datetime import datetime, timedelta, timezone
 import os
 import re
-from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 from foundation_support import BASE, register, company, invite, accept, capture
 
@@ -15,7 +13,7 @@ def view(page,org):
 def account(page,org,name,currency,amount,*,kind="bank",mobile=False):
     view(page,org)
     page.get_by_role("link",name="Add account",exact=True).click()
-    page.get_by_label("Account name").fill(name)
+    page.get_by_role("textbox",name="Account name",exact=True).fill(name)
     page.get_by_label("Account type").select_option(kind)
     page.get_by_label("Account currency").select_option(currency)
     page.get_by_label("Opening date").fill("2020-01-01")
@@ -40,7 +38,7 @@ def main():
         owner.reload();expect(owner.get_by_text("USD 1,000.00",exact=True)).to_be_visible()
         expect(owner.get_by_text("Not recorded",exact=True)).to_be_visible()
         owner.get_by_role("button",name="Edit account").click()
-        owner.get_by_label("Account name").fill("Operating bank USD")
+        owner.get_by_role("textbox",name="Account name",exact=True).fill("Operating bank USD")
         owner.get_by_role("button",name="Save name").click()
         expect(owner.get_by_role("heading",name="Operating bank USD")).to_be_visible()
         print("FINANCIAL FLOW 1 passed: create USD 1000, refresh persistence and rename")
@@ -104,12 +102,12 @@ def main():
         print("FINANCIAL FLOW 7 passed: mobile 390px account creation with zero-decimal JPY")
 
         view(mobile,moborg);mobile.get_by_role("link",name="Add account",exact=True).click()
-        mobile.get_by_label("Account name").fill("Invalid example")
+        mobile.get_by_role("textbox",name="Account name",exact=True).fill("Invalid example")
         mobile.get_by_label("Account currency").select_option("JPY")
         mobile.get_by_label("Opening date").fill("2020-01-01")
         mobile.get_by_label("Opening balance").fill("12.50")
         mobile.get_by_role("button",name="Review account").click()
-        expect(mobile.get_by_role("alert")).to_contain_text("0 fractional digits")
+        expect(mobile.get_by_role("main").get_by_role("alert")).to_contain_text("0 fractional digits")
         res=mobile.request.get(f"{BASE}/api/v1/organizations/{moborg}/accounts")
         assert res.ok and len(res.json()["items"])==1 and res.json()["items"][0]["name"]=="Cash drawer"
         print("FINANCIAL FLOW 8 passed: invalid JPY precision rejected without another account")
