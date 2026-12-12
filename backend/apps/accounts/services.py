@@ -1,12 +1,13 @@
 """Transactions/authorization first; observed and opening stocks are never postings."""
 from datetime import date, datetime, timedelta, timezone as dt_tz
+import uuid
 import hashlib
 import json
 import re
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import F, OuterRef, Subquery, Sum
+from django.db.models import Q, F, OuterRef, Subquery, Sum
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
@@ -169,6 +170,7 @@ def create(user, org_id, data, key, request_id):
     currency=currency_for(data["currency"])
     source=choice({"source_kind":data.get("source_kind","manual")},"source_kind",SOURCES)
     opening_day=localdate(data["opening_on"],"opening_on")
+    if opening_day>timezone.now().astimezone(ZoneInfo(org.timezone)).date(): raise ValidationError({"opening_on":"Opening date cannot be in the future."})
     amount=amount_for(data["opening_balance"],currency,typ,"opening_balance")
     payload={"name":name,"type":typ,"currency":currency.code,"source_kind":source,"opening_on":opening_day.isoformat(),
              "opening_balance":amount_string(amount,currency.minor_units)}
@@ -214,7 +216,18 @@ def snapshot_list(user, org_id, pk, query):
             limits[k]=day
             q=q.filter(**{f"as_of__{op}":datetime.combine(day,datetime.min.time(),tzinfo=tz)})
     if len(limits)==2 and limits["from"]>=limits["to_exclusive"]: raise ValidationError("End must follow start.")
-    return q
+    try:
+        limit=int(query.get("limit",50))
+        if not 1<=limit<=100: raise ValueError
+        if query.get("cursor"):
+            raw, pk=query["cursor"].rsplit("|",1)
+            instant=timestamp(raw); pk=uuid.UUID(pk)
+            q=q.filter(Q(as_of__lt=instant)|Q(as_of=instant,pk__lt=pk))
+    except (ValueError, TypeError, ValidationError):
+        raise ValidationError({"cursor":"Invalid observation cursor or limit."})
+    rows=list(q.order_by("-as_of","-id")[:limit+1])
+    meta={"next_cursor":rows[limit-1].as_of.isoformat()+"|"+str(rows[limit-1].pk)} if len(rows)>limit else {}
+    return {"items":[evidence(x) for x in rows[:limit]], "meta":meta}
 
 
 @transaction.atomic

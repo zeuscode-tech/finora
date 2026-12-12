@@ -37,8 +37,7 @@ class Account(PrivateView):
 
 class Snapshots(PrivateView):
     def get(self, request, org_id, pk):
-        rows=services.snapshot_list(request.user,org_id,pk,request.query_params)
-        return Response(page(request,rows,services.evidence))
+        return Response(services.snapshot_list(request.user,org_id,pk,request.query_params))
 
     def post(self, request, org_id, pk):
         return Response(services.record(request.user,org_id,pk,request.data,request.headers.get("Idempotency-Key"),request.request_id),status=201)
