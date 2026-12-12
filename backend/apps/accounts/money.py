@@ -1,4 +1,5 @@
 """Finite native-currency stocks: parse user input without rounding; round reports separately."""
+
 import re
 from decimal import Decimal, ROUND_HALF_EVEN, localcontext
 
@@ -13,7 +14,11 @@ def parse_amount(raw, units, *, allow_negative=True, allow_zero=True):
     if not 0 <= units <= 8 or len(raw.partition(".")[2]) > units:
         raise ValueError(f"Currency accepts at most {units} decimal places.")
     amount = Decimal(raw)
-    if abs(amount) > MAX_AMOUNT or (amount < 0 and not allow_negative) or (not amount and not allow_zero):
+    if (
+        abs(amount) > MAX_AMOUNT
+        or (amount < 0 and not allow_negative)
+        or (not amount and not allow_zero)
+    ):
         raise ValueError("Amount outside the permitted range.")
     return amount if amount else Decimal(0)
 
@@ -35,7 +40,12 @@ def add_native(left, right):
     if lc != rc or not all(isinstance(a, Decimal) and a.is_finite() for a in (la, ra)):
         raise ValueError("Expected finite Decimals in one currency.")
     with localcontext() as ctx:
-        ctx.prec = max(32, max(la.adjusted(), ra.adjusted()) - min(la.as_tuple().exponent, ra.as_tuple().exponent) + 3)
+        ctx.prec = max(
+            32,
+            max(la.adjusted(), ra.adjusted())
+            - min(la.as_tuple().exponent, ra.as_tuple().exponent)
+            + 3,
+        )
         return lc, la + ra
 
 

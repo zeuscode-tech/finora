@@ -24,3 +24,6 @@ After migrations run `python manage.py seed_currencies`. The transaction inserts
 
 ## Storage and boundary
 Each account has a single native currency. Stocks are PostgreSQL NUMERIC(24,8), never float. Composite keys tie stock evidence to the matching tenant, currency and, for openings, opening date. Public input must pass the service before PostgreSQL's normal numeric typmod cast; importing numbers already rounded by an upstream float cannot recover the original value. Report no implicit conversion, no cross-currency sum, and no consolidated stock. An observed balance and an opening balance may disagree without implying income, expense or reconciliation.
+
+## Retry record maintenance
+Run `python manage.py prune_financial_receipts` periodically to remove expired replay responses in bounded batches. These are not financial records; accounts, opening stocks, evidence and audit remain intact. A scheduler or production deployment is not configured by this stage.
