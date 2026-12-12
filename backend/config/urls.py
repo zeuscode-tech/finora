@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.db import connection
 from apps.identity import views as i
 from apps.organizations import views as o
+from apps.accounts import views as accounts
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -10,6 +11,9 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/accounts",accounts.Accounts.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/accounts/<uuid:pk>",accounts.Account.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/accounts/<uuid:pk>/balance-snapshots",accounts.Snapshots.as_view()),
     path("health/live",health),path("health/ready",ready),
     path("api/v1/auth/csrf",i.CSRF.as_view()),
     path("api/v1/auth/register",i.Register.as_view()),path("api/v1/auth/verify-email",i.Verify.as_view()),path("api/v1/auth/verify-email/resend",i.Resend.as_view()),
