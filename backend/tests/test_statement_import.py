@@ -133,6 +133,28 @@ class StatementFlows(FinancialFixture, TransactionTestCase):
             "ledger_balance"
         ]
 
+    def test_a_poll_cannot_mix_an_old_batch_status_with_a_new_job_outcome(self):
+        from apps.ingestion import services
+
+        finished = self.post_rows(self.preview())
+        self.call(
+            finished,
+            "rollback",
+            {
+                "confirm": True,
+                "reason": "Synthetic statement was entered twice.",
+                "password": "Synthetic fixture pass 05!",
+            },
+        )
+        prior = B.objects.get(pk=finished.pk)
+        self.assertEqual(prior.status, "completed_with_errors")
+        self.assertEqual(self.worker(finished).phase, "done")
+        response = services.serial(prior)
+        self.assertEqual(
+            (response["status"], response["job"]["action"], response["job"]["phase"]),
+            ("rolled_back", "rollback", "done"),
+        )
+
     def test_canonical_contract_pipeline(self):
         b = self.preview()
         self.assertEqual(T.objects.count(), 0)

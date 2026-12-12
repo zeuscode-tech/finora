@@ -3,7 +3,8 @@
 import hashlib, re, uuid
 from datetime import timedelta
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, OuterRef, Subquery
+from django.db.models.functions import JSONObject
 from django.utils import timezone
 from rest_framework.exceptions import (
     ValidationError,
@@ -55,7 +56,23 @@ def get_preview(b):
 
 
 def serial(b):
-    j = b.jobs.order_by("-created_at", "-id").first()
+    # A READ COMMITTED poll must not combine an earlier batch status with the worker's
+    # later "done" row. Fetch both in ONE MVCC snapshot, without blocking other readers.
+    latest = (
+        Job.objects.filter(
+            batch_id=OuterRef("pk"), organization_id=OuterRef("organization_id")
+        )
+        .order_by("-created_at", "-id")
+        .annotate(
+            detail=JSONObject(
+                id="id", action="verb", phase="phase", attempt="attempt", error="error"
+            )
+        )
+        .values("detail")[:1]
+    )
+    b = Batch.objects.annotate(job_snapshot=Subquery(latest)).get(
+        pk=b.pk, organization_id=b.organization_id
+    )
     p = get_preview(b)
     return {
         "id": str(b.pk),
@@ -74,17 +91,7 @@ def serial(b):
         "raw_expires_at": b.raw_expires.isoformat(),
         "original_purged": bool(b.purged_at),
         "error": b.error,
-        "job": (
-            {
-                "id": str(j.id),
-                "action": j.verb,
-                "phase": j.phase,
-                "attempt": j.attempt,
-                "error": j.error,
-            }
-            if j
-            else None
-        ),
+        "job": b.job_snapshot,
         "mapping": (
             {
                 "id": str(p.mapping_id),
