@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Stage 05.4: historical FX and immutable base-currency valuations of recorded cash movements.** Existing native transfers, refunds, loans and versioned allocations are preserved. Statement parsing, bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Financial core through Stage 05.5; Stage 05.6 candidate: receivables, payables and settlements against recorded payments.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -14,7 +14,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind 4; Django 5.2 LTS, DRF, Po
 4. Seed or verify all 13 reference currencies: `docker compose exec api python manage.py seed_currencies`. This preserves existing records and rejects conflicting exponents.
 5. `docker compose exec api python manage.py test tests`; frontend `npm run typecheck && npm run build` inside frontend service. Use `docker compose down` to stop. `docker compose down -v` deletes development data and must only be used on disposable local data.
 
-The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally. The local S3Mock image is for development only and has no production security guarantees.
+The Next server proxies `/api/v1/*` to the Django service on the private Compose network. Browser cookies remain same-origin; API calls obtain a CSRF token before unsafe methods. Production uses HTTPS and Secure cookies. Never expose DB, Redis or object store externally. The local private MinIO development store is not a production KMS, retention or backup service.
 
 ## Current implementation
 
@@ -48,3 +48,8 @@ To load a public observation, run `docker compose exec -T api python manage.py l
 
 ## Stage 05.5: securely import statements
 Use the organization's **Imports** page for CSV/XLSX uploads. Inspect and map a single file, review exact signed rows/duplicate decisions, then authorize posting. One batch never reconciles the account. See the [operator quick start](docs/47_Stage_05_5_Implementation_Report.md), [verified fixtures and screenshots](docs/48_Stage_05_5_Test_Report.md), [financial and retention policy](docs/49_Statement_Import_And_Deduplication_Specification.md) and [obligations handoff](docs/50_Stage_05_6_Handoff.md).
+
+
+## Stage 05.6: record a commitment, not a cash movement
+
+Open **Obligations** in a verified organization. Record a receivable or payable; confirm native face, currency and optional due date. Open a commitment, review an existing compatible classified payment and its remaining capacity, then explicitly attach the amount. A release changes the allocation, not the signed ledger. Viewers can inspect but cannot write. See [implementation](docs/51_Stage_05_6_Implementation_Report.md), [what was actually tested](docs/52_Stage_05_6_Test_Report.md), [money and historical cutoffs](docs/53_Obligations_And_Settlements_Specification.md) and [05.7 handoff](docs/54_Stage_05_7_Handoff.md). No live transfers, collection or production deployment.

@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.6 (61 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping and one guarded import retry operations are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.7 (61 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping, one guarded import retry and six obligation register/detail/link/release operations are implemented. Other financial routes remain planned.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -32,7 +32,7 @@ Updated for OpenAPI v1.0.6 (61 paths) and PostgreSQL contract tests. Implemented
 | `POST /organizations/{orgId}/accounts/{id}/balance-snapshots` | Implemented Stage 05.1 | Real PostgreSQL response validated; see ADR 0005 |
 | `GET /organizations/{orgId}/transactions` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `POST /organizations/{orgId}/transactions` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
-| `GET /organizations/{orgId}/transactions/{id}` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
+| `GET /organizations/{orgId}/transactions/{id}` | Implemented, extended 05.6 | Active settlement links: up to 50 per page, signed revision-bound cursor. Complete component totals and protection do not depend on the visible page. |
 | `POST /organizations/{orgId}/transactions/{id}/classifications` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `POST /organizations/{orgId}/transactions/{id}/void` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
 | `GET /organizations/{orgId}/categories` | Implemented Stage 05.2 | Real request/response and role tests; ADR 0006 |
@@ -48,17 +48,17 @@ Updated for OpenAPI v1.0.6 (61 paths) and PostgreSQL contract tests. Implemented
 | `POST /organizations/{orgId}/loans` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
 | `GET /organizations/{orgId}/loans/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
 | `PATCH /organizations/{orgId}/loans/{id}` | Implemented, PostgreSQL contract-tested | See [relationship invariants](41_Financial_Relationships_Specification.md). |
-| `GET /organizations/{orgId}/obligations` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/obligations` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/obligations/{id}` | Planned Stage 05 | — |
-| `PATCH /organizations/{orgId}/obligations/{id}` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/obligations/{id}/settlements` | Planned Stage 05 | — |
-| `DELETE /organizations/{orgId}/settlements/{id}` | Deferred / unimplemented | — |
+| `GET /organizations/{orgId}/obligations` | Implemented Stage 05.6 | Signed keyset, fixed knowledge time, due date filters and native totals before pagination. |
+| `POST /organizations/{orgId}/obligations` | Implemented Stage 05.6 | Positive exact currency amount; idempotent informational commitment, not cash. |
+| `GET /organizations/{orgId}/obligations/{id}` | Implemented Stage 05.6 | Private history pages (default 50, max 100), safe source coordinates and pinned valuation. |
+| `PATCH /organizations/{orgId}/obligations/{id}` | Implemented Stage 05.6 | Reviewed due-date correction **or** unallocated cancellation. No hard delete. |
+| `POST /organizations/{orgId}/obligations/{id}/settlements` | Implemented Stage 05.6 | Independent native and obligation caps; pins classification, component, FX and any explicit execution evidence. |
+| `POST /organizations/{orgId}/obligations/{id}/settlements/{settlementId}/release` | Implemented Stage 05.6 | Documented release, never a cash refund. Replaying returns the original settlement at its current authorized state. |
 | `GET /organizations/{orgId}/import-mappings` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `POST /organizations/{orgId}/import-mappings` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `GET /organizations/{orgId}/imports` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `POST /organizations/{orgId}/imports` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
-| `GET /organizations/{orgId}/imports/{id}` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
+| `GET /organizations/{orgId}/imports/{id}` | Implemented, extended 05.6 | Rollback blockers are paged by a signed resource revision. The 409 continuation is a relative authorized detail URL, not a fresh rollback request. |
 | `POST /organizations/{orgId}/imports/{id}/preview` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `GET /organizations/{orgId}/imports/{id}/preview` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `POST /organizations/{orgId}/imports/{id}/confirm` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
@@ -85,3 +85,5 @@ Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify
 Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; other financial endpoints remain planned, not implemented.
 
 Transaction details expose frozen valuation/history and classification amounts; transfers expose each distinct reporting leg plus nullable translation effect. See [ADR 0008](adr/0008-historical-fx-valuations.md).
+
+Stage 05.6: [wire contract](architecture/10_API_Specification.yaml), [domain policy](53_Obligations_And_Settlements_Specification.md), and [HTTP response/schema tests](../backend/tests/test_obligation_http.py). The former planned standalone DELETE has been replaced by reasoned POST release; no report endpoint was enabled.
