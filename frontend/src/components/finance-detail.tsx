@@ -10,6 +10,7 @@ import {
   type History,
   type Observation,
 } from '@/lib/accounts';
+import { AccountChecks } from './reconciliation-register';
 import { AppShell } from './app-shell';
 import { Button, Field } from './ui';
 import { Busy, Cap, display, Modal, Msg, pathFor, useRole } from './finance-shared';
@@ -104,8 +105,8 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
   const observed = (row: Observation) => (
     <li key={row.id}>
       <strong>{display(row)}</strong>
-      <time dateTime={row.as_of}>{new Date(row.as_of).toLocaleString()}</time>
-      <span>Manual observation</span>
+      <time dateTime={row.as_of}>{row.as_of}</time>
+      <span>Manual observation{row.version ? ' · version ' + row.version : ''}</span>
     </li>
   );
   return (
@@ -168,10 +169,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
             </div>
             <section className="card">
               <h2>Reconciliation</h2>
-              <p>
-                Not assessed. An observation does not reconcile this account or change the opening
-                balance.
-              </p>
+              <AccountChecks org={org} account={acc} write={write} />
               {role === 'viewer' && <span className="pill">Read-only access</span>}
               {acc.state === 'archived' && (
                 <p>Archived accounts keep their history and cannot be modified.</p>
