@@ -74,6 +74,29 @@ jobs:
       - run: python manage.py test tests
         working-directory: backend
       - run: python tests/contracts/validate_contract.py
+      # This limit stops a runaway synthetic exercise; it is not an SLA.
+      - name: Reproduce 20k reconciliation and every evidence page in a fresh database
+        timeout-minutes: 20
+        env:
+          FINORA_DISPOSABLE_RECONCILIATION_TEST: '1'
+          POSTGRES_DB: finora_reconciliation_benchmark_test
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          if (os.environ.get("POSTGRES_HOST") != "localhost"
+                  or os.environ.get("POSTGRES_USER") != "finora"
+                  or os.environ.get("POSTGRES_DB") != "finora_reconciliation_benchmark_test"
+                  or os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings.ci"):
+              raise SystemExit("Refusing to provision outside the disposable CI service.")
+          try:
+              with psycopg.connect(host="localhost", dbname="finora_test", user="finora",
+                                   password=os.environ["POSTGRES_PASSWORD"], autocommit=True) as db:
+                  db.execute("CREATE DATABASE finora_reconciliation_benchmark_test TEMPLATE template0")
+          except psycopg.Error as error:
+              raise SystemExit("Fresh benchmark database unavailable: " + type(error).__name__) from None
+          PY
+          python -u tests/performance/stage_05_7_reconciliation.py
   frontend:
     runs-on: ubuntu-latest
     steps:

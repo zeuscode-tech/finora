@@ -96,6 +96,16 @@ def submit(p, suffix, *, expected=201, keyboard=False, picture=None):
     dlg = p.get_by_role("dialog")
     expect(dlg).to_be_visible()
     if keyboard:
+        if suffix == "/review":
+            dlg.get_by_role("button", name="Confirm", exact=True).focus()
+            p.keyboard.press("Shift+Tab")
+            summary = dlg.locator("summary").filter(has_text="Exact cutoffs")
+            expect(summary).to_be_focused()
+            p.keyboard.press("Enter")
+            expect(
+                dlg.get_by_text("Closing observation as of", exact=False)
+            ).to_be_visible()
+            p.keyboard.press("Enter")
         for key in ("Tab", "Tab", "Shift+Tab"):
             p.keyboard.press(key)
             assert dlg.evaluate("d => d.contains(document.activeElement)")

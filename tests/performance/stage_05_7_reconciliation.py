@@ -16,17 +16,22 @@ from pathlib import Path
 import resource
 from statistics import median
 import sys
+import traceback
 from time import perf_counter
 from urllib.parse import urlencode
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 ROOT = Path(__file__).resolve().parents[2]
+DATABASE = os.environ.get("POSTGRES_DB")
+LOCAL_DB = "finora_test"
+CI_DB = "finora_reconciliation_benchmark_test"
 if (os.environ.get("FINORA_DISPOSABLE_RECONCILIATION_TEST") != "1"
         or os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings.ci"
-        or os.environ.get("POSTGRES_DB") != "finora_test"
+        or DATABASE not in (LOCAL_DB, CI_DB)
+        or (DATABASE == CI_DB and sys.argv[1:])
         or os.environ.get("POSTGRES_HOST") not in {"localhost", "127.0.0.1", "::1"}
         or sys.argv[1:] not in ([], ["--statistics"]) or sys.flags.optimize):
-    raise SystemExit("Requires a marked, empty loopback finora_test, CI settings and assertions.")
+    raise SystemExit("Requires a named, empty loopback test database, CI settings and assertions.")
 sys.path.insert(0, str(ROOT / "backend"))
 import django
 django.setup()
@@ -125,9 +130,14 @@ def touch(org, *affected):
 
 
 def seed():
-    if (connection.vendor != "postgresql" or connection.settings_dict["NAME"] != "finora_test"
+    if (connection.vendor != "postgresql" or connection.settings_dict["NAME"] != DATABASE
+            or connection.settings_dict["HOST"] not in {"localhost", "127.0.0.1", "::1"}
             or connection.introspection.table_names()):
-        raise SystemExit("Only an empty disposable PostgreSQL finora_test is supported.")
+        raise SystemExit("Refusing outside the empty disposable PostgreSQL test database.")
+    with connection.cursor() as db:
+        db.execute("SELECT current_database(), current_schema()")
+        if db.fetchone() != (DATABASE, "public"):
+            raise SystemExit("Unexpected PostgreSQL database or schema.")
     call_command("migrate", verbosity=0, interactive=False)
     call_command("seed_currencies", verbosity=0)
     user, org = owner("primary")
@@ -163,11 +173,26 @@ def seed():
 def measured(fn):
     count = 0
     lock_ack = mode = None
+    phases = {}
 
     def count_only(execute, sql, params, many, context):
         nonlocal count, lock_ack, mode
         count += 1
+        # No SQL text or parameters leave this wrapper. Time database calls,
+        # not just statement construction. Total write also includes commit.
+        statement = sql.lstrip()
+        phase = None
+        if statement.startswith("CREATE TEMP TABLE fin57_stage"):
+            phase = "materialize"
+        elif statement.startswith(("INSERT INTO finance_reconciliationevidence",
+                                   'INSERT INTO "finance_reconciliationevidence"')):
+            phase = "insert_posts_and_links" if "FROM pg_temp.fin57_stage" in sql else "insert_coverage"
+        elif statement.startswith("SET CONSTRAINTS") and "IMMEDIATE" in sql:
+            phase = "seal"
+        started = perf_counter()
         result = execute(sql, params, many, context)
+        if phase:
+            phases[phase] = phases.get(phase, 0) + perf_counter() - started
         if (lock_ack is None and "organizations_organization" in sql
                 and ("FOR UPDATE" in sql or "FOR SHARE" in sql)):
             lock_ack = perf_counter()
@@ -188,8 +213,11 @@ def measured(fn):
     size = len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     # Linux ru_maxrss = KiB (macOS gives bytes). Whole-process high-water, not allocation delta.
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return value, dict(ms=elapsed, sql=count, response_bytes=size, mode=mode, lock_window_ms=lock_window,
-                       process_peak_mib=round(rss / (1024 ** (2 if sys.platform == "darwin" else 1)), 2))
+    timing = dict(ms=elapsed, sql=count, response_bytes=size, mode=mode, lock_window_ms=lock_window,
+                  process_peak_mib=round(rss / (1024 ** (2 if sys.platform == "darwin" else 1)), 2))
+    if phases:
+        timing["selected_sql_ms"] = {key: round(value * 1000, 2) for key, value in phases.items()}
+    return value, timing
 
 
 def summarize(runs):
@@ -332,4 +360,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        # Preserve failure and source locations without leaking exception
+        # messages, parameter values, generated SQL, statement rows or traces.
+        lines = [frame.lineno for frame in traceback.extract_tb(error.__traceback__)
+                 if Path(frame.filename).resolve() == Path(__file__).resolve()]
+        raise SystemExit(f"Reconciliation benchmark failed: {type(error).__name__}, lines {lines}") from None

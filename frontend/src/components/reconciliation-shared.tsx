@@ -96,7 +96,7 @@ export function WindowLabel({ row }: { row: Figures }) {
       </strong>
       <span>End excluded · {row.timezone}</span>
       <details>
-        <summary>Exact cutoffs</summary>
+        <summary tabIndex={0}>Exact cutoffs</summary>
         <p>
           From {row.period_start} inclusive
           <br />

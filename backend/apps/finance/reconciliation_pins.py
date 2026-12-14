@@ -8,11 +8,10 @@ and PostgreSQL jsonb canonical key order (policy version native-half-open-v1).
 
 from dataclasses import dataclass
 import hashlib
-from itertools import batched
+import json
 
 from django.db import connection
 
-from .reconciliation_models import ReconciliationEvidence as Pin
 from .services import digest
 
 # Scope the join on BOTH tenant and target, even for UUID anchors. The retained
@@ -91,11 +90,14 @@ WITH facts AS MATERIALIZED (
    WHERE transaction_id=t.id AND organization_id=t.organization_id ORDER BY revision DESC LIMIT 1
  ) fx ON true
  LEFT JOIN LATERAL (
+   -- fin53_shape requires the full active transfer principal to have that
+   -- classification and sign. These guards only skip impossible probes;
+   -- a relationship still requires its actual matching scoped FK row.
    SELECT id,revision,'from' AS side,organization_id FROM finance_transfer
-   WHERE from_transaction_id=t.id AND state='matched'
+   WHERE 'transfer'=ANY(p.kinds) AND t.amount<0 AND from_transaction_id=t.id AND state='matched'
    UNION ALL
    SELECT id,revision,'to',organization_id FROM finance_transfer
-   WHERE to_transaction_id=t.id AND state='matched'
+   WHERE 'transfer'=ANY(p.kinds) AND t.amount>0 AND to_transaction_id=t.id AND state='matched'
    LIMIT 1
  ) tr ON tr.organization_id=t.organization_id
  LEFT JOIN finance_refund rf ON rf.organization_id=t.organization_id AND rf.state='matched'
@@ -196,6 +198,34 @@ WHERE organization_id=%(org)s AND account_id=%(account)s
 """
 
 
+_COVERAGE = """
+INSERT INTO finance_reconciliationevidence(
+ id,organization_id,account_id,currency_id,reconciliation_id,evidence_count,created_at,position,kind,details)
+SELECT gen_random_uuid(),%(org)s,%(account)s,%(currency)s,%(check)s,%(count)s,%(known)s,
+ %(offset)s + slot,'coverage',item
+FROM jsonb_array_elements(%(items)s::jsonb) WITH ORDINALITY AS page(item,slot)
+"""
+
+
+def _coverage_pages(evidence):
+    # Keep each parameter bounded independently of the retained population.
+    # JSON is bound as data, never interpolated into SQL. Ordinality preserves
+    # the exact ordering used by the coverage fingerprint and paged drilldown.
+    parts, size = [], 2
+    for pin in evidence:
+        item = json.dumps(
+            pin, allow_nan=False, ensure_ascii=False, separators=(",", ":")
+        )
+        length = len(item.encode()) + 1
+        if parts and (len(parts) >= 4096 or size + length > 4 * 1024 * 1024):
+            yield len(parts), "[" + ",".join(parts) + "]"
+            parts, size = [], 2
+        parts.append(item)
+        size += length
+    if parts:
+        yield len(parts), "[" + ",".join(parts) + "]"
+
+
 @dataclass(frozen=True)
 class Population:
     count: int
@@ -238,21 +268,12 @@ def capture(row, population_count, evidence):
         if cursor.rowcount != population_count:
             raise RuntimeError("Reconciliation membership changed during capture.")
         cursor.execute("DROP TABLE pg_temp.fin57_stage")
-    rows = (
-        Pin(
-            organization_id=row.organization_id,
-            account_id=row.account_id,
-            currency_id=row.currency_id,
-            reconciliation=row,
-            evidence_count=row.evidence_count,
-            position=i,
-            kind="coverage",
-            details=item,
-        )
-        for i, item in enumerate(evidence, start=population_count + 1)
-    )
-    for page in batched(rows, 500):
-        Pin.objects.bulk_create(page)
+        offset = population_count
+        for length, items in _coverage_pages(evidence):
+            cursor.execute(_COVERAGE, params | {"offset": offset, "items": items})
+            if cursor.rowcount != length:
+                raise RuntimeError("Coverage membership changed during capture.")
+            offset += length
 
 
 def coverage_digest(evidence):
