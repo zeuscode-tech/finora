@@ -7,7 +7,8 @@ import { formatCurrencyDecimal } from '@/lib/format';
 import { Alert, Button } from './ui';
 export const pathFor = (org: string) => '/organizations/' + org + '/accounts';
 export const hrefFor = (org: string) => '/o/' + org + '/accounts';
-export const display = (m: Stock) => formatCurrencyDecimal(m.amount, m.currency);
+export const display = (m: Stock) =>
+  formatCurrencyDecimal(m.amount, m.currency);
 export function useRole(org: string) {
   const [role, set] = useState<Role | null>(null),
     [error, fail] = useState('');
@@ -50,7 +51,11 @@ export function Cap({
     <header className="finance-head">
       <div>
         <div className="eyebrow">
-          {back ? <Link href={hrefFor(org)}>← Financial accounts</Link> : 'WORKSPACE / FINANCE'}
+          {back ? (
+            <Link href={hrefFor(org)}>← Financial accounts</Link>
+          ) : (
+            'WORKSPACE / FINANCE'
+          )}
         </div>
         <h1>{title}</h1>
         <p className="muted">{sub}</p>
@@ -74,7 +79,12 @@ export function Selector({
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <select className="input" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select
+        className="input"
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         {children}
       </select>
     </div>
@@ -105,6 +115,34 @@ export function Modal({
       ref={ref}
       className="finance-dialog card"
       aria-labelledby={id}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key !== 'Tab') return;
+        const dialog = e.currentTarget;
+        const controls = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]',
+          ),
+        ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
+        if (!controls.length) {
+          e.preventDefault();
+          dialog.focus();
+          return;
+        }
+        const first = controls[0],
+          last = controls[controls.length - 1];
+        if (
+          e.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === dialog)
+        ) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

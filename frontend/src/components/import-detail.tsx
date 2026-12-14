@@ -1,7 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { api, ApiFailure } from '@/lib/api';
+import { DependencyList } from './obligation-dependencies';
+import type { LinkPage } from '@/lib/obligations';
 import {
   Batch,
   Page,
@@ -282,6 +284,10 @@ export function ImportDetail({ org, id }: { org: string; id: string }) {
     m = useMutation(),
     b = batch.data;
   const [rev, refresh] = useState(0);
+  const [blockers, setBlockers] = useState<{
+    rows: NonNullable<Batch['rollback_blockers']>;
+    meta?: LinkPage;
+  } | null>(null);
   const [res, setRes] = useState<Page<Row> | null>(null),
     [rowErr, rowFail] = useState('');
   const live = !!b && active(b);
@@ -318,14 +324,31 @@ export function ImportDetail({ org, id }: { org: string; id: string }) {
     await m.run(
       [verb, b.revision, { ...data, password: undefined }],
       async (key) => {
-        await api<Batch>(path + '/' + verb, {
-          method: 'POST',
-          headers: {
-            'If-Match': '"' + b.revision + '"',
-            'Idempotency-Key': key,
-          },
-          body: JSON.stringify(data),
-        });
+        try {
+          await api<Batch>(path + '/' + verb, {
+            method: 'POST',
+            headers: {
+              'If-Match': '"' + b.revision + '"',
+              'Idempotency-Key': key,
+            },
+            body: JSON.stringify(data),
+          });
+        } catch (e) {
+          if (
+            e instanceof ApiFailure &&
+            e.status === 409 &&
+            e.detail.blocking_links?.length
+          ) {
+            setBlockers({
+              rows: e.detail.blocking_links,
+              meta: e.detail.blocking_links_meta,
+            });
+            dialog('');
+            pass('');
+          }
+          throw e;
+        }
+        setBlockers(null);
         dialog('');
         pass('');
         batch.reload();
@@ -349,6 +372,68 @@ export function ImportDetail({ org, id }: { org: string; id: string }) {
         />
         <Link href={href(org)}>← Import history</Link>
         <Msg message={batch.err || role.error || m.err || rowErr} />
+        {Boolean(
+          (b?.rollback_blockers?.length || 0) + (blockers?.rows.length || 0),
+        ) && (
+          <section className="card">
+            <h2>Rollback dependencies</h2>
+            <p>
+              The batch has not been reversed. Inspect and release active
+              commitment allocations, then review the latest batch again.
+            </p>
+            <DependencyList
+              key={
+                b?.revision +
+                ':' +
+                (blockers?.rows[0]?.settlement_id || 'batch')
+              }
+              initial={blockers?.rows || b?.rollback_blockers || []}
+              meta={blockers?.meta || b?.rollback_blockers_meta}
+              more="Show more rollback dependencies"
+              onReload={() => {
+                setBlockers(null);
+                batch.reload();
+              }}
+              fetchPage={async (cursor) => {
+                const d = await api<Batch>(
+                  path +
+                    '?' +
+                    new URLSearchParams({ rollback_blockers_cursor: cursor }),
+                );
+                if (!d.rollback_blockers_meta)
+                  throw Error(
+                    'The server did not return continuation metadata. Reload before reviewing again.',
+                  );
+                return {
+                  rows: d.rollback_blockers || [],
+                  meta: d.rollback_blockers_meta,
+                };
+              }}
+              render={(x) => (
+                <>
+                  <Link
+                    href={
+                      '/o/' +
+                      org +
+                      '/obligations/' +
+                      x.obligation_id +
+                      '#settlements'
+                    }
+                  >
+                    Open dependent commitment
+                  </Link>{' '}
+                  ·{' '}
+                  <Link
+                    href={'/o/' + org + '/transactions/' + x.transaction_id}
+                  >
+                    Source payment
+                  </Link>
+                </>
+              )}
+            />
+          </section>
+        )}
+
         {!b && !batch.err && <Busy />}
         <Button
           variant="secondary"

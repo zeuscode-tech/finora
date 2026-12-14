@@ -14,6 +14,8 @@ import {
   type Category,
 } from '@/lib/transactions';
 import type { Account } from '@/lib/accounts';
+import {TxObligationLinks} from './obligation-settle';
+import type {Payment} from '@/lib/obligations';
 import { FxDetail } from './fx-detail';
 import { TxClassify } from './txn-classification';
 export function TxDetail({ org, id }: { org: string; id: string }) {
@@ -32,7 +34,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
       role.write &&
       a?.state === 'active' &&
       x?.status === 'posted' &&
-      !x.reverses_id;
+      !x.reverses_id && !(x as Payment).obligation_protected;
   const done = () => {
     editing(false);
     t.reload();
@@ -138,6 +140,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               )}
               {role.role === 'viewer' && <p>Read-only access</p>}
             </section>
+            <TxObligationLinks org={org} t={x as Payment} reload={t.reload}/>
             <FxDetail org={org} t={x} write={role.write} reload={done}/>
             {edit && can && (
               <TxClassify
