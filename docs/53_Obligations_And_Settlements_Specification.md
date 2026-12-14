@@ -37,6 +37,12 @@ For each attach, require **0 < new native allocation ≤ component capacity** an
 - Preserve commitment ID and revision, transaction/account/source IDs, component classification revision/number, valuation ID/revision (including a missing valuation), source/target currencies and exponents, amounts, date/time/zone, execution evidence, actor and event. For an imported source retain its normalized record, batch/preview revision and coordinate. Formatted/expired private raw cells are not historical keys.
 - User mistakes do not rewrite the past. Due edits, releases and cancellation require a reason. No cancellation while an active allocation exists. A previously released link remains readable with who/when/why. Audit stores safe identifiers and digests, not statement rows or original file contents.
 
+## Reading a shared payment or a blocked import
+
+A single payment can have more linked commitments than fit on one screen. The transaction detail returns **50** active backlinks at a time; `obligation_links_cursor` continues on the same authorized transaction. Import detail pages the blockers on postings actually owned by the selected batch through `rollback_blockers_cursor`. Each response includes the full count, whether more exist, and a signed continuation when necessary. A cursor is scoped to the organization, resource and public revision. If the evidence changes, re-read the first page instead of mixing revisions. Only the displayed rows are bounded: allocation and free capacity use **all** active links; rollback eligibility checks **all owned** postings. A preview of 50 is not authority to ignore the 51st blocker.
+
+The [published browser case](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310560) exercised 51 distinct blockers/links across two pages, a real worker-time refusal with no compensation, and eligible recovery after explicit release. This verifies traceability and posting protection, not bank reconciliation.
+
 ## Writes, permissions and recovery
 
 Verified active Owner/Editor may write; verified active members including Viewer may read only their organization. Use the authenticated same-origin session/CSRF flow. Corrected scopes, redacted errors and private/no-store responses also apply to direct URLs and replay. No report export or new roles.

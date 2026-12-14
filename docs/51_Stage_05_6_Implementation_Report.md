@@ -1,6 +1,8 @@
-# Stage 05.6 candidate: obligations and settlement allocation
+# Stage 05.6 implementation: obligations and settlement allocation
 
 **Source:** public [Finora Stage 05.5 main commit](https://github.com/zeuscode-tech/finora/commit/865141ebf89db1ea69b9ebe3a3428f58aeb516b3), tree `1057182793ff403ece688fa6190d60be0669c509`, merged [PR #7](https://github.com/zeuscode-tech/finora/pull/7). [Its nine successful jobs](https://github.com/zeuscode-tech/finora/actions/runs/48999061125) certify 05.5, **not** this candidate. No checkout, external provider or automatic payment is part of settlement. [Verification record](52_Stage_05_6_Test_Report.md) · [financial specification](53_Obligations_And_Settlements_Specification.md) · [handoff](54_Stage_05_7_Handoff.md).
+
+**Reviewed implementation:** [PR #8 code head `da63abc`](https://github.com/zeuscode-tech/finora/commit/da63abc2579a46e2393c84b26627b129384abc09), tree `d822727c84c29572d4181ad8e63f7505d9f0fa39`. [Code-candidate CI](https://github.com/zeuscode-tech/finora/actions/runs/49219404284) passed all 10 jobs; this is evidence for the code tree, not a claim about a later documentation commit, merged main, a production deployment or the start of 05.7. The [test record](52_Stage_05_6_Test_Report.md#published-code-candidate-checks) distinguishes these gates.
 
 ## Implementation map
 
@@ -24,4 +26,4 @@ Under `/api/v1/organizations/{orgId}`: `GET|POST /obligations`, `GET|PATCH /obli
 
 ## Design source and operational boundaries
 
-The [Stage 03 screen inventory](design/20_Screen_Inventory.md) records Figma nodes list 6:573, detail 6:644, create 6:725, partial 6:795, full 6:863 and second settlement 15:352. The owner confirmed these **desktop 1440×900** originals and the absence of dedicated obligations mobile frames. The live canvas comparison was unavailable (WebGL; export was not available on the owner's plan). This is owner/inventory confirmation, **not** a claim that these frames were freshly visually inspected. The owner authorized following the existing design system; actual responsive browser tests remain necessary. No dashboard, reconciliation, external payment or public deployment.
+The [Stage 03 screen inventory](design/20_Screen_Inventory.md) records Figma nodes list 6:573, detail 6:644, create 6:725, partial 6:795, full 6:863 and second settlement 15:352. The owner confirmed these **desktop 1440×900** originals and the absence of dedicated obligations mobile frames. The live canvas comparison was unavailable (WebGL; export was not available on the owner's plan). This is owner/inventory confirmation, **not** a claim that these frames were freshly visually inspected. The owner authorized use of the existing design system, then reviewed the 32 rendered screenshots (8 states × 4 widths) and reported no critical visual findings. [Responsive and keyboard evidence](52_Stage_05_6_Test_Report.md#responsive-and-private-storage-evidence) is from working browser flows. This is not pixel-for-pixel Figma verification or full accessibility certification. No dashboard, reconciliation, external payment or public deployment.

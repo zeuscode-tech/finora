@@ -1,6 +1,8 @@
 # Handoff: Stage 05.7 reconciliation (not implemented here)
 
-**Gate:** use [the test and release record](52_Stage_05_6_Test_Report.md); a local test, an open PR and a Stage 05.5 main badge are not a merged, green 05.6 release. Never deploy or start reconciliation on the assumption that this handoff is acceptance.
+**Handoff scope:** Stage 05.7 implementation has **not** started; this document does not authorize it or deploy anything. The owner reported no critical visual findings on 32 screens and authorized merging [PR #8](https://github.com/zeuscode-tech/finora/pull/8) **only after all ten checks pass on its exact final revision**, followed by verification of the separate main push CI. [The 10/10 code-candidate run](https://github.com/zeuscode-tech/finora/actions/runs/49219404284) applies to `da63abc` / tree `d822727c`, not a later head.
+
+**Release handoff checklist:** capture the final PR head and its ten completed successful jobs; then the real merge SHA and a distinct all-green push run on main at that same SHA. Record both immutable links with [the test record](52_Stage_05_6_Test_Report.md). Do not infer approval or completion of the *next* stage from a green 05.6 run.
 
 ## Read in this order
 

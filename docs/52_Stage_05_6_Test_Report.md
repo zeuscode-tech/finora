@@ -2,6 +2,31 @@
 
 **Authority and limits.** [Stage 05.5 exact baseline](https://github.com/zeuscode-tech/finora/commit/865141ebf89db1ea69b9ebe3a3428f58aeb516b3), [separate push CI: 9/9](https://github.com/zeuscode-tech/finora/actions/runs/48999061125): 181 backend, 16 frontend unit, 62 browser journeys (8 foundation + 8 accounts + 9 transactions + 13 relationships + 11 FX + 13 imports); OpenAPI 1.0.6 / 61 paths. These are [baseline records](48_Stage_05_5_Test_Report.md), not test results on 05.6. The release handoff must give the final 05.6 PR head, merge SHA, and its distinct push run. Without both checked revisions there is **no main acceptance**. The [workflow history](https://github.com/zeuscode-tech/finora/actions/workflows/foundation.yml) is an index, not evidence that a particular SHA passed.
 
+## Published code-candidate checks
+
+[PR #8](https://github.com/zeuscode-tech/finora/pull/8), feature head [`da63abc2579a46e2393c84b26627b129384abc09`](https://github.com/zeuscode-tech/finora/commit/da63abc2579a46e2393c84b26627b129384abc09). [Actions run 49219404284, attempt 1](https://github.com/zeuscode-tech/finora/actions/runs/49219404284) was a **pull_request** event. It tested checkout `c28eca89872a711f51a9848bb02efe7cd23abbf4`, GitHub's temporary merge of baseline `865141eb` and this head. Both the checkout and feature head resolve to the same tree: `d822727c84c29572d4181ad8e63f7505d9f0fa39`. This was not the eventual merge into main.
+
+| Job | Exact job log and observed result |
+|---|---|
+| [backend](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417309824) | Success. Django **229/229**, 0 failures or skips, 124.113 s. System check, no migration drift, all five disposable upgrade exercises and OpenAPI 3.1 / API 1.0.7 (61 paths) passed. |
+| [frontend](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310295) | Success. Lint, typecheck, **20/20** unit tests (0 failed/skipped/cancelled), Next.js 16.4.5 production build. |
+| [compose-smoke](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310123) | Success. HTTP/Mailpit and Chromium smoke; **8** foundation journeys. |
+| [financial-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310231) | Success. **8** account journeys. |
+| [transaction-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310153) | Success. **9** signed transaction/classification journeys. |
+| [relationship-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310226) | Success. **13** transfer/refund/loan journeys. |
+| [fx-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310021) | Success. **11** FX evidence and correction journeys. |
+| [import-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310078) | Success. **13** statement journeys, including interrupted worker recovery; real private object smoke passed. |
+| [obligation-browser](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310560) | Success. **12** named journeys, including stale decisions, role revocation, and whole-batch rollback blocked at execution then recovered after explicit releases. Real private object smoke passed. |
+| [security](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/job/151417310186) | Success. Redacted Gitleaks history scan: no leaks found. Production npm audit: 0 vulnerabilities reported; pip-audit: no known vulnerabilities. These checks are not a general security guarantee. |
+
+**10/10 jobs.** All **74 named browser journeys** completed (62 inherited + 12 new; smoke probes are not counted as extra journeys). The independent numerical/HTTP suites discussed below are already part of the backend total; do not add them to 229.
+
+### Responsive and private storage evidence
+
+The owner reviewed **32 rendered frames**, with no critical visual findings. The [candidate's CI artifact](https://github.com/zeuscode-tech/finora/actions/runs/49219404284/artifacts/16719683566) was also downloaded and inspected: 32 PNGs plus one run manifest; create, denied, detail, history, partial review, register, release and stale states each have 1440, 1280, 768 and 390 px PNGs. The manifest identifies the PR head, tested checkout and successful stack/migration/storage/browser/test/evidence steps. ZIP SHA-256: `6de0170d8759ba330a0924c617915a4445c926dd502c6cf9eb9d5a915af0c0be`, 3,850,986 bytes. Keyboard/focus and overflow checks are in the browser journeys, not inferred from image dimensions. Direct live Figma inspection remained unavailable; the owner confirmed six 1440×900 desktop nodes and no separate obligations-mobile frames. Neither the visual sign-off nor the browser asserts full WCAG conformance.
+
+The earlier local browser used the real Django/Next/Celery stack with a private rclone S3-compatible service: authenticated access worked and its unsigned read returned **400**. That is **not** the MinIO acceptance result. In CI the isolated [Compose storage service](../compose.yaml) builds the [source-pinned MinIO image](../infrastructure/docker/statement-store.Dockerfile), tag `RELEASE.2025-10-15T17-29-55Z`, verified source commit `9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a`. Both import and obligations job logs record a successful authenticated encrypted round-trip and denied unsigned read; the [smoke assertion](../backend/apps/ingestion/storage_smoke.py) requires precisely **HTTP 403**. No production bucket, live FX provider or payment service was exercised.
+
 ## Database migration: locally executed
 
 Linux x86_64, separate disposable cluster; PostgreSQL **17.2**, Redis **7.4.7**, CPython **3.12.16**. Base `865141eb`. First pass: financial domain `ff1b7be`, dependency layer `1532fab`. Repeated on final-domain pin `05b0f9b4` (durable HTTP key and event binding), dependencies `0fc811e`, HTTP contract `fa8e1ab`. Both runs of all five chained migration scripts (05.2–05.6), Django system check and model drift check passed. A separate earlier fixture-generation run on PostgreSQL 16.16/Redis 7.4.7 also passed; it does not replace PostgreSQL 17.
@@ -55,9 +80,11 @@ A paired run on the same 1,024 commitments / 188 settlement rows separates data 
 
 Optional `--planner` emits only aggregate plan timing and shared-buffer counts, not SQL, bindings or identifiers. In that paired run the register totals SQL alone changed from **829.33 ms / 139,308 shared hits** to **22.80 ms / 19,512 hits**. The detail capacity query changed from **653.27 ms / 120,064** to **3.12 ms / 878**. Do not equate a single SQL plan with an end-to-end read. Autovacuum, transaction isolation, indexes, JIT and production settings were not altered; the application does **not** run ANALYZE. Before commercial profiling, confirm autovacuum/analyze has caught up after bulk loads and compare representative per-tenant data, concurrency and response size. There is no production SLA from these results.
 
-## Remaining release evidence
+## Release verification and reproduction
 
-Run the backend regression and contract tests against PostgreSQL/Redis, frontend lint/type/unit/production build, all seven browser families (including 05.6), and security checks on the **exact candidate**. The new obligation browser job builds fresh Compose, verifies private statement storage, uses only synthetic local FX, then runs the authenticated journey. Read its `finora-obligation-evidence` artifact: allowlisted PNG screenshots and the bounded SHA/step-outcome manifest. Failure diagnostics contain a case name and exception class only; raw authenticated traces, cookies, file contents, rendered HTML and environment dumps are deliberately excluded from this public repository. Old tests and protections are not skipped by this job.
+This four-report update follows the successful **code-candidate** run above. Its changed PR head must pass all ten checks again. After merging the approved [PR #8](https://github.com/zeuscode-tech/finora/pull/8), match its recorded merge SHA to a **separate push** run on [main](https://github.com/zeuscode-tech/finora/actions/workflows/foundation.yml?query=branch%3Amain+event%3Apush). Report the exact final PR head/run and main SHA/run in the release handoff. Do not substitute the previous candidate run, a synthetic merge ref or the baseline. These rules concern release evidence, not a deployment; 05.7 has not been implemented here.
+
+The CI artifact allowlist includes only synthetic PNGs and bounded step diagnostics. No raw authenticated traces, cookies, uploaded statement files, rendered HTML or environment dumps should be shared. To reproduce locally:
 
 ```sh
 (cd backend && python manage.py test tests)
