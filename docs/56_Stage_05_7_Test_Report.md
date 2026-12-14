@@ -1,6 +1,6 @@
 # Stage 05.7 test record
 
-**Current status:** pre-integration evidence only; not accepted. Local probes and baseline Actions runs are distinct from the final PR and final main run.
+Local probes, initial draft evidence and baseline Actions runs below are distinct from final PR and main runs. Check [PR #9](https://github.com/zeuscode-tech/finora/pull/9) for the exact final revisions and acceptance links.
 
 | Check | Observed result | Scope |
 |---|---|---|
@@ -8,7 +8,9 @@
 | Inherited account and posting tests | 55 passed; system and migration drift checks clean | PostgreSQL 16.16 + Redis 7.4.7 on the preliminary branch, before the new combined domain was ready |
 | Shared engine initial oracle tests | 14 passed | Same local PostgreSQL and Redis; before new coverage/pinned acceptance was combined |
 | Reconciliation history probe | 3 passed | Real session API on a disposable integration snapshot: 23-hour DST, explicit null, audit rollback, archived account, durable replay and revocation |
-| Final exact PR / distinct main | Pending | Required; separate run identities, all named jobs, actual logs/artifacts |
+| Combined local candidate | 52 targeted backend tests passed, 166.075 s; OpenAPI 3.1.0 / 1.0.8, 66 paths / 88 declared operations (81 implemented) | Exact local candidate `77944cfbccc2521ddf4f12720418bb23870e341f`; before last source and relationship changes |
+| Draft CI rehearsal | [11/11 initial PR jobs](https://github.com/zeuscode-tech/finora/actions/runs/49228875687); 283 backend tests, 26 frontend units, 12 new browser journeys, 32 captured screenshots, actual Compose and MinIO | Exact initial feature head `b4ae03c6aa9c3689f167a6e0f492db0bdf0456be`, checkout tree `4eb0507ffe65e72776a44c0a1243a88c37c58558`; not the final tree |
+| Final exact PR / distinct main | See [PR #9 release evidence](https://github.com/zeuscode-tech/finora/pull/9) | Required; separate run identities, all named jobs, actual logs/artifacts |
 
 Results above may overlap the later test command; do not add them to its test count. Fixture data is synthetic. A local service that returns an unsigned storage denial other than MinIO's expected 403 does not satisfy the hosted object storage gate.
 

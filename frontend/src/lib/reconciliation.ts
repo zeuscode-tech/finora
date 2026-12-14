@@ -110,7 +110,7 @@ export type Check = Figures & {
 export type Saved = Check & Preview;
 export type Evidence = {
   position: number;
-  kind: 'posting' | 'coverage';
+  kind: 'posting' | 'coverage' | 'relationship';
   transaction_id: string | null;
   source_id: string | null;
   fx_snapshot_id: string | null;

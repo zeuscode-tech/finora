@@ -9,7 +9,21 @@ from shutil import copyfile
 from struct import unpack
 from subprocess import check_output
 
-STATES = ("matched", "incomplete", "variance", "stale", "history", "review", "coverage", "viewer")
+STATES = ("matched", "incomplete", "variance", "stale", "history", "review", "coverage", "viewer", "eur", "mobile")
+JOURNEYS = {
+    "owner-saved-observation-and-explicit-review",
+    "editor-manual-match-no-coverage",
+    "variance-investigation-no-adjustment",
+    "missing-closing-followed-by-genuine-zero",
+    "invalid-row-gap-reasoned-coverage-and-correction",
+    "backdated-posting-retained-history-and-fresh-check",
+    "switch-account-native-currency-and-business-midnight",
+    "native-eur-versus-missing-and-resolved-fx",
+    "canonical-seven-postings-duplicate-exclusion-links-and-paged-evidence",
+    "active-settlement-blocks-whole-rollback-then-explicit-release",
+    "viewer-tenant-revocation-and-stale-review-cursor",
+    "mobile-exact-values-focus-validation-and-history",
+}
 WIDTHS = (1440, 1280, 768, 390)
 STEPS = ("STACK", "MIGRATE", "STORAGE", "BROWSER", "RECONCILIATION")
 
@@ -20,10 +34,13 @@ def git(ref):
 
 def collect(shots, out):
     journeys = json.loads((shots / "reconciliation-journeys.json").read_text())
-    if (not isinstance(journeys, list) or len(journeys) < 12 or
-        not all(isinstance(j, str) and 1 <= len(j.strip()) <= 180 and j.isprintable() for j in journeys)
-        or len(set(journeys)) != len(journeys)):
-        raise ValueError("Expected at least 12 unique completed synthetic journeys")
+    if not (
+        isinstance(journeys, list)
+        and all(isinstance(j, str) for j in journeys)
+        and len(journeys) == len(JOURNEYS)
+        and set(journeys) == JOURNEYS
+    ):
+        raise ValueError("Expected each named acceptance journey exactly once")
     matrix = []
     for state in STATES:
         for width in WIDTHS:
@@ -42,6 +59,34 @@ def collect(shots, out):
                                bytes=len(data), sha256=sha256(data).hexdigest()))
             copyfile(src, out / name)
     return journeys, matrix
+
+
+def diagnostic(shots, out):
+    # Allowlist the failing stage and code location only. Never copy exception
+    # text, screenshots of a failed interaction, response bodies or stack traces.
+    src = shots / "reconciliation-failure.json"
+    if not src.is_file() or src.is_symlink() or src.stat().st_size > 4096:
+        return
+    data = json.loads(src.read_text())
+    if not (
+        isinstance(data, dict)
+        and data.get("stage") == "05.7"
+        and data.get("case") in JOURNEYS | {"setup"}
+        and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,95}", data.get("exception_class", ""))
+        and isinstance(data.get("lines"), list)
+    ):
+        return
+    lines = [
+        {"file": frame["file"], "line": frame["line"]}
+        for frame in data["lines"][:24]
+        if isinstance(frame, dict)
+        and re.fullmatch(r"[a-z0-9_]{1,64}\.py", frame.get("file", ""))
+        and type(frame.get("line")) is int
+        and 0 < frame["line"] < 100000
+    ]
+    sanitized = {"stage": "05.7", "case": data["case"],
+                 "exception_class": data["exception_class"], "lines": lines}
+    (out / "reconciliation-failure.json").write_text(json.dumps(sanitized, indent=2) + "\n")
 
 
 def main():
@@ -64,6 +109,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     try:
         if not all(x == "success" for x in steps.values()):
+            diagnostic(shots, out)
             raise RuntimeError("A required reconciliation step failed or was not executed")
         journeys, matrix = collect(shots, out)
         proof.update(journeys=journeys, screenshots=matrix)

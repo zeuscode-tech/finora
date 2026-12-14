@@ -14,4 +14,14 @@ Native reconciliation, explicit source-coverage assessment, immutable check hist
 
 ## Acceptance
 
-Status: **in development; not accepted**. A candidate or a passing isolated suite does not establish readiness. See the [test record](56_Stage_05_7_Test_Report.md) and [whole-core acceptance matrix](58_Stage_05_Financial_Core_Final_QA.md).
+Acceptance is tied to the exact final Git revision and its separate PR and main runs. A candidate or a passing isolated suite does not establish readiness. See the [test record](56_Stage_05_7_Test_Report.md) and [whole-core acceptance matrix](58_Stage_05_Financial_Core_Final_QA.md).
+
+## Developer walkthrough (synthetic only)
+
+1. Use a fresh Compose project, start with the example environment, run migrations and seed currencies as described in README. Never run acceptance fixtures against a working account or production database.
+2. In a synthetic organization, add a USD bank account with opening USD 1,000 and post a +USD 20 actual fixture receipt. In **Reconciliation**, choose that account and a finished period containing the receipt. The end date is excluded.
+3. Use **Record a manual observation** with USD 1,020 and a named independent synthetic reference/reason; **Review check** and confirm. Observe zero variance and the **Incomplete** status if no source coverage has been reviewed.
+4. Add separately documented manual coverage for the exact period with **Review coverage** and confirm. Make a fresh check so its evidence includes the new coverage. In detail, use **Review reconciliation** with a reason; the resulting record carries a new immutable review identity. A Viewer may inspect history but cannot do those writes.
+5. Add a later-recorded, earlier-effective movement in this disposable fixture. History retains the previous numbers; the active view requests a fresh check. A variance is investigated through its linked posting, import, classification, FX and relationship evidence, not a cash adjustment.
+
+Use `python backend/manage.py test tests` with a disposable PostgreSQL/Redis test configuration, `python tests/contracts/validate_contract.py`, and `npm run lint && npm run typecheck && npm run test && npm run build` in `frontend`. The populated migration test requires the guarded disposable environment and the exact 05.6 source Git object. The 20k benchmark and real Compose/MinIO/browser tests are separate gates. See [PR #9](https://github.com/zeuscode-tech/finora/pull/9) for linked exact CI revisions as they complete.

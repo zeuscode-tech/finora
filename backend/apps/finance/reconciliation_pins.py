@@ -19,49 +19,33 @@ from .services import digest
 # classification revision addresses immutable allocations. The FX id is pinned
 # independently, including a frozen missing snapshot or an absent legacy one.
 # The complete ordered relationship digest binds arbitrary fan-out. Each retained
-# event can be traced via the transaction and known_at without an unbounded API
-# object. Only the two single-valued active relationships are rendered inline.
+# event is pinned in ordered relationship chunks, at most 25 per object. Only
+# the two single-valued active relationships are rendered inline. LATERAL
+# anchors indexed reads to each transaction so even a cold planner after import
+# doesn't re-scan a classification or transfer population for every posting.
+# Align the unique per-posting lifecycle summary via a single ordered partition:
+# on a fresh import a guessed one-row CTE can otherwise turn LEFT JOIN into
+# O(postings × summaries) repeated scans. No dependence on planner statistics.
 _LIVE = """
 WITH facts AS MATERIALIZED (
  SELECT id,organization_id,amount,effective_at,source_id,current_revision,status,reverses_id
  FROM ingestion_transaction
  WHERE organization_id=%(org)s AND account_id=%(account)s
   AND status IN ('posted','voided') AND effective_at<%(end)s
-), pieces AS (
- SELECT c.transaction_id, array_agg(DISTINCT c.kind ORDER BY c.kind) AS kinds,
-   bool_or(c.kind='loan_principal' AND c.loan_id IS NULL) AS unknown_loan
- FROM facts t JOIN finance_transactionclassification c
-   ON c.organization_id=t.organization_id AND c.transaction_id=t.id AND c.revision=t.current_revision
- GROUP BY c.transaction_id
 ), events AS (
- SELECT 'transfer' AS kind, id, from_transaction_id AS tid, revision, state
- FROM finance_transfer WHERE organization_id=%(org)s
- UNION ALL SELECT 'transfer',id,to_transaction_id,revision,state
- FROM finance_transfer WHERE organization_id=%(org)s
- UNION ALL SELECT 'refund',id,original_transaction_id,revision,state
- FROM finance_refund WHERE organization_id=%(org)s
- UNION ALL SELECT 'refund',id,refund_transaction_id,revision,state
- FROM finance_refund WHERE organization_id=%(org)s
- UNION ALL SELECT 'settlement',e.id,s.transaction_id,e.revision,e.kind
- FROM finance_obligationsettlement s JOIN finance_obligationevent e
-   ON e.organization_id=s.organization_id AND e.settlement_id=s.id
- WHERE s.organization_id=%(org)s
- UNION ALL SELECT 'loan', l.id, c.transaction_id,l.revision,l.status
- FROM finance_loan l JOIN finance_transactionclassification c
-   ON l.organization_id=c.organization_id AND c.loan_id=l.id
- JOIN facts x ON x.id=c.transaction_id AND x.current_revision=c.revision
- WHERE l.organization_id=%(org)s
+ SELECT * FROM fin57_events(%(org)s,%(account)s,%(end)s)
 ), lifecycle AS (
  SELECT tid, count(*) AS n, encode(sha256(convert_to(
    string_agg(concat_ws(':',kind,e.id,revision,state),';' ORDER BY kind COLLATE "C",e.id,revision),
    'UTF8')),'hex') AS hash
- FROM events e JOIN facts x ON x.id=e.tid GROUP BY tid
-), transfers AS (
- SELECT id,from_transaction_id AS tid, revision, state, 'from' AS side
- FROM finance_transfer WHERE organization_id=%(org)s AND state='matched'
- UNION ALL
- SELECT id,to_transaction_id,revision,state,'to' FROM finance_transfer
- WHERE organization_id=%(org)s AND state='matched'
+ FROM events e GROUP BY tid
+), aligned AS (
+ SELECT *, max(n) OVER same_posting AS event_count, max(hash) OVER same_posting AS event_hash
+ FROM (
+  SELECT t.*, NULL::bigint AS n, NULL::text AS hash FROM facts t
+  UNION ALL
+  SELECT tid,NULL,NULL,NULL,NULL,NULL,NULL,NULL,n,hash FROM lifecycle
+ ) combined WINDOW same_posting AS (PARTITION BY id)
 ), pins AS (
  SELECT t.id AS transaction_id,t.source_id,t.effective_at,t.amount,t.current_revision AS classification_revision,
         fx.id AS fx_snapshot_id,
@@ -71,7 +55,7 @@ WITH facts AS MATERIALIZED (
           'import_record_id',s.import_record_id,'import_batch_id',r.batch_id,
           'precision',CASE WHEN s.source_type='statement' THEN r.evidence->>'precision' ELSE 'timestamp' END,
           'fx_revision',fx.revision,'fx_kind',fx.kind,'classification_kinds',p.kinds,
-          'relationship_event_count',coalesce(l.n,0),'relationship_digest',l.hash,
+          'relationship_event_count',coalesce(t.event_count,0),'relationship_digest',t.event_hash,
           'relationships',CASE
             WHEN tr.id IS NOT NULL THEN jsonb_build_array(jsonb_build_object(
               'kind','transfer','id',tr.id,'revision',tr.revision,'state','matched',
@@ -93,15 +77,27 @@ WITH facts AS MATERIALIZED (
                THEN 'REFUND_UNRESOLVED' END,
           CASE WHEN p.unknown_loan THEN 'LOAN_UNRESOLVED' END
         ],NULL) AS reasons
- FROM facts t JOIN ingestion_transactionsource s ON s.id=t.source_id AND s.organization_id=t.organization_id
+ FROM aligned t JOIN ingestion_transactionsource s ON s.id=t.source_id AND s.organization_id=t.organization_id
  LEFT JOIN ingestion_importrecord r ON r.id=s.import_record_id AND r.organization_id=t.organization_id
- JOIN pieces p ON p.transaction_id=t.id
- LEFT JOIN lifecycle l ON l.tid=t.id
+ JOIN LATERAL (
+   SELECT array_agg(DISTINCT c.kind ORDER BY c.kind) AS kinds,
+          bool_or(c.kind='loan_principal' AND c.loan_id IS NULL) AS unknown_loan
+   FROM finance_transactionclassification c WHERE c.organization_id=t.organization_id
+      AND c.transaction_id=t.id AND c.revision=t.current_revision
+   HAVING count(*)>0
+ ) p ON true
  LEFT JOIN LATERAL (
    SELECT id,revision,kind,unavailable_reason FROM fx_exchangeratesnapshot
    WHERE transaction_id=t.id AND organization_id=t.organization_id ORDER BY revision DESC LIMIT 1
  ) fx ON true
- LEFT JOIN transfers tr ON tr.tid=t.id
+ LEFT JOIN LATERAL (
+   SELECT id,revision,'from' AS side,organization_id FROM finance_transfer
+   WHERE from_transaction_id=t.id AND state='matched'
+   UNION ALL
+   SELECT id,revision,'to',organization_id FROM finance_transfer
+   WHERE to_transaction_id=t.id AND state='matched'
+   LIMIT 1
+ ) tr ON tr.organization_id=t.organization_id
  LEFT JOIN finance_refund rf ON rf.organization_id=t.organization_id AND rf.state='matched'
   AND rf.refund_transaction_id=t.id
 )
@@ -116,28 +112,87 @@ _HASHES = """
    sha256(convert_to(jsonb_build_array(classification_revision,fx_snapshot_id,details)::text,'UTF8')) AS report
  FROM pins
 )
-SELECT count(*),
+SELECT count(*) + (SELECT coalesce(sum((n+24)/25),0)::bigint FROM lifecycle),
  encode(sha256(coalesce(string_agg(cash,''::bytea ORDER BY effective_at,transaction_id),''::bytea)),'hex'),
  encode(sha256(coalesce(string_agg(report,''::bytea ORDER BY effective_at,transaction_id),''::bytea)),'hex')
 """
 _STORED = """
-WITH pins AS (
- SELECT transaction_id,source_id,effective_at,amount,classification_revision,fx_snapshot_id,details
- FROM finance_reconciliationevidence WHERE reconciliation_id=%s AND organization_id=%s AND kind='posting'
+WITH stored AS MATERIALIZED (
+ SELECT position,kind,transaction_id,source_id,effective_at,amount,classification_revision,fx_snapshot_id,details
+ FROM finance_reconciliationevidence WHERE reconciliation_id=%s AND organization_id=%s
+  AND kind IN ('posting','relationship')
+), lifecycle AS (
+ SELECT transaction_id AS tid,count(*) AS n,
+   encode(sha256(convert_to(string_agg(
+     concat_ws(':',event->>'kind',event->>'id',event->>'revision',event->>'state'),
+     ';' ORDER BY position,slot),'UTF8')),'hex') AS hash,
+   bool_and((details->>'chunk')::bigint=seq) AS ordered
+ FROM (
+  SELECT *,row_number() OVER (PARTITION BY transaction_id ORDER BY position) AS seq
+  FROM stored WHERE kind='relationship'
+ ) pages CROSS JOIN LATERAL jsonb_array_elements(details->'events') WITH ORDINALITY AS a(event,slot)
+ GROUP BY transaction_id
+), claims AS (
+ SELECT transaction_id, (details->>'relationship_event_count')::bigint, details->>'relationship_digest', true
+ FROM stored WHERE kind='posting' AND
+   ((details->>'relationship_event_count')::bigint IS DISTINCT FROM 0 OR details->>'relationship_digest' IS NOT NULL)
+), pins AS (
+ SELECT * FROM stored WHERE kind='posting' AND NOT EXISTS (
+   (SELECT * FROM claims EXCEPT ALL SELECT * FROM lifecycle)
+   UNION ALL
+   (SELECT * FROM lifecycle EXCEPT ALL SELECT * FROM claims)
+ )
 )
 """
-_SUMMARY = _LIVE + _HASHES + """
+_REASONS = """
 , ARRAY(SELECT DISTINCT unnest(reasons) AS code FROM pins WHERE effective_at>=%(start)s ORDER BY code)
 FROM hashes
 """
-_CAPTURE = _LIVE + """
+_SUMMARY = _LIVE + _HASHES + _REASONS
+
+# Materialize once per authorized writer transaction. This is scoped to the
+# backend connection, not a pool-global cache. A stale form rolls back CREATE;
+# success drops the temporary relation before returning, including when a
+# second account is checked in the same outer atomic block. Never IF NOT EXISTS:
+# a name collision must fail rather than reuse any previous actor's evidence.
+_STAGE = "CREATE TEMP TABLE fin57_stage ON COMMIT DROP AS " + _LIVE + """
+ , numbered AS (
+ SELECT tid,kind,id,revision,state,
+   row_number() OVER (PARTITION BY tid ORDER BY kind COLLATE "C",id,revision) AS seq
+ FROM events
+), chunks AS (
+ SELECT tid, (seq-1)/25+1 AS chunk, jsonb_agg(
+  jsonb_build_object('kind',kind,'id',id,'revision',revision,'state',state) ORDER BY seq) AS events
+ FROM numbered GROUP BY tid,(seq-1)/25+1
+)
+SELECT %(org)s::uuid AS organization_id,%(account)s::uuid AS account_id,
+ %(start)s::timestamptz AS period_start,%(end)s::timestamptz AS period_end,
+ row_number() OVER (ORDER BY effective_at,transaction_id) AS position,
+ 'posting'::text AS kind,transaction_id,source_id,effective_at,amount,classification_revision,
+ fx_snapshot_id,details,reasons
+FROM pins
+UNION ALL
+SELECT %(org)s,%(account)s,%(start)s,%(end)s,
+ (SELECT count(*) FROM pins)+row_number() OVER (ORDER BY tid,chunk),'relationship',
+ tid,NULL,NULL,NULL,NULL,NULL,jsonb_build_object('chunk',chunk,'events',events),NULL
+FROM chunks
+"""
+_STAGED = """
+WITH pins AS (
+ SELECT * FROM pg_temp.fin57_stage WHERE kind='posting'
+), lifecycle AS (
+ SELECT 1 AS n FROM pg_temp.fin57_stage WHERE kind='relationship'
+)
+""" + _HASHES + _REASONS
+_CAPTURE = """
 INSERT INTO finance_reconciliationevidence(
  id,organization_id,account_id,currency_id,reconciliation_id,evidence_count,created_at,position,kind,
  transaction_id,source_id,effective_at,amount,classification_revision,fx_snapshot_id,details)
-SELECT gen_random_uuid(),%(org)s,%(account)s,%(currency)s,%(check)s,%(count)s,%(known)s,
- row_number() OVER (ORDER BY effective_at,transaction_id),'posting',transaction_id,source_id,
- effective_at,amount,classification_revision,fx_snapshot_id,details
-FROM pins
+SELECT gen_random_uuid(),organization_id,account_id,%(currency)s,%(check)s,%(count)s,%(known)s,
+ position,kind,transaction_id,source_id,effective_at,amount,classification_revision,fx_snapshot_id,details
+FROM pg_temp.fin57_stage
+WHERE organization_id=%(org)s AND account_id=%(account)s
+ AND period_start=%(start)s AND period_end=%(end)s
 """
 
 
@@ -159,9 +214,14 @@ def _params(account, start, end):
     }
 
 
-def population(account, start, end):
+def population(account, start, end, *, stage=False):
+    params = _params(account, start, end)
     with connection.cursor() as cursor:
-        cursor.execute(_SUMMARY, _params(account, start, end))
+        if stage:
+            if not connection.in_atomic_block:
+                raise RuntimeError("Reconciliation capture requires an atomic writer.")
+            cursor.execute(_STAGE, params)
+        cursor.execute(_STAGED if stage else _SUMMARY, params)
         return Population(*cursor.fetchone())
 
 
@@ -177,6 +237,7 @@ def capture(row, population_count, evidence):
         cursor.execute(_CAPTURE, params)
         if cursor.rowcount != population_count:
             raise RuntimeError("Reconciliation membership changed during capture.")
+        cursor.execute("DROP TABLE pg_temp.fin57_stage")
     rows = (
         Pin(
             organization_id=row.organization_id,

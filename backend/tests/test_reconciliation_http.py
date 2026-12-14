@@ -256,10 +256,16 @@ class ReconciliationHTTP(Requests, Base, TestCase):
         self.assertEqual(AccountBalanceSnapshot.objects.count(), 3)
         history = self.client.get(self.base + "/" + self.a["id"] + "/balance-snapshots")
         self.assertEqual(history.status_code, 200)
-        validate(SPEC["paths"]["/organizations/{orgId}/accounts/{id}/balance-snapshots"]
-                 ["get"]["responses"]["200"], history.json())
-        self.assertEqual({e["version"]: e["amount"] for e in history.json()["items"]},
-                         {1: "0.00", 2: "999.99", 3: "1000.00"})
+        validate(
+            SPEC["paths"]["/organizations/{orgId}/accounts/{id}/balance-snapshots"][
+                "get"
+            ]["responses"]["200"],
+            history.json(),
+        )
+        self.assertEqual(
+            {e["version"]: e["amount"] for e in history.json()["items"]},
+            {1: "0.00", 2: "999.99", 3: "1000.00"},
+        )
         self.assertFalse(Transaction.objects.exists())
 
     def test_frozen_history_keysets_evidence_revisions_and_query_count(self):
@@ -317,7 +323,75 @@ class ReconciliationHTTP(Requests, Base, TestCase):
         )
         self.assertEqual(self.calculate()["expected_closing"], "1008.00")
 
+    def test_relationship_chunks_are_scoped_and_survive_a_later_unmatch(self):
+        # Both legs reference postings, but only the selected account's two
+        # outgoing postings belong to this check. Event pins never add cash.
+        bank = self.create(name="Synthetic destination", opening_balance="0")
+        transfers = {}
+        for value in ("50", "60"):
+            source = self.create_tx("-" + value)
+            destination = self.create_tx(value, account_id=bank["id"])
+            for txn in (source, destination):
+                self.must(
+                    self.set_class(txn, [self.component(1, txn["amount"], "transfer")])
+                )
+            link = self.must(
+                self.post(
+                    self.prefix + "/transfers",
+                    {
+                        "from_transaction_id": source["id"],
+                        "to_transaction_id": destination["id"],
+                    },
+                )
+            )
+            transfers[source["id"]] = link["id"]
+        check = self.record("890.00")
+        self.assertEqual((check["posting_count"], check["outflows"]), (2, "110.00"))
+        path = "/{id}/evidence"
+        filters = {"kind": "relationship", "limit": 1}
+        first = self.read(path, pk=check["id"], params=filters)
+        self.assertEqual(first["meta"]["total"], 2)
+        query = filters | {"cursor": first["meta"]["next_cursor"]}
+        self.read(path, pk=check["id"], params=query | {"kind": "posting"}, code=400)
+        last = self.read(path, pk=check["id"], params=query)
+        items = first["items"] + last["items"]
+        self.assertEqual({i["transaction_id"] for i in items}, set(transfers))
+        self.assertNotIn("next_cursor", last["meta"])
+        for item in items:
+            self.assertIsNone(item["amount"])
+            self.assertEqual(
+                item["details"]["events"],
+                [
+                    {
+                        "id": transfers[item["transaction_id"]],
+                        "revision": 1,
+                        "kind": "transfer",
+                        "state": "matched",
+                    }
+                ],
+            )
+        self.must(
+            self.client.delete(
+                self.prefix + "/transfers/" + next(iter(transfers.values())),
+                {"reason": "Synthetic rematching required"},
+                content_type="application/json",
+                HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+                HTTP_IF_MATCH='"1"',
+            ),
+            200,
+        )
+        self.read(path, pk=check["id"], params=query, code=412)
+        history = self.read(path, pk=check["id"], params={"kind": "relationship"})
+        self.assertEqual(history["items"], items)
+        detail = self.read("/{id}", pk=check["id"])
+        self.assertTrue(detail["report_stale"])
+        self.assertEqual(
+            (detail["expected_closing"], self.balance()["amount"]), ("890.00", "890.00")
+        )
+
     def test_scope_roles_csrf_revoked_replay_and_archived_history(self):
+        self.login_as(self.editor)
+        editor_client = self.client
         fp = self.calculate()["fingerprint"]
         body = self.scope | {"observed_closing": None}
         key = str(uuid4())
@@ -362,9 +436,17 @@ class ReconciliationHTTP(Requests, Base, TestCase):
         self.read("/{id}", pk=saved["id"])
         self.read("/{id}/evidence", pk=saved["id"])
         self.login_as(self.owner)
-        OrganizationMembership.objects.filter(
-            organization=self.org, user=self.owner
-        ).update(state="revoked")
+        member = OrganizationMembership.objects.get(
+            organization=self.org, user=self.editor
+        )
+        revoked = self.client.patch(
+            f"{self.prefix}/memberships/{member.pk}",
+            {"revoke": True},
+            content_type="application/json",
+        )
+        self.assertEqual(revoked.status_code, 200)
+        self.client = editor_client
+        self.read("/{id}", pk=saved["id"], code=404)
         self.submit("", body, fp, key=key, code=404)
         self.assertEqual(Reconciliation.objects.count(), 1)
 
@@ -493,8 +575,17 @@ class StatementHTTP(Requests, TransactionTestCase):
             assessed["fingerprint"],
         )
         self.assertEqual(self.coverage_for()["state"], "attested")
+        split = {"period_start": "2024-04-01T06:00:00Z"}
+        sliced = self.coverage_for(**split)
+        self.assertEqual(sliced["state"], "partial")
+        self.assertIn("DATE_ONLY_BOUNDARY", sliced["reason_codes"])
+        self.assertIn("DATE_ONLY_BOUNDARY", self.calculate(**split)["report_reasons"])
         fresh = self.record(snapshot_id=matched["snapshot_id"])
         self.assertEqual((fresh["coverage"], fresh["reviewed"]), ("attested", False))
+        # File retention can change without a financial revision. The register
+        # conservatively requests detail, which rechecks current availability.
+        self.assertTrue(self.read()["items"][0]["stale"])
+        self.assertFalse(self.read("/{id}", pk=fresh["id"])["stale"])
         history = self.read("/{id}/evidence", pk=fresh["id"])["items"]
         self.assertEqual(sum(e["kind"] == "posting" for e in history), 7)
         self.assertIn("statement", [e["details"].get("kind") for e in history])

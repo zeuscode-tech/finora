@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Financial core through Stage 05.6: receivables, payables and settlements against recorded payments.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Financial core: signed movements, immutable historical FX, receivables/payables and native account-period reconciliation.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -37,7 +37,7 @@ Open **Transfers**, **Refunds** or **Loans** in a verified workspace. Link previ
 
 ## Current limits and verification
 
-No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, consolidated stock valuation, complete reports or reconciliation. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
+No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, consolidated stock valuation or complete reports. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
 
 GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [previous release test evidence](docs/52_Stage_05_6_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
 

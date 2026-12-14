@@ -116,6 +116,8 @@ class ReconciliationEvidence(Owned):
                 fields=["reconciliation", "position"], name="rec_position"
             ),
             models.UniqueConstraint(
-                fields=["reconciliation", "transaction"], name="rec_unique_posting"
+                fields=["reconciliation", "transaction"],
+                condition=models.Q(kind="posting"),
+                name="rec_unique_posting",
             ),
         ]

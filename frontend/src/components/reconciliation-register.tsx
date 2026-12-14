@@ -449,7 +449,7 @@ function History({
                   <div>
                     <Badge check={row} />
                     {row.report_stale && (
-                      <small>Reporting evidence changed</small>
+                      <small>Check reporting evidence</small>
                     )}
                   </div>
                 </Link>

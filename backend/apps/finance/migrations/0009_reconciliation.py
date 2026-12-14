@@ -67,6 +67,10 @@ ALTER TABLE finance_reconciliationevidence
   AND jsonb_typeof(details)='object'
   AND ((kind='posting' AND transaction_id IS NOT NULL AND source_id IS NOT NULL
     AND classification_revision IS NOT NULL AND classification_revision > 0 AND amount IS NOT NULL AND effective_at IS NOT NULL)
+  OR (kind='relationship' AND transaction_id IS NOT NULL AND source_id IS NULL
+    AND amount IS NULL AND effective_at IS NULL AND classification_revision IS NULL AND fx_snapshot_id IS NULL
+    AND coalesce((details->>'chunk')::bigint>=1 AND jsonb_typeof(details->'events')='array'
+        AND jsonb_array_length(details->'events') BETWEEN 1 AND 25,false))
   OR (kind='coverage' AND transaction_id IS NULL AND source_id IS NULL AND fx_snapshot_id IS NULL
     AND amount IS NULL AND effective_at IS NULL AND classification_revision IS NULL)));
 
@@ -152,12 +156,45 @@ BEGIN
 END $$;
 CREATE TRIGGER fin57_decision BEFORE INSERT ON finance_reconciliation FOR EACH ROW EXECUTE FUNCTION fin57_check();
 
+-- All versions visible at capture, including unlinked/released events.
+-- This function is for current-state capture and checking only. Historical
+-- reads instead consume immutable bounded pages already saved on the check.
+CREATE FUNCTION fin57_events(org uuid, acct uuid, boundary timestamptz)
+RETURNS TABLE(kind text, id uuid, tid uuid, revision bigint, state text)
+LANGUAGE sql STABLE AS $$
+ WITH facts AS MATERIALIZED (
+  SELECT t.id,t.current_revision FROM ingestion_transaction t
+  WHERE t.organization_id=org AND t.account_id=acct AND t.effective_at<boundary
+    AND t.status IN ('posted','voided')
+ ), events AS (
+ SELECT 'transfer' AS kind, id, from_transaction_id AS tid, revision, state
+ FROM finance_transfer WHERE organization_id=org
+ UNION ALL SELECT 'transfer',id,to_transaction_id,revision,state
+ FROM finance_transfer WHERE organization_id=org
+ UNION ALL SELECT 'refund',id,original_transaction_id,revision,state
+ FROM finance_refund WHERE organization_id=org
+ UNION ALL SELECT 'refund',id,refund_transaction_id,revision,state
+ FROM finance_refund WHERE organization_id=org
+ UNION ALL SELECT 'settlement',e.id,s.transaction_id,e.revision,e.kind
+ FROM finance_obligationsettlement s JOIN finance_obligationevent e
+   ON e.organization_id=s.organization_id AND e.settlement_id=s.id
+ WHERE s.organization_id=org
+ UNION ALL SELECT DISTINCT 'loan', l.id, c.transaction_id,l.revision,l.status
+ FROM finance_loan l JOIN finance_transactionclassification c
+   ON l.organization_id=c.organization_id AND c.loan_id=l.id
+ JOIN facts x ON x.id=c.transaction_id AND x.current_revision=c.revision
+ WHERE l.organization_id=org
+
+ )
+ SELECT e.kind,e.id,e.tid,e.revision,e.state::text FROM events e JOIN facts x ON x.id=e.tid
+$$;
+
 -- Unique position in 1..evidence_count + full count leaves no room for future insertions.
 -- Immutable posting source/quantity, latest class and FX are rechecked at sealing.
 CREATE FUNCTION fin57_seal() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE total bigint; postings bigint; mismatches bigint;
 BEGIN
- SELECT count(*), count(e.transaction_id), count(*) FILTER (WHERE e.kind='posting' AND
+ SELECT count(*), count(*) FILTER (WHERE e.kind='posting'), count(*) FILTER (WHERE e.kind='posting' AND
   (e.source_id<>t.source_id OR e.amount<>t.amount OR e.effective_at<>t.effective_at
     OR t.effective_at>=NEW.period_end OR t.status='pending' OR t.current_revision<>e.classification_revision
     OR e.fx_snapshot_id IS DISTINCT FROM
@@ -169,6 +206,19 @@ BEGIN
    SELECT count(*) FROM ingestion_transaction WHERE organization_id=NEW.organization_id AND account_id=NEW.account_id
    AND effective_at<NEW.period_end AND status IN ('posted','voided'))
  THEN PERFORM fin56_fail('incomplete or inconsistent reconciliation pins'); END IF;
+ IF EXISTS (
+   WITH expected AS (
+     SELECT tid, kind, id, revision, state FROM fin57_events(NEW.organization_id,NEW.account_id,NEW.period_end)
+   ), held AS (
+     SELECT e.transaction_id AS tid, ev.kind, ev.id, ev.revision, ev.state
+     FROM finance_reconciliationevidence e
+     CROSS JOIN LATERAL jsonb_to_recordset(e.details->'events') AS ev(kind text,id uuid,revision bigint,state text)
+     WHERE e.reconciliation_id=NEW.id AND e.kind='relationship'
+   )
+   (SELECT * FROM expected EXCEPT ALL SELECT * FROM held)
+    UNION ALL
+   (SELECT * FROM held EXCEPT ALL SELECT * FROM expected)
+ ) THEN PERFORM fin56_fail('relationship lifecycle does not match scoped posting evidence'); END IF;
  RETURN NULL;
 END $$;
 CREATE CONSTRAINT TRIGGER fin57_evidence_seal AFTER INSERT ON finance_reconciliation
@@ -189,7 +239,7 @@ DROP TRIGGER fin57_evidence_seal ON finance_reconciliation;
 DROP TRIGGER fin57_decision ON finance_reconciliation;
 DROP TRIGGER fin57_obs_decision ON accounts_accountbalancesnapshot;
 DROP TRIGGER fin57_obs_chain ON accounts_accountbalancesnapshot;
-DROP FUNCTION fin57_seal(),fin57_check(),fin57_correction(),fin57_observation();
+DROP FUNCTION fin57_seal(),fin57_events(uuid,uuid,timestamptz),fin57_check(),fin57_correction(),fin57_observation();
 ALTER TABLE finance_reconciliationevidence DROP CONSTRAINT rec_parent,DROP CONSTRAINT rec_posting,
  DROP CONSTRAINT rec_source,DROP CONSTRAINT rec_valuation,DROP CONSTRAINT rec_position_bound;
 ALTER TABLE finance_reconciliation DROP CONSTRAINT rec_observed_anchor,DROP CONSTRAINT rec_opening_anchor,
@@ -454,7 +504,9 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="reconciliationevidence",
             constraint=models.UniqueConstraint(
-                fields=("reconciliation", "transaction"), name="rec_unique_posting"
+                fields=("reconciliation", "transaction"),
+                condition=models.Q(("kind", "posting")),
+                name="rec_unique_posting",
             ),
         ),
         migrations.RunSQL(UP, DOWN),

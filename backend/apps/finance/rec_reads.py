@@ -4,7 +4,6 @@ from uuid import UUID
 import re
 
 from django.core import signing
-from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -12,8 +11,7 @@ from apps.accounts.models import FinancialAccount
 from apps.accounts.services import Stale, localdate, timestamp
 from apps.ingestion.models import ImportBatch
 from .models import Reconciliation, ReconciliationEvidence
-from .obligation_reads import authorized_org
-from .reconciliation import evidence_data, projection
+from .reconciliation import evidence_data, projection, read_scope
 
 
 class StaleCursor(Stale):
@@ -23,8 +21,8 @@ class StaleCursor(Stale):
 class Page:
     """A keyset may only continue in the exact authorized context it began in.
 
-    The same shared organization lock as the obligations register serializes each
-    page against financial writes/revocations. Across requests, a revision change
+    The same authorized snapshot as preview/detail fixes each page at one
+    consistent version. Across requests, a revision change
     fails closed even for an unrelated write. Restarting pagination does *not*
     replace the frozen evidence of a specific saved decision.
     """
@@ -54,9 +52,11 @@ class Page:
             org.timezone,
             # Uploading a new source need not change the cash revision. Text
             # and byte retention changes never delete its normalized batch.
-            check.fingerprint if check is not None else ImportBatch.objects.filter(
-                organization_id=org.pk
-            ).count(),
+            (
+                check.fingerprint
+                if check is not None
+                else ImportBatch.objects.filter(organization_id=org.pk).count()
+            ),
         ]
         self.after = None
         if "cursor" not in params:
@@ -87,9 +87,12 @@ class Page:
         }
 
 
-@transaction.atomic
 def listing(user, org_id, params):
-    org = authorized_org(user, org_id)
+    with read_scope(user, org_id) as org:
+        return _listing(user, org, params)
+
+
+def _listing(user, org, params):
     page = Page(user, org, params, allowed={"account_id", "from", "to_exclusive"})
     rows = (
         Reconciliation.objects.filter(organization_id=org.pk)
@@ -97,9 +100,13 @@ def listing(user, org_id, params):
         # Source expiry is time-dependent even when no ledger write occurred.
         # Test existence without fetching a full JSON summary for each row:
         # only detail may assert a live matching assessment for those accounts.
-        .annotate(rec_source_count=Exists(ImportBatch.objects.filter(
-            organization_id=org.pk, account_id=OuterRef("account_id")
-        )))
+        .annotate(
+            rec_source_count=Exists(
+                ImportBatch.objects.filter(
+                    organization_id=org.pk, account_id=OuterRef("account_id")
+                )
+            )
+        )
         .defer("coverage_summary", "snapshot_candidates")
     )
     if "account_id" in params:
@@ -141,9 +148,12 @@ def listing(user, org_id, params):
     }
 
 
-@transaction.atomic
 def evidence(user, org_id, pk, params):
-    org = authorized_org(user, org_id)
+    with read_scope(user, org_id) as org:
+        return _evidence(user, org, pk, params)
+
+
+def _evidence(user, org, pk, params):
     check = (
         Reconciliation.objects.filter(organization_id=org.pk, pk=pk)
         .only("id", "account_id", "fingerprint", "evidence_count")
@@ -167,8 +177,10 @@ def evidence(user, org_id, pk, params):
     )
     total = check.evidence_count
     if "kind" in params:
-        if params["kind"] not in {"posting", "coverage"}:
-            raise ValidationError({"kind": "Expected posting or coverage."})
+        if params["kind"] not in {"posting", "coverage", "relationship"}:
+            raise ValidationError(
+                {"kind": "Expected posting, relationship or coverage."}
+            )
         rows = rows.filter(kind=params["kind"])
         total = rows.count()
     if page.after is not None:

@@ -1,6 +1,6 @@
 # ADR 0011: native period reconciliation is a versioned read, not a posting
 
-**Status:** Stage 05.7 implementation target. Acceptance evidence is recorded separately.
+**Status:** Implementation decision for Stage 05.7. Acceptance evidence is recorded separately.
 
 ## Decision
 

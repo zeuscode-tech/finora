@@ -20,7 +20,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.finance import obligations, reconciliation as rec, rec_coverage as claims, services as postings
-from apps.finance.models import Reconciliation, ReconciliationEvidence
+from apps.finance.models import ObligationEvent, Reconciliation, ReconciliationEvidence
 from apps.fx import services as fx
 from apps.fx.models import ExchangeRateSnapshot
 from apps.ingestion import retention, tasks
@@ -351,6 +351,26 @@ class ImportReviews(OrderedReview, prior.Contract, TransactionTestCase):
         self.assertEqual({pin.details["relationship_event_count"] for pin in pins}, {1})
         self.assertEqual(sorted(s["skipped"] for s in confirmed["coverage_summary"]["sources"]), [0, 1])
 
+        def stored_events(decision):
+            events = []
+            for chunk in ReconciliationEvidence.objects.filter(reconciliation_id=decision["id"], kind="relationship"):
+                for event in chunk.details["events"]:
+                    self.assertEqual(event["kind"], "settlement")
+                    events.append((str(chunk.transaction_id), event["id"], event["revision"], event["state"]))
+            return sorted(events)
+
+        def original_events():
+            return sorted(
+                (str(t), str(event), rev, kind)
+                for t, event, rev, kind in ObligationEvent.objects.filter(
+                    obligation_id=o["id"], settlement_id__isnull=False
+                ).values_list("settlement__transaction_id", "id", "revision", "kind")
+            )
+
+        attached = original_events()
+        self.assertEqual([e[3] for e in attached], ["attached"] * 3)
+        self.assertEqual(stored_events(confirmed), attached)
+
         def version():
             return self.must(self.client.get(self.root + "/" + str(b.pk)), 200)["revision"]
 
@@ -369,6 +389,9 @@ class ImportReviews(OrderedReview, prior.Contract, TransactionTestCase):
                          [Decimal("-50.00"), Decimal("-40.00")])
         latest = self.save_check(scope(self.a, end=timezone.now().isoformat()))
         self.assertEqual(latest["expected_closing"], g["rollback_after_release"])
+        self.assertEqual(stored_events(confirmed), attached)
+        self.assertEqual(stored_events(latest), original_events())
+        self.assertEqual(sorted(e[3] for e in stored_events(latest)), ["attached"] * 3 + ["released"] * 2)
         # Dated compensations belong to the later period, not the frozen April cash.
         self.assertTrue(self.state(confirmed)["stale"])
         self.assertEqual(self.state(confirmed)["expected_closing"], g["full_cash"])

@@ -185,7 +185,7 @@ def _basis(account, start, end, *, lock=False):
     candidate = snapshots.first()
     latest = versions.first()
     totals = native_totals(account, start, end)
-    population = pins.population(account, start, end)
+    population = pins.population(account, start, end, stage=lock)
     coverage = rec_coverage.assess(account=account, period_start=start, period_end=end)
     evidence = coverage.pop("evidence")
     return _Basis(

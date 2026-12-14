@@ -2603,7 +2603,9 @@ paths:
       summary: List saved native checks, newest recorded first
       description: >-
         Half-open date filters use each check's frozen local_start, not the current workspace timezone.
-        A conservative stale indication in history requires inspecting the scoped detail.
+        History flags a conservative need to recheck after organization changes and whenever
+        the account has import evidence (raw-source availability can expire without a cash write).
+        Use scoped detail to evaluate exact current staleness.
         Archived accounts remain readable. No amount is summed across currencies.
       x-required-permission: viewer
       x-tenant-isolation: active membership and organization-scoped references
@@ -2844,6 +2846,8 @@ paths:
       summary: Page through the pinned calculation evidence
       description: >-
         Ordered by immutable position, not transaction time. The total is for the full selected kind.
+        Only postings have cash amounts. Relationship chunks carry event references for the
+        pinned transaction; coverage items include declarations, sources, scope and gaps.
         Restart when the authorization or data revision changes. Saved evidence is not refreshed.
       x-required-permission: viewer
       x-tenant-isolation: active membership and organization-scoped references
@@ -3464,7 +3468,7 @@ components:
     ReconciliationEvidenceKind:
       name: kind
       in: query
-      schema: {type: string, enum: [posting, coverage]}
+      schema: {type: string, enum: [posting, coverage, relationship]}
     ReconciliationLimit:
       name: limit
       in: query
@@ -3478,7 +3482,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      schema: {type: string, minLength: 16, maxLength: 128}
+      schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[ -~]+(?![\s\S])'}
       description: Retain the same key, exact body and precondition on retry. Durable identity survives HTTP receipt expiry. Changed terms conflict.
     ReconciliationMatch:
       name: If-Match
@@ -4775,13 +4779,26 @@ components:
       properties:
         period_start: *id015
         period_end: *id015
+    ReconciliationCoverageReason:
+      type: string
+      description: DATE_ONLY_BOUNDARY means the period cuts a date-only movement's source-local day. A manual declaration cannot restore precision to that movement.
+      enum: [INVALID_ROWS, SOURCE_UNRESOLVED, DATE_ONLY_BOUNDARY, SOURCE_STALE, SOURCE_GAP]
+    ReconciliationReason:
+      oneOf:
+      - {$ref: '#/components/schemas/ReconciliationCoverageReason'}
+      - {type: string, enum: [OBSERVATION_MISSING, VARIANCE, REVIEW_REQUIRED]}
+    ReconciliationReportReason:
+      oneOf:
+      - {$ref: '#/components/schemas/ReconciliationReason'}
+      - type: string
+        enum: [UNCLASSIFIED, COMPENSATION_UNRESOLVED, FX_MISSING, UNSUPPORTED_VALUATION, TRANSFER_UNMATCHED, PAYOUT_UNRESOLVED, REFUND_UNRESOLVED, LOAN_UNRESOLVED]
     ReconciliationCoverageSummary:
       type: object
       additionalProperties: false
       required: [state, reason_codes, fingerprint, gaps, declarations, sources, gap_count, declaration_count, source_count]
       properties:
         state: &recCoverage {type: string, enum: [not_assessed, partial, attested]}
-        reason_codes: &recReasons {type: array, items: {type: string}}
+        reason_codes: &recCoverageReasons {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/ReconciliationCoverageReason'}}
         fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
         gaps: &recGaps {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationGap'}}
         declarations: &recDeclarations {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationDeclaration'}}
@@ -4795,7 +4812,7 @@ components:
       required: [state, reason_codes, fingerprint, gaps, declarations, sources, gap_count, declaration_count, source_count, meta]
       properties:
         state: *recCoverage
-        reason_codes: *recReasons
+        reason_codes: *recCoverageReasons
         fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
         gaps: *recGaps
         declarations: *recDeclarations
@@ -4840,7 +4857,7 @@ components:
         snapshot_candidates: &recSnapshots {type: array, maxItems: 1, items: {$ref: '#/components/schemas/ReconciliationCandidate'}}
         coverage: *recCoverage
         coverage_summary: {$ref: '#/components/schemas/ReconciliationCoverageSummary'}
-        report_reasons: *recReasons
+        report_reasons: &recReportReasons {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/ReconciliationReportReason'}}
         fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
     ReconciliationHistoryItem:
       description: Saved decision, never a claim about every account. A stale row requires detail review. Arithmetic and native coverage are independent of reporting gaps.
@@ -4865,7 +4882,7 @@ components:
         posting_count: *recCount
         observation_cutoff: *id015
         coverage: *recCoverage
-        report_reasons: *recReasons
+        report_reasons: *recReportReasons
         fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
         id: *id014
         revision: &recRevision {type: integer, minimum: 1}
@@ -4880,7 +4897,7 @@ components:
         reviewed: {type: boolean}
         stale: {type: boolean}
         report_stale: {type: boolean}
-        reason_codes: *recReasons
+        reason_codes: &recReasons {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/ReconciliationReason'}}
         reason: {type: string}
         actor_id: *id014
         known_at: *id015
@@ -4912,7 +4929,7 @@ components:
         posting_count: *recCount
         observation_cutoff: *id015
         coverage: *recCoverage
-        report_reasons: *recReasons
+        report_reasons: *recReportReasons
         fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
         id: *id014
         revision: *recRevision
@@ -4945,13 +4962,87 @@ components:
       properties:
         items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationHistoryItem'}}
         meta: *recMeta
+    ReconciliationPostingPin:
+      description: Immutable references at check time. Prior movements explain opening; only period rows contribute to gross flows. Relationship count and SHA cover the population, not just the inline active leg.
+      type: object
+      required: [phase, source_type, status, reverses_id, import_record_id, import_batch_id, precision, fx_revision, fx_kind, classification_kinds, relationship_event_count, relationship_digest, relationships]
+      properties:
+        phase: {type: string, enum: [opening, period]}
+        source_type: {type: string, enum: [manual, statement, import_reversal]}
+        status: {type: string, enum: [posted, voided]}
+        reverses_id: *recMaybeID
+        import_record_id: *recMaybeID
+        import_batch_id: *recMaybeID
+        precision: {type: [string, 'null']}
+        fx_revision: *recMaybeRevision
+        fx_kind: {enum: [identity, manual, reference, actual, missing, null]}
+        classification_kinds: {type: array, items: {type: string}}
+        relationship_event_count: *recCount
+        relationship_digest: {anyOf: [{$ref: '#/components/schemas/ReconciliationDigest'}, {type: 'null'}]}
+        relationships:
+          type: array
+          items:
+            type: object
+            required: [id, kind, revision, state]
+            properties:
+              id: *id014
+              kind: {type: string}
+              revision: *recRevision
+              state: {type: string}
+              side: {type: string}
+    ReconciliationRelationshipPin:
+      description: Contiguous chunk of the frozen relationship lifecycle for one posting. These rows do not contribute to balances or turnover.
+      type: object
+      additionalProperties: false
+      required: [events, chunk]
+      properties:
+        chunk: *recRevision
+        events:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, revision, state]
+            properties:
+              id: *id014
+              kind: {type: string, enum: [transfer, refund, loan, settlement]}
+              revision: *recRevision
+              state: {type: string}
+    ReconciliationCoveragePin:
+      description: Policy-versioned, normalized source lineage. Raw input text and encrypted originals are not returned.
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [coverage_scope, coverage_declaration, coverage_gap, statement]}
+        account_id: *id014
+        period_start: *id015
+        period_end: *id015
+        batch_id: *recMaybeID
+        preview_id: *recMaybeID
+        mapping_id: *recMaybeID
+        source_type: {enum: [manual, statement]}
+        source_reference: {type: string}
+        actor_id: *id014
+        supersedes_id: *recMaybeID
+        superseded: {type: boolean}
+        withdrawal: {type: boolean}
+        original_available: {type: boolean}
+        raw_available: {type: boolean}
+        eligible: {type: boolean}
+        posted: *recCount
+        skipped: *recCount
+        invalid: *recCount
+        ignored: *recCount
+        unresolved: *recCount
     ReconciliationEvidence:
       type: object
       additionalProperties: false
       required: [position, kind, transaction_id, source_id, fx_snapshot_id, classification_revision, amount, effective_at, details]
       properties:
         position: *recCount
-        kind: {type: string, enum: [posting, coverage]}
+        kind: {type: string, enum: [posting, coverage, relationship]}
         transaction_id: *recMaybeID
         source_id: *recMaybeID
         fx_snapshot_id: *recMaybeID
@@ -4961,6 +5052,31 @@ components:
         details:
           type: object
           description: Policy-versioned normalized provenance saved at check time, never current financial rows or raw documents.
+      if: {properties: {kind: {const: posting}}}
+      then:
+        properties:
+          transaction_id: *id014
+          source_id: *id014
+          classification_revision: *recRevision
+          amount: *recValue
+          effective_at: *id015
+          details: {$ref: '#/components/schemas/ReconciliationPostingPin'}
+      else:
+        properties:
+          source_id: {type: 'null'}
+          fx_snapshot_id: {type: 'null'}
+          classification_revision: {type: 'null'}
+          amount: {type: 'null'}
+          effective_at: {type: 'null'}
+        if: {properties: {kind: {const: relationship}}}
+        then:
+          properties:
+            transaction_id: *id014
+            details: {$ref: '#/components/schemas/ReconciliationRelationshipPin'}
+        else:
+          properties:
+            transaction_id: {type: 'null'}
+            details: {$ref: '#/components/schemas/ReconciliationCoveragePin'}
     ReconciliationEvidencePage:
       type: object
       additionalProperties: false

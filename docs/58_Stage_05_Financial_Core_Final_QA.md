@@ -13,3 +13,9 @@ The baseline reports are historical evidence. They do not certify a newer tree. 
 | 05.7 Reconciliation/read engine | Dedicated reconciliation services and browser route | [Verified starting point](55_Stage_05_7_Implementation_Report.md) | Pending: independent oracle, genuine source gaps, authoritative immutable pins, historical reproduction, migration, exact CI |
 
 A native reconciliation is not assurance of complete books. Finance methodology review, production privacy and key management, verified restore, provider licensing, real-user accessibility tests and payment permissions remain independent commercial gates.
+
+## Baseline and migration findings
+
+The exact 05.6 baseline ran all 229 backend tests on disposable PostgreSQL/Redis. By suite: fixture foundation/contract/concurrency 24; accounts 27; transactions 28; relationships 33; FX/races 38; statement/parser 35; commitments/dependencies/HTTP/SQL/oracle 44. The previous GitHub runs additionally cover standalone frontend, signed financial flows, browser, Compose and actual MinIO. Do not confuse this inherited success with the exact 05.7 head.
+
+The populated upgrade exercise compares the old financial history and immutable records through 22 table categories. It checks historical account opening/observations, original and compensation, source/skips, class/FX revisions, transfer/refund/loan, obligation settlement/release, encrypted import metadata and audit. Empty rollback/reapply is a distinct branch; populated downgrade must refuse and preserve current trigger bodies, constraints and migration records. The inherited 05.6 exercise must use the exact 05.6 migration target/historical ORM after introducing observation versions. Using the present model against an earlier database attempted to select an absent version column. The harness now binds the correct migration state; no inherited acceptance assertions were removed.

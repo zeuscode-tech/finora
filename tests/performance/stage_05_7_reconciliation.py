@@ -162,15 +162,18 @@ def seed():
 
 def measured(fn):
     count = 0
-    lock_ack = None
+    lock_ack = mode = None
 
     def count_only(execute, sql, params, many, context):
-        nonlocal count, lock_ack
+        nonlocal count, lock_ack, mode
         count += 1
         result = execute(sql, params, many, context)
         if (lock_ack is None and "organizations_organization" in sql
                 and ("FOR UPDATE" in sql or "FOR SHARE" in sql)):
             lock_ack = perf_counter()
+            mode = "update" if "FOR UPDATE" in sql else "share"
+        elif "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY" in sql:
+            mode = "read-only snapshot"
         return result
 
     with connection.execute_wrapper(count_only):
@@ -180,19 +183,21 @@ def measured(fn):
         elapsed = round((finished - started) * 1000, 2)
     # Proxy: statement acknowledgement to service return (normally just after
     # commit). Not direct pg_locks sampling; excludes waiting for acquisition.
-    assert lock_ack is not None, "Expected organization lock before a scoped read or write"
-    lock_window = round((finished - lock_ack) * 1000, 2)
+    assert mode is not None, "Expected a consistent snapshot or an organization-level lock"
+    lock_window = round((finished - lock_ack) * 1000, 2) if lock_ack is not None else None
     size = len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     # Linux ru_maxrss = KiB (macOS gives bytes). Whole-process high-water, not allocation delta.
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return value, dict(ms=elapsed, sql=count, response_bytes=size, lock_window_ms=lock_window,
+    return value, dict(ms=elapsed, sql=count, response_bytes=size, mode=mode, lock_window_ms=lock_window,
                        process_peak_mib=round(rss / (1024 ** (2 if sys.platform == "darwin" else 1)), 2))
 
 
 def summarize(runs):
-    return dict(runs=len(runs), median_ms=round(median(x["ms"] for x in runs), 2),
+    modes = sorted({x["mode"] for x in runs})
+    windows = [x["lock_window_ms"] for x in runs if x["lock_window_ms"] is not None]
+    return dict(runs=len(runs), modes=modes, median_ms=round(median(x["ms"] for x in runs), 2),
                 max_ms=max(x["ms"] for x in runs),
-                max_lock_window_ms=max(x["lock_window_ms"] for x in runs), sql_min=min(x["sql"] for x in runs),
+                max_lock_window_ms=max(windows, default=None), sql_min=min(x["sql"] for x in runs),
                 sql_max=max(x["sql"] for x in runs), response_max_bytes=max(x["response_bytes"] for x in runs),
                 process_peak_mib=max(x["process_peak_mib"] for x in runs))
 
@@ -228,7 +233,7 @@ def main():
     user, org, account_id = seed()
     from apps.finance import reconciliation as rec
     from apps.finance.rec_reads import evidence
-    from apps.finance.models import ReconciliationEvidence
+    from apps.finance.models import Reconciliation, ReconciliationEvidence
 
     scope = {"account_id": str(account_id), "period_start": "2024-04-01", "period_end": "2024-05-01"}
 
@@ -238,15 +243,22 @@ def main():
             "1000.00", "30000.00", "10000.00", "20000.00", "21000.00")
         return row
 
+    print("Synthetic 20k hot-account population persisted.", file=sys.stderr, flush=True)
     first, cold = measured(preview)
+    print("First preview (after fixture creation):", cold, file=sys.stderr, flush=True)
     warm = [measured(preview) for _ in range(3)]
     assert all(x["fingerprint"] == first["fingerprint"] for x, _ in warm)
+    print("Warm previews:", summarize([r for _, r in warm]), file=sys.stderr, flush=True)
     saved, commit = measured(lambda: rec.create(
         user, org, {**scope, "observed_closing": "21000.00", "boundary_claim": "before_exclusive_end",
                     "reason": "Independent synthetic closing balance"}, str(uuid4()), uuid4(),
         etag=f'"{first["fingerprint"]}"'))
+    assert commit["mode"] == "update"
     assert (saved["expected_closing"], saved["variance"], saved["coverage"]) == ("21000.00", "0.00", "attested")
-    assert ReconciliationEvidence.objects.filter(reconciliation_id=saved["id"], kind="posting").count() == HOT
+    print("Save including commit:", commit, file=sys.stderr, flush=True)
+    row = Reconciliation.objects.get(pk=saved["id"])
+    assert row.evidence_count == HOT + TRANSFERS + OVERLAPS + 1
+    assert rec.verify(row), "Saved proof must recompute from immutable pins"
 
     def page(n=50, cursor=None):
         params = {"limit": n}
@@ -267,14 +279,14 @@ def main():
     if "--statistics" in sys.argv[1:]:
         # Explicit option only, on the new schema whose fixture has just been verified.
         with connection.cursor() as c:
-            for table in (ReconciliationEvidence, Posting, FX, Transfer, CoverageDeclaration):
+            for table in (ReconciliationEvidence, Posting, Source, Component, FX, Transfer, CoverageDeclaration):
                 c.execute("ANALYZE " + connection.ops.quote_name(table._meta.db_table))
         stats["refreshed_statistics"] = page_profile()
         stats["refreshed_preview"] = summarize([measured(preview)[1] for _ in range(3)])
 
     cursor = None
-    count = entries = 0
-    last = None
+    count = entries = relationships = coverage = 0
+    last = 0
     inflow = outflow = Decimal(0)
     pages = []
     while True:
@@ -284,7 +296,7 @@ def main():
         assert meta["fingerprint"] == saved["fingerprint"]
         assert 1 <= len(result["items"]) <= 50
         for item in result["items"]:
-            assert last is None or item["position"] == last + 1
+            assert item["position"] == last + 1
             last = item["position"]
             count += 1
             if item["kind"] == "posting":
@@ -294,11 +306,21 @@ def main():
                     inflow += x
                 else:
                     outflow -= x
+            elif item["kind"] == "relationship":
+                relationships += 1
+                chunk = item["details"]
+                assert chunk["chunk"] == 1 and len(chunk["events"]) == 1
+                event = chunk["events"][0]
+                assert (event["kind"], event["state"]) == ("transfer", "matched")
+            else:
+                assert item["kind"] == "coverage"
+                coverage += 1
         cursor = meta.get("next_cursor")
         if cursor is None:
             break
         assert count < meta["total"]
-    assert count == meta["total"] and entries == HOT
+    assert count == meta["total"] == row.evidence_count and entries == HOT
+    assert relationships == TRANSFERS and coverage == OVERLAPS + 1
     assert (inflow, outflow) == (Decimal("30000.00"), Decimal("10000.00"))
     stats["distinct_evidence"] = count
     stats["all_pages_50"] = summarize(pages)

@@ -300,6 +300,7 @@ function EvidenceList({ org, row }: { org: string; row: Saved }) {
           <option value="">All evidence</option>
           <option value="posting">Posted movements</option>
           <option value="coverage">Coverage sources</option>
+          <option value="relationship">Relationship history</option>
         </Selector>
       </div>
       <p className="muted">
@@ -363,7 +364,9 @@ function EvidenceRow({
       ? d.phase === 'opening'
         ? 'Before the period'
         : 'Period movement'
-      : 'Coverage evidence';
+      : item.kind === 'relationship'
+        ? 'Relationship history'
+        : 'Coverage evidence';
   return (
     <li>
       <div className="between">
@@ -378,10 +381,24 @@ function EvidenceRow({
         <p className="muted">
           {item.effective_at} · {String(d.source_type ?? 'Recorded source')} ·
           Classification v{item.classification_revision ?? '—'} ·{' '}
-          {d.precision === 'date'
+          {d.precision === 'date_only'
             ? 'Date only, no proven intraday order'
             : String(d.precision ?? '')}
         </p>
+      )}
+      {item.kind === 'relationship' && Array.isArray(d.events) && (
+        <ul aria-label="Recorded links">
+          {d.events.map((event, i) => (
+            <li key={i}>
+              <strong>
+                {String(event.kind)} · {String(event.state)}
+              </strong>
+              {' · Revision '}
+              {String(event.revision)}
+              <small>{String(event.id)}</small>
+            </li>
+          ))}
+        </ul>
       )}
       {typeof d.source_reference === 'string' && <p>{d.source_reference}</p>}
       <nav
@@ -412,14 +429,18 @@ function EvidenceRow({
           aria-label="Recorded evidence values"
         >
           <Facts
-            items={Object.entries(d).map(([key, value]) => [
-              key.replaceAll('_', ' '),
-              value === null
-                ? '—'
-                : typeof value === 'object'
-                  ? JSON.stringify(value, null, 2)
-                  : String(value),
-            ])}
+            items={Object.entries(d)
+              .filter(
+                ([key]) => item.kind !== 'relationship' || key !== 'events',
+              )
+              .map(([key, value]) => [
+                key.replaceAll('_', ' '),
+                value === null
+                  ? '—'
+                  : typeof value === 'object'
+                    ? JSON.stringify(value, null, 2)
+                    : String(value),
+              ])}
           />
         </div>
       </details>
