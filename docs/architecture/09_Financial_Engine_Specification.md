@@ -35,3 +35,7 @@ Statement rows post at most one authoritative signed movement; skipped reference
 ### Stage 05.6 qualification
 
 For ordinary commitments, an eligible positive revenue receipt or negative expense/asset-purchase component can be allocated. Loan principal, confirmed refunds on that component and transfer/payout legs are excluded. Linkage never posts cash. Preserve two independent capacity caps and never derive a settlement execution rate from a reporting FX quote. [Details and limits](../53_Obligations_And_Settlements_Specification.md); [ADR 0010](../adr/0010-obligations-settlements.md).
+
+### Stage 05.7 boundary
+
+The existing account-as-of API remains inclusive. Native reconciliation uses a separate half-open `[start,end)` window and gross positive outflow magnitude, independent of reporting FX, with exact source and knowledge evidence and immutable review decisions. See the [period and coverage specification](../57_Reconciliation_And_Coverage_Specification.md) and [Stage 06 handoff](../59_Stage_06_Handoff.md). A native reconciliation is not a certification of complete base-currency performance or a stock conversion.

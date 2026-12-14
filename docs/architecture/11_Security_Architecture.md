@@ -32,3 +32,7 @@ Independent cross-org tests for every object and async export; restore drill; se
 
 ### Implemented Stage 05.5 amendment
 Only scoped normalized evidence is exposed. Raw rows and originals have authenticated encryption and separate bounded lifetimes. Parse in a no-network Linux subprocess, authorize at upload and worker commit, require owner password for rollback. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+### Stage 05.7 reconciliation policy
+
+Reconciliation creates normalized evidence, not raw financial storage. Secure the exact same tenant/account/currency at the write and query boundaries; use stable normalized references instead of statement bytes. A review must revalidate current membership and evidence under the organization lock. Financial evidence, operator assertions and audit are append-only and transactionally consistent; the digest helps detect inconsistency but is not legal certification or hardware-backed attestation. Evidence pages are bounded and their continuation context is signed.

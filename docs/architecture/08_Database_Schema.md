@@ -84,3 +84,7 @@ The deployed batch/mapping/preview/record/outcome/raw/job tables and cross-accou
 ### Stage 05.6 qualification
 
 The implemented commitment projection has **no editable paid/outstanding/status column**; cancellation is explicit, other statuses derive from immutable facts. ObligationSettlement pins both currency magnitudes, original source/account/payment, immutable component and frozen valuation. ObligationEvent holds append-only revisions and releases. The PostgreSQL migration adds scoped lineage anchors and two commit-time caps, not another ledger. [Details and limits](../53_Obligations_And_Settlements_Specification.md); [ADR 0010](../adr/0010-obligations-settlements.md).
+
+### Stage 05.7 qualification
+
+See [ADR 0011](../adr/0011-native-reconciliation.md) and [the reconciliation contract](../57_Reconciliation_And_Coverage_Specification.md) for the implementation of the former illustrative `Reconciliation` row. One organization/account/time range has a version chain of immutable decisions. Gross amounts are exact, have the observed value and signed difference only when independently available, and have wider bounds than a posting. The immutable evidence manifest pins the actual posting, source, classification and frozen FX witness in order. Same-time corrected observations are versioned, not changed in place.

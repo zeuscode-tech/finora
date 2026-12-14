@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Financial core through Stage 05.5; Stage 05.6 candidate: receivables, payables and settlements against recorded payments.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Financial core through Stage 05.6: receivables, payables and settlements against recorded payments.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, reconciliation, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -39,7 +39,7 @@ Open **Transfers**, **Refunds** or **Loans** in a verified workspace. Link previ
 
 No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, consolidated stock valuation, complete reports or reconciliation. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
 
-GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [current test evidence](docs/44_Stage_05_4_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
+GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [previous release test evidence](docs/52_Stage_05_6_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
 
 ## Historical FX (Stage 05.4)
 Open a workspace → **Exchange rates** to browse public dated observations, or switch to the private missing queue. Open a transaction to inspect its frozen native/base amounts, evidence and history. Owners/Editors can review and confirm a reasoned transaction-local correction; Viewers can inspect, not write. Questions like “what was the old amount after a correction?” are answered by immutable revision, never by a newly fetched market rate.
@@ -53,3 +53,7 @@ Use the organization's **Imports** page for CSV/XLSX uploads. Inspect and map a 
 ## Stage 05.6: record a commitment, not a cash movement
 
 Open **Obligations** in a verified organization. Record a receivable or payable; confirm native face, currency and optional due date. Open a commitment, review an existing compatible classified payment and its remaining capacity, then explicitly attach the amount. A release changes the allocation, not the signed ledger. Viewers can inspect but cannot write. See [implementation](docs/51_Stage_05_6_Implementation_Report.md), [what was actually tested](docs/52_Stage_05_6_Test_Report.md), [money and historical cutoffs](docs/53_Obligations_And_Settlements_Specification.md) and [05.7 handoff](docs/54_Stage_05_7_Handoff.md). No live transfers, collection or production deployment.
+
+## Stage 05.7: reconcile a native account period
+
+See the [implementation report](docs/55_Stage_05_7_Implementation_Report.md), [test record](docs/56_Stage_05_7_Test_Report.md), [boundary and evidence policy](docs/57_Reconciliation_And_Coverage_Specification.md), [whole-core QA](docs/58_Stage_05_Financial_Core_Final_QA.md) and [Stage 06 handoff](docs/59_Stage_06_Handoff.md). Matching one independently recorded close does not prove the source is complete. This work does not add live bank connections, a dashboard/reporting API, stock FX conversion or commercial approval.
