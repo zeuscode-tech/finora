@@ -77,6 +77,9 @@ class AccountBalanceSnapshot(Owned):
     )
     currency = models.ForeignKey("fx.Currency", on_delete=models.PROTECT)
     as_of = models.DateTimeField()
+    # A correction is a separately approved, append-only observation at the
+    # same instant. Ordinary account writes are always the version-1 root.
+    version = models.PositiveIntegerField(default=1, db_default=1, editable=False)
     amount = models.DecimalField(max_digits=24, decimal_places=8)
     source_kind = models.CharField(max_length=16, default="manual")
     # Future ingestion migration replaces only this nullable reference, after validating provenance.
@@ -85,8 +88,8 @@ class AccountBalanceSnapshot(Owned):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["organization", "account", "as_of", "source_kind"],
-                name="observation_key",
+                fields=["organization", "account", "as_of", "source_kind", "version"],
+                name="observation_version_key",
             ),
             models.CheckConstraint(
                 condition=Q(source_kind="manual", source_record_id__isnull=True),

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.7
+  version: 1.0.8
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -2598,89 +2598,328 @@ paths:
             schema: {type: object, additionalProperties: false, properties: {confirm: {const: true}}, required: [confirm]}
   /organizations/{orgId}/reconciliations:
     get:
-      tags:
-      - reconciliation
-      summary: List reconciliations
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      tags: [reconciliation]
       operationId: get_organizations_orgId_reconciliations
+      summary: List saved native checks, newest recorded first
+      description: >-
+        Half-open date filters use each check's frozen local_start, not the current workspace timezone.
+        A conservative stale indication in history requires inspecting the scoped detail.
+        Archived accounts remain readable. No amount is summed across currencies.
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ReconciliationAccountFilter'
+      - $ref: '#/components/parameters/ReconciliationFrom'
+      - $ref: '#/components/parameters/ReconciliationTo'
+      - $ref: '#/components/parameters/ReconciliationLimit'
+      - $ref: '#/components/parameters/ReconciliationCursor'
       responses:
         '200':
-          description: Success
+          description: Private, no-store read
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Page'
+              schema: {$ref: '#/components/schemas/ReconciliationPage'}
         '400': *id001
-        '401': *id002
         '403': *id003
         '404': *id004
         '409': *id005
-        '412': *id006
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: cursor
-        in: query
-        schema: *id012
-      - name: limit
-        in: query
-        schema: *id013
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
-      - name: account_id
-        in: query
-        schema: *id014
     post:
-      tags:
-      - reconciliation
-      summary: Calculate and save check
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+      tags: [reconciliation]
       operationId: post_organizations_orgId_reconciliations
+      summary: Append a check with optional independent observed closing
+      description: >-
+        Supply the preview ETag for the same account and period. No cash is posted.
+        A new observation or a reasoned correction records a manual claim at the last representable
+        microsecond before the exclusive end. Selecting a snapshot requires the same cutoff and account.
+        With no observation use explicit null and omit the claim. A numeric match alone is incomplete.
       x-required-permission: editor
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
-      responses:
-        '201':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Reconciliation'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
+      x-tenant-isolation: active membership and organization-scoped references
       parameters:
       - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Idempotency'
+      - $ref: '#/components/parameters/ReconciliationKey'
+      - $ref: '#/components/parameters/ReconciliationMatch'
+      - $ref: '#/components/parameters/ReconciliationCSRF'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                account_id: *id014
-                period_start: *id015
-                period_end: *id015
-                observed_closing: *id011
-                snapshot_id: *id014
-              required:
-              - account_id
-              - period_start
-              - period_end
-              - observed_closing
+            schema: {$ref: '#/components/schemas/ReconciliationCreate'}
+      responses:
+        '201':
+          description: Saved decision or exact authorized replay
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+            ETag:
+              description: Quoted SHA-256 scope fingerprint for the corresponding conditional write.
+              schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reconciliation'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '415':
+          description: JSON request body required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/reconciliations/preview:
+    get:
+      tags: [reconciliation]
+      operationId: get_organizations_orgId_reconciliations_preview
+      summary: Preview native calculation and eligible observation
+      description: >-
+        Read only. Dates mean unambiguous local midnight; explicit instants are timezone-aware.
+        The interval includes start and excludes end. Compare the ETag only within this scope.
+        The current eligible manual snapshot at the exact cutoff is a candidate, not automatic consent.
+      x-required-permission: viewer
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ReconciliationAccount'
+      - $ref: '#/components/parameters/ReconciliationStart'
+      - $ref: '#/components/parameters/ReconciliationEnd'
+      responses:
+        '200':
+          description: Private, no-store read
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+            ETag:
+              description: Quoted SHA-256 scope fingerprint for the corresponding conditional write.
+              schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReconciliationPreview'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/reconciliations/coverage:
+    get:
+      tags: [reconciliation]
+      operationId: get_organizations_orgId_reconciliations_coverage
+      summary: Inspect coverage, gaps and normalized statement sources
+      description: >-
+        Three bounded arrays share one continuation; counts cover all pages.
+        Sources are account scoped; neither file dates nor skipped references independently establish coverage.
+      x-required-permission: viewer
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ReconciliationAccount'
+      - $ref: '#/components/parameters/ReconciliationStart'
+      - $ref: '#/components/parameters/ReconciliationEnd'
+      - $ref: '#/components/parameters/ReconciliationLimit'
+      - $ref: '#/components/parameters/ReconciliationCursor'
+      responses:
+        '200':
+          description: Private, no-store read
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+            ETag:
+              description: Quoted SHA-256 scope fingerprint for the corresponding conditional write.
+              schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReconciliationCoveragePage'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+    post:
+      tags: [reconciliation]
+      operationId: post_organizations_orgId_reconciliations_coverage
+      summary: Declare, replace or withdraw scoped source coverage
+      description: >-
+        Use the coverage ETag for the exact declaration interval. Manual evidence is a human assertion,
+        not bank verification. A reasoned correction names the active declaration it supersedes.
+        For a statement, nonmovement_reason explicitly explains excluded rows; never assume they are harmless.
+      x-required-permission: editor
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/ReconciliationKey'
+      - $ref: '#/components/parameters/ReconciliationMatch'
+      - $ref: '#/components/parameters/ReconciliationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReconciliationDeclarationCreate'}
+      responses:
+        '201':
+          description: Saved decision or exact authorized replay
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReconciliationDeclarationResult'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '415':
+          description: JSON request body required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/reconciliations/{id}:
+    get:
+      tags: [reconciliation]
+      operationId: get_organizations_orgId_reconciliations_id
+      summary: Read one frozen check with independent current staleness
+      description: >-
+        Amounts and review status describe the saved decision. Never call current data reconciled if stale.
+        Use its ETag for explicit review, not for creating a fresh calculation.
+      x-required-permission: viewer
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Private, no-store read
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+            ETag:
+              description: Quoted SHA-256 scope fingerprint for the corresponding conditional write.
+              schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reconciliation'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/reconciliations/{id}/evidence:
+    get:
+      tags: [reconciliation]
+      operationId: get_organizations_orgId_reconciliations_id_evidence
+      summary: Page through the pinned calculation evidence
+      description: >-
+        Ordered by immutable position, not transaction time. The total is for the full selected kind.
+        Restart when the authorization or data revision changes. Saved evidence is not refreshed.
+      x-required-permission: viewer
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ReconciliationEvidenceKind'
+      - $ref: '#/components/parameters/ReconciliationLimit'
+      - $ref: '#/components/parameters/ReconciliationCursor'
+      responses:
+        '200':
+          description: Private, no-store read
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReconciliationEvidencePage'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
+  /organizations/{orgId}/reconciliations/{id}/review:
+    post:
+      tags: [reconciliation]
+      operationId: post_organizations_orgId_reconciliations_id_review
+      summary: Record explicit operator review as a new immutable decision
+      description: >-
+        Use the check detail ETag. Only a current exact match with attested coverage can be reviewed
+        as reconciled. Results are native-only and do not certify reporting readiness.
+      x-required-permission: editor
+      x-tenant-isolation: active membership and organization-scoped references
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ReconciliationKey'
+      - $ref: '#/components/parameters/ReconciliationMatch'
+      - $ref: '#/components/parameters/ReconciliationCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReconciliationReview'}
+      responses:
+        '201':
+          description: Saved decision or exact authorized replay
+          headers:
+            Cache-Control: {schema: {type: string}, description: Private and no-store}
+            ETag:
+              description: Quoted SHA-256 scope fingerprint for the corresponding conditional write.
+              schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reconciliation'}
+        '400': *id001
+        '403': *id003
+        '404': *id004
+        '409': *id005
+        '412':
+          description: Stale precondition or signed continuation. Reload and review; do not automatically resubmit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '415':
+          description: JSON request body required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '422': *id007
+        '429': *id008
   /organizations/{orgId}/dashboard:
     get:
       tags:
@@ -3148,7 +3387,7 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: finora_session
+      name: sessionid
       description: HttpOnly Secure SameSite=Lax server session; unsafe requests require X-CSRFToken header.
   parameters:
     OrgId:
@@ -3195,6 +3434,64 @@ components:
       schema:
         type: string
       description: Current resource revision ETag; stale revision 412.
+    ReconciliationAccountFilter:
+      name: account_id
+      in: query
+      schema: *id014
+    ReconciliationAccount:
+      name: account_id
+      in: query
+      required: true
+      schema: *id014
+    ReconciliationStart:
+      name: period_start
+      in: query
+      required: true
+      schema: {$ref: '#/components/schemas/ReconciliationBoundary'}
+    ReconciliationEnd:
+      name: period_end
+      in: query
+      required: true
+      schema: {$ref: '#/components/schemas/ReconciliationBoundary'}
+    ReconciliationFrom:
+      name: from
+      in: query
+      schema: *id009
+    ReconciliationTo:
+      name: to_exclusive
+      in: query
+      schema: *id009
+    ReconciliationEvidenceKind:
+      name: kind
+      in: query
+      schema: {type: string, enum: [posting, coverage]}
+    ReconciliationLimit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+    ReconciliationCursor:
+      name: cursor
+      in: query
+      schema: {type: string, minLength: 1, maxLength: 1600}
+      description: Opaque signed continuation. Retain the original scope, filters and limit.
+    ReconciliationKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 16, maxLength: 128}
+      description: Retain the same key, exact body and precondition on retry. Durable identity survives HTTP receipt expiry. Changed terms conflict.
+    ReconciliationMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: {type: string, pattern: '^"[0-9a-f]{64}"$'}
+      description: Pass the quoted fingerprint of the corresponding preview, coverage scope or saved check.
+    ReconciliationCSRF:
+      name: X-CSRFToken
+      in: header
+      required: true
+      schema: {type: string}
+      description: Standard session CSRF value obtained from the CSRF bootstrap.
   schemas:
     Error:
       type: object
@@ -3433,7 +3730,7 @@ components:
     AccountObservation:
       type: object
       additionalProperties: false
-      required: [id, account_id, amount, currency, source_kind, as_of]
+      required: [id, account_id, amount, currency, source_kind, as_of, version]
       properties:
         id: *id014
         account_id: *id014
@@ -3441,6 +3738,7 @@ components:
         currency: *id010
         source_kind: {const: manual}
         as_of: *id015
+        version: {type: integer, minimum: 1, description: 'Version at this exact instant. Higher versions supersede without erasing a prior claim.'}
     ObservationPage:
       type: object
       additionalProperties: false
@@ -4357,34 +4655,326 @@ components:
       {"type":"object","additionalProperties":false,"properties":{"revision":{"type":"integer","minimum":0},"digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"counts":{"$ref":"#/components/schemas/ImportCounts"},"items":{"type":"array","items":{"$ref":"#/components/schemas/ImportRow"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["revision","digest","counts","items","meta"]}
     Mapping:
       {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"version":{"type":"integer","minimum":0},"format":{"type":"string","enum":["csv","xlsx"]},"config":{"$ref":"#/components/schemas/StatementMappingConfig"}},"required":["id","name","version","config"]}
-    Reconciliation:
+    ReconciliationBoundary:
+      description: Local date at unique midnight in organization time, or an explicit RFC3339 instant (microsecond precision). Unknown -00:00 offsets are not accepted.
+      oneOf:
+      - {type: string, format: date, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'}
+      - {type: string, format: date-time, pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|(?!-00:00)[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$'}
+    ReconciliationAmount:
+      description: Exact native decimal string. Aggregates may exceed an individual posting's range.
+      type: string
+      pattern: '^-?[0-9]+(?:\.[0-9]{1,8})?(?![\s\S])'
+    ReconciliationDigest:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    ReconciliationCreate:
       type: object
       additionalProperties: false
+      required: [account_id, period_start, period_end, observed_closing]
+      properties:
+        account_id: *id014
+        period_start: {$ref: '#/components/schemas/ReconciliationBoundary'}
+        period_end: {$ref: '#/components/schemas/ReconciliationBoundary'}
+        observed_closing:
+          description: Supply null for unknown or selection by snapshot. Non-null values obey the account exponent and negative-balance policy.
+          anyOf:
+          - {type: string, pattern: '^-?[0-9]{1,16}(?:\.[0-9]{1,8})?(?![\s\S])'}
+          - {type: 'null'}
+        snapshot_id: *id014
+        corrects_snapshot_id: *id014
+        boundary_claim: {const: before_exclusive_end}
+        reason: &recReason {type: string, minLength: 1, maxLength: 500, pattern: '^(?=.*\S)[^\u0000-\u001F]+(?![\s\S])'}
+      allOf:
+      - if:
+          anyOf:
+          - required: [snapshot_id]
+          - properties: {observed_closing: {type: string}}
+        then: {required: [boundary_claim, reason]}
+        else: {not: {anyOf: [{required: [boundary_claim]}, {required: [reason]}]}}
+      - if: {required: [corrects_snapshot_id]}
+        then:
+          properties: {observed_closing: {type: string}}
+          not: {required: [snapshot_id]}
+    ReconciliationReview:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: *recReason
+    ReconciliationDeclarationCreate:
+      type: object
+      additionalProperties: false
+      required: [account_id, period_start, period_end, source_type, source_reference, reason]
+      properties:
+        account_id: *id014
+        period_start: {$ref: '#/components/schemas/ReconciliationBoundary'}
+        period_end: {$ref: '#/components/schemas/ReconciliationBoundary'}
+        source_type: {type: string, enum: [manual, statement]}
+        source_reference: {type: string, minLength: 5, maxLength: 160}
+        reason: {type: string, minLength: 5, maxLength: 300}
+        batch_id: *id014
+        nonmovement_reason: {type: string, minLength: 5, maxLength: 300}
+        supersedes_id: *id014
+        event_id: *id014
+        withdrawal: {type: boolean, default: false}
+      allOf:
+      - if: {properties: {source_type: {const: statement}}}
+        then: {required: [batch_id]}
+        else: {not: {anyOf: [{required: [batch_id]}, {required: [nonmovement_reason]}]}}
+      - if: {required: [withdrawal], properties: {withdrawal: {const: true}}}
+        then: {required: [supersedes_id]}
+    ReconciliationDeclarationResult:
+      type: object
+      additionalProperties: false
+      properties: {id: *id014}
+      required: [id]
+    ReconciliationDeclaration:
+      type: object
+      additionalProperties: false
+      required: [id, period_start, period_end, timezone, source_type, source_reference, reason, actor_id, created_at, batch_id, supersedes_id, nonmovement_reason, eligible]
       properties:
         id: *id014
+        period_start: *id015
+        period_end: *id015
+        timezone: {type: string}
+        source_type: {type: string, enum: [manual, statement]}
+        source_reference: {type: string}
+        reason: {type: string}
+        actor_id: *id014
+        created_at: *id015
+        batch_id: &recMaybeID {anyOf: [*id014, {type: 'null'}]}
+        supersedes_id: *recMaybeID
+        nonmovement_reason: {type: [string, 'null']}
+        eligible: {type: boolean}
+    ReconciliationSource:
+      type: object
+      additionalProperties: false
+      required: [batch_id, status, preview_id, preview_version, mapping_id, mapping_version, posted, skipped, invalid, ignored, unresolved, in_scope_posted, date_only, invalid_resolved, eligible, original_available, raw_available]
+      properties:
+        batch_id: *id014
+        status: {type: string, enum: [uploaded, previewed, confirmed, processing, completed, completed_with_errors, failed, rolled_back]}
+        preview_id: *recMaybeID
+        preview_version: &recMaybeRevision {type: [integer, 'null'], minimum: 0}
+        mapping_id: *recMaybeID
+        mapping_version: *recMaybeRevision
+        posted: &recCount {type: integer, minimum: 0}
+        skipped: *recCount
+        invalid: *recCount
+        ignored: *recCount
+        unresolved: *recCount
+        in_scope_posted: *recCount
+        date_only: *recCount
+        invalid_resolved: {type: boolean}
+        eligible: {type: boolean}
+        original_available: {type: boolean}
+        raw_available: {type: boolean}
+    ReconciliationGap:
+      type: object
+      additionalProperties: false
+      required: [period_start, period_end]
+      properties:
+        period_start: *id015
+        period_end: *id015
+    ReconciliationCoverageSummary:
+      type: object
+      additionalProperties: false
+      required: [state, reason_codes, fingerprint, gaps, declarations, sources, gap_count, declaration_count, source_count]
+      properties:
+        state: &recCoverage {type: string, enum: [not_assessed, partial, attested]}
+        reason_codes: &recReasons {type: array, items: {type: string}}
+        fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+        gaps: &recGaps {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationGap'}}
+        declarations: &recDeclarations {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationDeclaration'}}
+        sources: &recSources {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationSource'}}
+        gap_count: *recCount
+        declaration_count: *recCount
+        source_count: *recCount
+    ReconciliationCoveragePage:
+      type: object
+      additionalProperties: false
+      required: [state, reason_codes, fingerprint, gaps, declarations, sources, gap_count, declaration_count, source_count, meta]
+      properties:
+        state: *recCoverage
+        reason_codes: *recReasons
+        fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+        gaps: *recGaps
+        declarations: *recDeclarations
+        sources: *recSources
+        gap_count: *recCount
+        declaration_count: *recCount
+        source_count: *recCount
+        meta: &recMeta
+          type: object
+          additionalProperties: false
+          properties:
+            next_cursor: {type: string}
+    ReconciliationCandidate:
+      type: object
+      additionalProperties: false
+      required: [id, amount, as_of, version]
+      properties:
+        id: *id014
+        amount: {$ref: '#/components/schemas/ReconciliationAmount'}
+        as_of: *id015
+        version: {type: integer, minimum: 1}
+    ReconciliationPreview:
+      type: object
+      additionalProperties: false
+      required: [account_id, currency, minor_units, period_start, period_end, timezone, local_start, local_end, opening, inflows, outflows, net, expected_closing, posting_count, observation_cutoff, snapshot_candidates, coverage, coverage_summary, report_reasons, fingerprint]
+      properties:
         account_id: *id014
-        period:
-          $ref: '#/components/schemas/Period'
-        opening_amount: *id011
-        expected_closing: *id011
-        observed_closing: *id011
-        variance: *id011
-        state:
-          type: string
-          enum:
-          - reconciled
-          - unreconciled
-          - incomplete
-        data_revision:
-          type: integer
-      required:
-      - id
-      - account_id
-      - period
-      - expected_closing
-      - observed_closing
-      - variance
-      - state
+        currency: *id010
+        minor_units: &recUnits {type: integer, minimum: 0, maximum: 8}
+        period_start: *id015
+        period_end: *id015
+        timezone: {type: string}
+        local_start: *id009
+        local_end: *id009
+        opening: &recValue {$ref: '#/components/schemas/ReconciliationAmount'}
+        inflows: *recValue
+        outflows: *recValue
+        net: *recValue
+        expected_closing: *recValue
+        posting_count: *recCount
+        observation_cutoff: *id015
+        snapshot_candidates: &recSnapshots {type: array, maxItems: 1, items: {$ref: '#/components/schemas/ReconciliationCandidate'}}
+        coverage: *recCoverage
+        coverage_summary: {$ref: '#/components/schemas/ReconciliationCoverageSummary'}
+        report_reasons: *recReasons
+        fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+    ReconciliationHistoryItem:
+      description: Saved decision, never a claim about every account. A stale row requires detail review. Arithmetic and native coverage are independent of reporting gaps.
+      type: object
+      additionalProperties: false
+      required: [account_id, currency, minor_units, period_start, period_end, timezone, local_start, local_end, opening, opening_amount, inflows, outflows, net, expected_closing, posting_count, observation_cutoff, coverage, report_reasons, fingerprint, id, revision, previous_id, opening_id, observed_closing, variance, snapshot_id, arithmetic, status, state, reviewed, stale, report_stale, reason_codes, reason, actor_id, known_at, created_at, policy_version, data_revision, account_revision, evidence_count]
+      properties:
+        account_id: *id014
+        currency: *id010
+        minor_units: *recUnits
+        period_start: *id015
+        period_end: *id015
+        timezone: {type: string}
+        local_start: *id009
+        local_end: *id009
+        opening: *recValue
+        opening_amount: *recValue
+        inflows: *recValue
+        outflows: *recValue
+        net: *recValue
+        expected_closing: *recValue
+        posting_count: *recCount
+        observation_cutoff: *id015
+        coverage: *recCoverage
+        report_reasons: *recReasons
+        fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+        id: *id014
+        revision: &recRevision {type: integer, minimum: 1}
+        previous_id: *recMaybeID
+        opening_id: *id014
+        observed_closing: &recMaybeMoney {anyOf: [*recValue, {type: 'null'}]}
+        variance: *recMaybeMoney
+        snapshot_id: *recMaybeID
+        arithmetic: &recArithmetic {type: string, enum: [unknown, matched, variance]}
+        status: &recStatus {type: string, enum: [incomplete, unreconciled, reconciled]}
+        state: *recStatus
+        reviewed: {type: boolean}
+        stale: {type: boolean}
+        report_stale: {type: boolean}
+        reason_codes: *recReasons
+        reason: {type: string}
+        actor_id: *id014
+        known_at: *id015
+        created_at: *id015
+        policy_version: {type: string}
+        data_revision: *recCount
+        account_revision: *recCount
+        evidence_count: *recCount
+    Reconciliation:
+      description: Frozen native check and its original bounded coverage summary. Full pinned chronology is paged separately on the evidence path.
+      type: object
+      additionalProperties: false
+      required: [account_id, currency, minor_units, period_start, period_end, timezone, local_start, local_end, opening, opening_amount, inflows, outflows, net, expected_closing, posting_count, observation_cutoff, coverage, report_reasons, fingerprint, id, revision, previous_id, opening_id, observed_closing, variance, snapshot_id, arithmetic, status, state, reviewed, stale, report_stale, reason_codes, reason, actor_id, known_at, created_at, policy_version, data_revision, account_revision, evidence_count, coverage_summary, snapshot_candidates]
+      properties:
+        account_id: *id014
+        currency: *id010
+        minor_units: *recUnits
+        period_start: *id015
+        period_end: *id015
+        timezone: {type: string}
+        local_start: *id009
+        local_end: *id009
+        opening: *recValue
+        opening_amount: *recValue
+        inflows: *recValue
+        outflows: *recValue
+        net: *recValue
+        expected_closing: *recValue
+        posting_count: *recCount
+        observation_cutoff: *id015
+        coverage: *recCoverage
+        report_reasons: *recReasons
+        fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+        id: *id014
+        revision: *recRevision
+        previous_id: *recMaybeID
+        opening_id: *id014
+        observed_closing: *recMaybeMoney
+        variance: *recMaybeMoney
+        snapshot_id: *recMaybeID
+        arithmetic: *recArithmetic
+        status: *recStatus
+        state: *recStatus
+        reviewed: {type: boolean}
+        stale: {type: boolean}
+        report_stale: {type: boolean}
+        reason_codes: *recReasons
+        reason: {type: string}
+        actor_id: *id014
+        known_at: *id015
+        created_at: *id015
+        policy_version: {type: string}
+        data_revision: *recCount
+        account_revision: *recCount
+        evidence_count: *recCount
+        snapshot_candidates: *recSnapshots
+        coverage_summary: {$ref: '#/components/schemas/ReconciliationCoverageSummary'}
+    ReconciliationPage:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationHistoryItem'}}
+        meta: *recMeta
+    ReconciliationEvidence:
+      type: object
+      additionalProperties: false
+      required: [position, kind, transaction_id, source_id, fx_snapshot_id, classification_revision, amount, effective_at, details]
+      properties:
+        position: *recCount
+        kind: {type: string, enum: [posting, coverage]}
+        transaction_id: *recMaybeID
+        source_id: *recMaybeID
+        fx_snapshot_id: *recMaybeID
+        classification_revision: *recMaybeRevision
+        amount: *recMaybeMoney
+        effective_at: {anyOf: [*id015, {type: 'null'}]}
+        details:
+          type: object
+          description: Policy-versioned normalized provenance saved at check time, never current financial rows or raw documents.
+    ReconciliationEvidencePage:
+      type: object
+      additionalProperties: false
+      required: [items, meta]
+      properties:
+        items: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ReconciliationEvidence'}}
+        meta:
+          type: object
+          additionalProperties: false
+          required: [total, fingerprint]
+          properties:
+            total: *recCount
+            fingerprint: {$ref: '#/components/schemas/ReconciliationDigest'}
+            next_cursor: {type: string}
     Rate:
       type: object
       additionalProperties: false

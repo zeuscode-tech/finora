@@ -1,0 +1,49 @@
+{
+  "_meta": {
+    "scope": "Independent synthetic literals for Stage 05.7 §§16–17. Not financial data. Money: decimal strings, outflows positive; variance = observation minus expected.",
+    "period": "[start, end), bank/cash USD by default. Observation belongs immediately before end. A balance match alone is not complete coverage."
+  },
+  "canonical": {
+    "from": "2024-04-01", "to_exclusive": "2024-05-01",
+    "source": "stage-05-5-bank.csv",
+    "posted": 7, "skipped": 1, "invalid": 1,
+    "bank": {"opening":"1000.00","inflows":"510.00","outflows":"255.00","net":"255.00","closing":"1255.00"},
+    "cash": {"opening":"0.00","inflows":"100.00","outflows":"0.00","net":"100.00","closing":"100.00"},
+    "group": {"opening":"1000.00","inflows":"610.00","outflows":"255.00","net":"355.00","closing":"1355.00"},
+    "external": {"inflows":"510.00","outflows":"155.00","net":"355.00"},
+    "observed": "1255.00", "matched_variance":"0.00", "lower_observed":"1254.00", "lower_variance":"-1.00",
+    "unknown_coverage":"incomplete", "reviewed":"reconciled",
+    "loan_principal":"250.00", "financing":"250.00", "transfer":"0.00", "operating":"105.00",
+    "revenue":"180.00", "expense":"75.00", "surplus":"105.00", "margin_percent":"58.33"
+  },
+  "A": {
+    "opening":"1000.00","inflows":"200.00","outflows":"80.00","closing":"1120.00","observed":"1100.00","variance":"-20.00",
+    "missing_variance":null,"zero_variance":"-1120.00","reversed_closing":"920.00","backdated":"11.00","before_compensation_reconstructed":"1131.00","later_reconstructed":"931.00"
+  },
+  "B": {
+    "timezone":"America/New_York","from":"2024-03-10","to_exclusive":"2024-03-11",
+    "start_utc":"2024-03-10T05:00:00Z","end_utc":"2024-03-11T04:00:00Z",
+    "opening_stock":"1000.00","before":"7.00","at_start":"10.00","just_before_end":"-3.00","at_end":"5.00","after_end":"-2.00",
+    "opening":"1007.00","closing":"1014.00","next_opening":"1014.00","next_closing":"1017.00"
+  },
+  "C": {"zero_activity":"1000.00","matched_without_evidence":"incomplete","gap":["2024-04-10","2024-04-12"]},
+  "D": {
+    "processor_closing":"0.00","bank_delta":"97.00","revenue":"100.00","expense":"3.00","surplus":"97.00",
+    "external":{"inflows":"100.00","outflows":"3.00","net":"97.00"},"net_only_revenue":null
+  },
+  "E": {
+    "native":"120.00","known_flow":"110.00","missing_count":1,"new_flow":"134.00","second_old":null,"second_new":"24.00",
+    "signed_parts":["-0.06","-0.05"],"signed_total":"-0.11","JPY":["150","152"],"KWD":["0.306","-0.306"]
+  },
+  "F": {"USD":"-112.00","EUR":"100.00","translation":"0.00","fee":"2.00","other_translation":"-2.00","surplus":"-2.00"},
+  "G": {
+    "face":"120.00","first_cash":"1090.00","first_settled":"90.00","first_outstanding":"30.00","full_cash":"1120.00","full_outstanding":"0.00",
+    "rollback_after_release":"1030.00","independent_cash":"30.00","cross_native":"100.00","cross_settled":"110.00","cross_base_flow":"113.00"
+  },
+  "H": {
+    "asset":"-50.00","equity":"100.00","borrowed":"300.00","lent":"-80.00","manual_nonoperating":"7.00","partial_receipt":"40.00","unclassified":"10.00",
+    "financing":"320.00","net":"317.00","known_revenue":"30.00","margin":null,
+    "later_refund":"-20.00","zero_revenue":"0.00","none_valued":null,"negative_closing":"-10.00","large":"19999999999999999.98",
+    "earlier_flow":"110.00","reversal_day_flow":"-120.00","both_days":"-10.00"
+  }
+}

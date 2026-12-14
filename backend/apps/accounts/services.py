@@ -124,13 +124,14 @@ def evidence(row):
         "amount": amount_string(row.amount, row.currency.minor_units),
         "currency": row.currency_id,
         "source_kind": row.source_kind,
+        "version": row.version,
     }
 
 
 def account_query(org_id):
     latest = Snapshot.objects.filter(
         organization_id=org_id, account_id=OuterRef("pk")
-    ).order_by("-as_of", "-id")
+    ).order_by("-as_of", "-version", "-id")
     return (
         Account.objects.filter(organization_id=org_id)
         .select_related("currency", "opening", "organization")
@@ -478,6 +479,37 @@ def snapshot_list(user, org_id, pk, query):
     return {"items": [evidence(x) for x in rows[:limit]], "meta": meta}
 
 
+def append_observation(org, user, acc, instant, amount, request_id, *, version=1):
+    """Caller holds the organization lock, has validated time, scope and native money.
+
+    A later version also requires the reconciliation decision in this transaction.
+    The ordinary observation endpoint remains insert-only at an unoccupied time.
+    """
+    if acc.state != "active":
+        raise Conflict("Archived accounts are read-only.")
+    if not acc.currency.enabled:
+        raise ValidationError({"currency": "Currency not enabled."})
+    payload = {
+        "amount": amount_string(amount, acc.currency.minor_units),
+        "source_kind": "manual",
+        "as_of": instant.isoformat(),
+        "version": version,
+    }
+    row = Snapshot.objects.create(
+        organization=org,
+        account=acc,
+        currency=acc.currency,
+        amount=amount,
+        as_of=instant,
+        version=version,
+    )
+    log(org, user, request_id, "balance_snapshot.created", row, after=payload)
+    Account.objects.filter(pk=acc.pk).update(
+        revision=F("revision") + 1, updated_at=timezone.now()
+    )
+    return row
+
+
 @transaction.atomic
 def record(user, org_id, pk, data, key, request_id):
     org = writer(user, org_id)
@@ -508,17 +540,7 @@ def record(user, org_id, pk, data, key, request_id):
             organization=org, account=acc, as_of=instant, source_kind="manual"
         ).exists():
             raise Conflict("Observation already exists at this instant.")
-        row = Snapshot.objects.create(
-            organization=org,
-            account=acc,
-            currency=acc.currency,
-            amount=amount,
-            as_of=instant,
-        )
-        log(org, user, request_id, "balance_snapshot.created", row, after=payload)
-        Account.objects.filter(pk=acc.pk).update(
-            revision=F("revision") + 1, updated_at=timezone.now()
-        )
+        row = append_observation(org, user, acc, instant, amount, request_id)
         bump(org)
         return {"id": str(row.id), "status": "recorded"}
 

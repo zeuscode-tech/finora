@@ -1,9 +1,16 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.7 (61 paths) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping, one guarded import retry and six obligation register/detail/link/release operations are implemented. Other financial routes remain planned.
+Updated for OpenAPI v1.0.8 (66 paths, 88 operations: 81 implemented, 7 deferred) and PostgreSQL contract tests. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping, one guarded import retry, six obligation register/detail/link/release and eight reconciliation operations are implemented. The six dashboard/report operations and deletion request remain unimplemented.
 
 | Method / path | Status | Contract note |
 |---|---|---|
+| `GET /auth/csrf` | Implemented, contract sample tested | Session bootstrap for authenticated browser actions. |
+| `POST /auth/verify-email/resend` | Implemented, contract sample tested | Non-enumerating verification response. |
+| `GET /auth/me` | Implemented, deprecated | Alias of GET /me. |
+| `PATCH /auth/me` | Implemented, deprecated | Alias of PATCH /me. |
+| `GET /organizations/{orgId}/my-membership` | Implemented, contract sample tested | Current scoped role. |
+| `GET /health/live` | Implemented, contract sample tested | Root server, outside /api/v1. |
+| `GET /health/ready` | Implemented, contract sample tested | Root server database readiness. |
 | `POST /auth/register` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `POST /auth/verify-email` | Implemented, contract sample tested | OpenAPI now records HTTP 200. |
 | `POST /auth/login` | Implemented, contract sample tested | OpenAPI records HTTP 200 and timezone. |
@@ -64,14 +71,20 @@ Updated for OpenAPI v1.0.7 (61 paths) and PostgreSQL contract tests. Implemented
 | `POST /organizations/{orgId}/imports/{id}/confirm` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `POST /organizations/{orgId}/imports/{id}/rollback` | Implemented, scoped and tested | [Stage 05.5 contract and evidence](48_Stage_05_5_Test_Report.md). |
 | `POST /organizations/{orgId}/imports/{id}/retry` | Implemented, guarded infrastructure retry | [ADR 0009](adr/0009-statement-imports.md). |
-| `GET /organizations/{orgId}/reconciliations` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/reconciliations` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/dashboard` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/reports/cash-flow` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/reports/operating-result` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/reports/obligations` | Planned Stage 05 | — |
-| `POST /organizations/{orgId}/reports/exports` | Planned Stage 05 | — |
-| `GET /organizations/{orgId}/reports/exports/{id}` | Planned Stage 05 | — |
+| `GET /organizations/{orgId}/reconciliations` | Implemented Stage 05.7 | Newest recorded first. Optional account filter; from inclusive / to_exclusive on frozen local start date. |
+| `POST /organizations/{orgId}/reconciliations` | Implemented Stage 05.7 | Preview precondition; missing observation is explicit null. Never creates a cash adjustment. |
+| `GET /organizations/{orgId}/reconciliations/preview` | Implemented Stage 05.7 | Exact native [start, end), bounded snapshot candidate and ETag. No check or observation saved. |
+| `GET /organizations/{orgId}/reconciliations/coverage` | Implemented Stage 05.7 | Source candidates, operator declarations and gaps, independently from balance arithmetic. |
+| `POST /organizations/{orgId}/reconciliations/coverage` | Implemented Stage 05.7 | Reasoned, scoped declaration, correction or withdrawal using current coverage ETag. |
+| `GET /organizations/{orgId}/reconciliations/{id}` | Implemented Stage 05.7 | Pinned decision plus separate current native and reporting staleness. |
+| `GET /organizations/{orgId}/reconciliations/{id}/evidence` | Implemented Stage 05.7 | Ordered, revision-scoped immutable pins, optional kind filter and full matching count. |
+| `POST /organizations/{orgId}/reconciliations/{id}/review` | Implemented Stage 05.7 | Reasoned, explicit review with detail ETag. New immutable decision, never a flag toggle. |
+| `GET /organizations/{orgId}/dashboard` | Planned Stage 06 | — |
+| `GET /organizations/{orgId}/reports/cash-flow` | Planned Stage 06 | — |
+| `GET /organizations/{orgId}/reports/operating-result` | Planned Stage 06 | — |
+| `GET /organizations/{orgId}/reports/obligations` | Planned Stage 06 | — |
+| `POST /organizations/{orgId}/reports/exports` | Planned Stage 06 | — |
+| `GET /organizations/{orgId}/reports/exports/{id}` | Planned Stage 06 | — |
 | `GET /organizations/{orgId}/exchange-rates` | Implemented 05.4 | Directed reference register; tenant-scoped missing and frozen movements, date/pair/cursor, Decimal strings. |
 | `POST /organizations/{orgId}/exchange-rates/overrides` | Implemented 05.4 | Reasoned transaction-local override; membership, permanent idempotency, quoted composite If-Match. |
 | `POST /organizations/{orgId}/exchange-rates/resolutions` | Implemented 05.4 | Explicit eligible historical evidence reselection; same concurrency/authorization boundary. |
@@ -82,8 +95,13 @@ Updated for OpenAPI v1.0.7 (61 paths) and PostgreSQL contract tests. Implemented
 
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
 
-Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; other financial endpoints remain planned, not implemented.
+Foundation contract tests now also check resend verification, recovery request/reset, PATCH settings, invitation deletion, role change, ownership transfer, and both health responses on PostgreSQL. The other defined error/filter variants are not exhaustively schema-tested; public reporting endpoints remain planned, not implemented.
 
 Transaction details expose frozen valuation/history and classification amounts; transfers expose each distinct reporting leg plus nullable translation effect. See [ADR 0008](adr/0008-historical-fx-valuations.md).
 
 Stage 05.6: [wire contract](architecture/10_API_Specification.yaml), [domain policy](53_Obligations_And_Settlements_Specification.md), and [HTTP response/schema tests](../backend/tests/test_obligation_http.py). The former planned standalone DELETE has been replaced by reasoned POST release; no report endpoint was enabled.
+
+
+Stage 05.7: [real HTTP request/response tests](../backend/tests/test_reconciliation_http.py). All six reconciliation paths use the existing Django session cookie (`sessionid`, correcting the former illustrative name in the contract without changing any sessions). Verified members can read private, no-store results; Owner/Editor writes require session CSRF, a quoted operation-specific fingerprint and an idempotency key. Repeat the exact body and precondition on a retry. A changed request under an existing identity conflicts; stale preconditions require a fresh review. Date-only scope inputs mean unique local midnights; explicit timestamps carry an offset. Responses use exact instants and frozen local date labels, not the earlier illustrative date-only Period object. `status` and `state` describe the saved native result, not current report completeness.
+
+Register and evidence pages use timestamp/UUID and position keysets respectively (default 20, maximum 50). An authorized read shares the tenant row lock during a single page; a signed continuation binds actor, tenant, account/check as applicable, filters, page size, snapshot fingerprint where present, and organization data, authorization and timezone revisions. A changed revision returns 412 `stale_cursor`: restart from page one, even for unrelated tenant writes. A restart never changes past checks. A foreign, malformed or differently filtered token is rejected. Coverage continuation is separately bound to the assessed source context. Run `python tests/contracts/matrix.py` to check this inventory against OpenAPI without overwriting reviewed notes.

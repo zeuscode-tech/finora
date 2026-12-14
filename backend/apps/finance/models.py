@@ -81,4 +81,8 @@ class TransactionClassification(Owned):
 # Imported here for Django model discovery.
 from .relationship_models import Transfer, Refund, Loan
 
+from .rec_coverage_models import CoverageDeclaration
+
 from .obligation_models import Obligation, ObligationEvent, ObligationSettlement, ObligationGuardLock
+
+from .reconciliation_models import Reconciliation, ReconciliationEvidence
