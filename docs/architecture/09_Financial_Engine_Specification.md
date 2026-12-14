@@ -31,3 +31,7 @@ Stage 05.4 delivery: [frozen flow valuation policy](../45_Historical_FX_And_Valu
 
 ### Implemented Stage 05.5 amendment
 Statement rows post at most one authoritative signed movement; skipped references, closing stock and snapshots never create cash. Rollback appends distinct opposite events, leaving historical native positions and FX evidence intact. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+### Stage 05.6 qualification
+
+For ordinary commitments, an eligible positive revenue receipt or negative expense/asset-purchase component can be allocated. Loan principal, confirmed refunds on that component and transfer/payout legs are excluded. Linkage never posts cash. Preserve two independent capacity caps and never derive a settlement execution rate from a reporting FX quote. [Details and limits](../53_Obligations_And_Settlements_Specification.md); [ADR 0010](../adr/0010-obligations-settlements.md).

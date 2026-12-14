@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, APIException
 from apps.accounts import services as core
-from apps.finance import services as posting, relationships
+from apps.finance import services as posting, relationships, obligation_dependencies as deps
 from apps.organizations.services import membership, locked_org
 from .parser import Reject, check
 from .models import (
@@ -55,21 +55,29 @@ def rights(j):
     return b
 
 
-def eligible(b):
-    rows = list(
-        Tx.objects.filter(
-            organization_id=b.organization_id,
-            source__source_type="statement",
-            source__import_record__batch=b,
-        )
-        .select_related("account", "source", "currency")
-        .order_by("pk")
+def owned_postings(b):
+    # An outcome with result='skipped' may reference a movement belonging to another
+    # batch. Only the immutable ORIGINAL source establishes rollback ownership.
+    return Tx.objects.filter(
+        organization_id=b.organization_id, source__source_type="statement",
+        source__import_record__batch=b, reverses__isnull=True,
     )
+
+
+def rollback_dependencies(b):
+    return deps.active_links(b.organization_id, owned_postings(b).values("pk"))
+
+
+def eligible(b):
+    # Two calls, two real checks: before enqueue AND inside the worker's one
+    # organization-locked compensation transaction, before creating ANY reversal.
+    deps.require_clear(rollback_dependencies(b), deps.scope(b, "imports"))
+    rows = list(owned_postings(b).select_related("account", "source", "currency").order_by("pk"))
     for t in rows:
         if (
             t.status != "posted"
             or t.reverses_id
-            or relationships.flags(t)
+            or relationships.legacy_flags(t)
             or t.allocations.filter(
                 revision=t.current_revision, loan__isnull=False
             ).exists()
@@ -226,6 +234,8 @@ def commit_rows(b, j):
 
 def compensate(b, j):
     owned = eligible(b)
+    if b.public_revision - b.revision != j.params.get("settlement_epoch", 0):
+        raise Reject("stale_rollback_review")
     a = b.account
     org = b.organization
     before = posting.ledger(a)["amount"]
@@ -386,6 +396,9 @@ def execute(org_id, job_id):
                 )
             )
         )
+        blocked = isinstance(exc, deps.SettlementDependency)
+        if blocked:
+            public = exc.default_code
         with transaction.atomic():
             org = locked_org(org_id)
             j = Job.objects.select_for_update().get(organization=org, pk=job_id)
@@ -420,7 +433,8 @@ def execute(org_id, job_id):
                 j.id,
                 "import.job_failed",
                 b,
-                after={"code": public, "retry": retry, "attempt": j.attempt},
+                after={"code": public, "retry": retry, "attempt": j.attempt,
+                       **({"blocking_links": exc.blocking_links, "blocking_total": exc.blocking_links_meta["total"]} if blocked else {})},
             )
 
 

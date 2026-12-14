@@ -22,6 +22,8 @@ export type Mapping = {
   config: Record<string, unknown>;
 };
 export type Batch = {
+  rollback_blockers_meta?:import("./obligations").LinkPage;
+  rollback_blockers?: {transaction_id:string;obligation_id:string;settlement_id:string}[];
   id: string;
   account_id: string;
   filename: string;

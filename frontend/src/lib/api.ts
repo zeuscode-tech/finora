@@ -1,4 +1,9 @@
-export type ApiError = { code?: string; message?: string; request_id?: string; details?: {field:string;code:string}[] };
+export type ApiError = { code?: string; message?: string; request_id?: string; blocking_links_meta?:import("./obligations").LinkPage; blocking_links?: {transaction_id:string;obligation_id:string;settlement_id:string}[]; details?: {field:string;code:string}[] };
+export class ApiFailure extends Error {
+  constructor(public readonly status:number, public readonly detail:ApiError) {
+    super(detail.message || 'The request did not complete.');
+  }
+}
 let csrf: string | null = null;
 export async function csrfToken(): Promise<string> {
   const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
@@ -18,7 +23,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (!response.ok) {
     if (response.status === 403 && method !== 'GET') csrf = null;
     const error = data as ApiError;
-    throw new Error(error.message ?? JSON.stringify(data));
+    throw new ApiFailure(response.status,error);
   }
   return data as T;
 }

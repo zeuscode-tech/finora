@@ -80,3 +80,7 @@ Mermaid labels for two Transfer→Transaction edges are semantic; physical const
 
 ### Implemented Stage 05.5 amendment
 The deployed batch/mapping/preview/record/outcome/raw/job tables and cross-account deferred source checks supersede illustrative import schema sketches. Transactions remain in the existing authoritative ledger. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+### Stage 05.6 qualification
+
+The implemented commitment projection has **no editable paid/outstanding/status column**; cancellation is explicit, other statuses derive from immutable facts. ObligationSettlement pins both currency magnitudes, original source/account/payment, immutable component and frozen valuation. ObligationEvent holds append-only revisions and releases. The PostgreSQL migration adds scoped lineage anchors and two commit-time caps, not another ledger. [Details and limits](../53_Obligations_And_Settlements_Specification.md); [ADR 0010](../adr/0010-obligations-settlements.md).

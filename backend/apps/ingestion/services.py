@@ -2,8 +2,9 @@
 
 import hashlib, re, uuid
 from datetime import timedelta
+from django.contrib.postgres.expressions import ArraySubquery
 from django.db import transaction
-from django.db.models import Max, OuterRef, Subquery
+from django.db.models import BigIntegerField, Case, Count, F, Func, Max, OuterRef, Subquery, When
 from django.db.models.functions import JSONObject
 from django.utils import timezone
 from rest_framework.exceptions import (
@@ -20,6 +21,7 @@ from .parser import FILE, Reject
 from .models import (
     ImportBatch as Batch,
     ImportMapping as Mapping,
+    ImportPreview as Preview,
     ImportJob as Job,
     ImportRecord as Row,
     ImportOutcome as Outcome,
@@ -38,9 +40,16 @@ class Unsupported(APIException):
     status_code, default_code = 415, "unsupported_format"
 
 
+def batch_revisions():
+    # Scopes the public If-Match version to links on this batch's owned originals,
+    # not all organization movements. The unchanged native worker revision stays independent.
+    return Batch.objects.annotate(public_revision=F("revision") + Func(
+        F("id"), function="fin56_batch_changes", output_field=BigIntegerField()))
+
+
 def find(org, pk):
     b = (
-        Batch.objects.select_related("organization", "account__currency", "actor")
+        batch_revisions().select_related("organization", "account__currency", "actor")
         .filter(organization_id=org, pk=pk)
         .first()
     )
@@ -55,7 +64,7 @@ def get_preview(b):
     )
 
 
-def serial(b):
+def batch_snapshots():
     # A READ COMMITTED poll must not combine an earlier batch status with the worker's
     # later "done" row. Fetch both in ONE MVCC snapshot, without blocking other readers.
     latest = (
@@ -70,19 +79,55 @@ def serial(b):
         )
         .values("detail")[:1]
     )
-    b = Batch.objects.annotate(job_snapshot=Subquery(latest)).get(
-        pk=b.pk, organization_id=b.organization_id
+    current_preview = Preview.objects.filter(
+        batch_id=OuterRef("pk"), organization_id=OuterRef("organization_id"), version=OuterRef("preview_revision"),
+    ).annotate(detail=JSONObject(
+        digest="digest", mapping=JSONObject(id="mapping_id", name="mapping__name", version="mapping__version", config="mapping__config"),
+    )).values("detail")[:1]
+    from apps.finance.obligation_dependencies import PAGE_SIZE, active_links
+    blocked = active_links(OuterRef("organization_id")).filter(
+        transaction__source__import_record__batch_id=OuterRef("pk"),
+        transaction__source__source_type="statement", transaction__reverses__isnull=True,
     )
-    p = get_preview(b)
+    count = blocked.order_by().values("transaction__source__import_record__batch_id").annotate(total=Count("pk")).values("total")
+    preview = blocked.order_by("pk").annotate(
+        safe_link=JSONObject(transaction_id="transaction_id", obligation_id="obligation_id", settlement_id="id")
+    ).values("safe_link")[:PAGE_SIZE + 1]
+    return batch_revisions().annotate(
+        job_snapshot=Subquery(latest), preview_snapshot=Subquery(current_preview),
+        blocker_snapshot=Case(When(error="settlement_dependency", then=ArraySubquery(preview))),
+        blocker_total=Case(When(error="settlement_dependency", then=Subquery(count[:1]))),
+    )
+
+
+def serial(b, blocker_token=None):
+    if not hasattr(b, "job_snapshot"):
+        b = batch_snapshots().get(pk=b.pk, organization_id=b.organization_id)
+    from apps.finance import obligation_dependencies as deps
+    p = b.preview_snapshot
+    extra = {}
+    context = deps.scope(b, "imports")
+    if blocker_token is not None:
+        from .tasks import rollback_dependencies
+        anchor, _ = deps.after(blocker_token, context)
+        items, meta = deps.blocker_page(rollback_dependencies(b), context, anchor=anchor)
+        extra.update(rollback_blockers=items, rollback_blockers_meta=meta)
+    elif b.blocker_snapshot is not None:
+        rows = b.blocker_snapshot
+        items = rows[:deps.PAGE_SIZE]
+        meta = deps.page_meta(context, b.blocker_total or 0, items[-1]["settlement_id"] if items else None, len(rows)>deps.PAGE_SIZE)
+        extra.update(rollback_blockers=items, rollback_blockers_meta=meta)
     return {
+        # Live authorized evidence, never a disclosure of statement contents. Only the wire preview is capped.
+        **extra,
         "id": str(b.pk),
         "account_id": str(b.account_id),
         "filename": b.filename,
         "format": b.format,
         "status": b.status,
-        "revision": b.revision,
+        "revision": b.public_revision,
         "preview_revision": b.preview_revision,
-        "digest": p.digest if p else None,
+        "digest": p["digest"] if p else None,
         "counts": b.summary,
         "structure": b.structure,
         "byte_length": b.byte_length,
@@ -92,16 +137,7 @@ def serial(b):
         "original_purged": bool(b.purged_at),
         "error": b.error,
         "job": b.job_snapshot,
-        "mapping": (
-            {
-                "id": str(p.mapping_id),
-                "name": p.mapping.name,
-                "version": p.mapping.version,
-                "config": p.mapping.config,
-            }
-            if p
-            else None
-        ),
+        "mapping": p["mapping"] if p else None,
         "coverage": "not_assessed",
     }
 
@@ -426,7 +462,7 @@ def action(user, org_id, pk, verb, data, key, tag, rid):
             from .tasks import eligible
 
             eligible(b)
-            enqueue(b, user, "rollback", {"reason": reason})
+            enqueue(b, user, "rollback", {"reason": reason, "settlement_epoch": b.public_revision - b.revision})
             revise(b, error="")
         else:
             raise ValidationError("Unsupported action.")

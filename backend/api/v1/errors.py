@@ -13,4 +13,11 @@ def handler(exc, context):
             details = []
             message = str(source[0] if isinstance(source, list) and source else source)
         response.data = {"code": code, "message": message, "request_id": str(getattr(request, "request_id", "")), "details": details}
+        # Only domain-produced, organization-scoped UUIDs; never echo request data or raw rows.
+        from apps.finance.obligation_dependencies import SettlementDependency
+        if isinstance(exc, SettlementDependency):
+            response.data["blocking_links"] = exc.blocking_links
+            response.data["blocking_links_meta"] = exc.blocking_links_meta
+            if exc.blocking_links_next:
+                response.data["blocking_links_next"] = exc.blocking_links_next
     return response

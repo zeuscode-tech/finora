@@ -24,7 +24,17 @@ def conflict(message):
     raise base.Conflict(message)
 
 
-def flags(t):
+def require_unallocated(t, component=None):
+    # Callers hold the organization's writer lock before loading these scoped facts.
+    from . import obligation_dependencies as deps
+
+    q = deps.active_links(t.organization_id, [t.pk])
+    if component is not None:
+        q = q.filter(classification_id=component.pk)
+    deps.require_clear(q, deps.scope(t, "transactions"), component.component_no if component else None)
+
+
+def legacy_flags(t):
     return (
         Transfer.objects.filter(organization_id=t.organization_id, state="matched")
         .filter(Q(from_transaction_id=t.id) | Q(to_transaction_id=t.id))
@@ -353,6 +363,8 @@ def transfer_terms(org, d):
     required = {"from_transaction_id", "to_transaction_id"}
     base.fields(d, required | {"actual_rate"}, required)
     a, b = posted(org, d["from_transaction_id"]), posted(org, d["to_transaction_id"])
+    require_unallocated(a)
+    require_unallocated(b)
     if (
         a.account_id == b.account_id
         or a.amount >= 0
@@ -363,7 +375,7 @@ def transfer_terms(org, d):
         conflict(
             "Choose separate outgoing and incoming whole transfer-classified legs."
         )
-    if flags(a) or flags(b):
+    if legacy_flags(a) or legacy_flags(b):
         conflict("A selected movement is already linked.")
     rate = None
     if a.currency_id == b.currency_id:
@@ -432,8 +444,10 @@ def refund_terms(org, d):
         or (b.amount < 0) != (k == "customer")
     ):
         conflict("Wrong refund kind, original component or cash direction.")
+    require_unallocated(a, p)
+    require_unallocated(b)
     v = tx.exact(d["amount_original_currency"], a.currency)
-    if v != abs(b.amount) or v > bal_ref(p) or flags(b):
+    if v != abs(b.amount) or v > bal_ref(p) or legacy_flags(b):
         conflict(
             "Refund already linked, exceeds remaining amount, or does not match the recorded leg."
         )

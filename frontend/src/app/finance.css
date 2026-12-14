@@ -193,3 +193,14 @@
 .fx-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:1rem;margin:1rem 0}.fx-panel details{margin-top:.8rem}.fx-panel summary{cursor:pointer;font-weight:600}.fx-panel details p{margin:.45rem 0}
 
 .import-form{display:grid;gap:1rem}.import-form label,.import-row label,.finance-dialog label{display:grid;gap:.3rem}.import-form input:not([type=checkbox]),.import-row input,.finance-dialog input:not([type=checkbox]){border:1px solid var(--border,#cbd5e1);border-radius:.5rem;padding:.55rem;background:var(--surface,#fff);color:inherit;min-width:0;max-width:100%}.import-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:.8rem}.import-row{border-top:1px solid #cbd5e1;padding:.8rem 0;overflow-wrap:anywhere}.import-form input:focus-visible,.import-row input:focus-visible{outline:2px solid #385db1}
+
+/* Commitment and allocation screens: reuse established finance tokens and native dialogs. */
+.ob-page,.ob-page .card,.ob-page .field,.ob-source,.ob-form {min-width:0;overflow-wrap:anywhere}
+.ob-page .card {scroll-margin-block:1rem}.ob-page h3{margin:.65rem 0}.ob-page a:not(.btn){color:var(--finora-brand);text-decoration:underline}
+.ob-fields,.ob-totals,.ob-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:1rem;margin:.8rem 0}
+.ob-totals article,.ob-source{border:1px solid var(--finora-border);padding:.8rem;border-radius:.55rem}
+.ob-facts dd,.ob-totals dd{font-variant-numeric:tabular-nums;font-weight:600;margin:0 0 .35rem}.ob-facts dt,.ob-totals dt,.ob-register small{color:var(--finora-muted);font-size:.85rem}
+.ob-form,.ob-source{display:grid;gap:.6rem}.ob-form{max-width:900px}.ob-form .btn{justify-self:start}.ob-form fieldset{padding:1rem;border:1px solid var(--finora-border)}
+.ob-register{list-style:none;padding:0}.ob-register li{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr));gap:.65rem;padding:.9rem 0;border-top:1px solid var(--finora-border)}
+.ob-register small,.ob-source span,.ob-source small{display:block}.ob-event{border-top:1px solid var(--finora-border);padding:.8rem 0}.ob-page summary{cursor:pointer}.ob-page details+.actions{margin-top:1rem}
+@media(max-width:760px){.ob-register li{grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--finora-border);border-radius:.6rem;padding:.8rem;margin:.7rem 0}.ob-register li>div:first-child{grid-column:1/-1}.ob-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.ob-page select{width:100%}}
