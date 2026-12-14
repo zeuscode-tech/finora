@@ -53,3 +53,7 @@ Design scenarios only; **none executed**. Fixture source values and expected res
 | 48 | integration contract | synthetic webhook replay/signature failure | accepted once when valid, rejected when invalid, no transaction duplication |
 
 **Release blockers:** 1–22, 27–44, 46–47 and verified end-to-end 45; import parser malicious-input suite 23–26; 48 required before 1.1. CI gate includes schema lint, migrations on clean and upgraded DB, lint/type checks, unit/API tests, tenant security suite, deterministic fixture assertions. Finite independent fixture verification and qualified finance professional sign-off are required before paid pilot. Recovery requires actual restore drill, not just backup configured. Performance targets from 07 measured with 20k-row fixture; no claimed results yet.
+
+### Stage 05.7 execution evidence
+
+The numbered cases above are the original design inventory. [Stage 05.7 test record](../56_Stage_05_7_Test_Report.md) and [whole-core QA](../58_Stage_05_Financial_Core_Final_QA.md) distinguish implemented, actually executed and future checks. Maintain all ten prior Actions jobs, add a separately isolated reconciliation-browser job, and verify both the final PR revision and a distinct main push. Only actual private MinIO authenticated encrypted read/write and anonymous HTTP denial satisfy storage acceptance; a local alternative is rehearsal evidence only.

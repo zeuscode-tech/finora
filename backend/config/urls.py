@@ -9,6 +9,7 @@ from apps.accounts import views as accounts
 from apps.finance import views as finance
 from apps.finance import relationship_views as rel
 from apps.finance import obligation_views as ob
+from apps.finance import rec_views as rec
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -16,6 +17,12 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/reconciliations", rec.Register.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reconciliations/preview", rec.Preview.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reconciliations/coverage", rec.Coverage.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reconciliations/<uuid:pk>", rec.Detail.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reconciliations/<uuid:pk>/evidence", rec.Evidence.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reconciliations/<uuid:pk>/review", rec.Review.as_view()),
     path("api/v1/organizations/<uuid:org_id>/imports",imp.Imports.as_view()),
     path("api/v1/organizations/<uuid:org_id>/import-mappings",imp.Templates.as_view()),
     path("api/v1/organizations/<uuid:org_id>/imports/<uuid:pk>",imp.Import.as_view()),

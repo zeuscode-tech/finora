@@ -27,6 +27,7 @@ export type Observation = Stock & {
   account_id: string;
   as_of: string;
   source_kind: 'manual';
+  version?: number;
 };
 export type Currencies = { code: string; minor_units: number }[];
 export type List = {

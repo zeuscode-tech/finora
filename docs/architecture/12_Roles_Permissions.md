@@ -25,3 +25,7 @@ Owner creates an invitation for editor/viewer; token stored hashed, email exact 
 ### Stage 05.6 qualification
 
 Within verified membership, Owner/Editor may create commitments, change due date, attach/release or cancel under the financial guards. Viewer may read scoped current or historical data only. No new export or payment authority. Owner-only statement compensation retains reauthentication, whole-batch and worker-time dependency checks. [Details and limits](../53_Obligations_And_Settlements_Specification.md); [ADR 0010](../adr/0010-obligations-settlements.md).
+
+### Stage 05.7 reconciliation policy
+
+Authorized Owner and Editor may record a scoped, independent observation and a reasoned coverage declaration, save a period check and confirm a fresh matched/attested decision. Viewer may read scoped checks and bounded historical evidence, including archived-account history, but may not mutate it. Access is checked on every operation including idempotent replay; the original decision never grants access. Reconciliation does not grant the right to post a balancing transaction, edit cash facts, upload/export report data or operate a bank account. See [reconciliation evidence](../57_Reconciliation_And_Coverage_Specification.md).

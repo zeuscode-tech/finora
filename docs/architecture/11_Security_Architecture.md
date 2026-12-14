@@ -32,3 +32,9 @@ Independent cross-org tests for every object and async export; restore drill; se
 
 ### Implemented Stage 05.5 amendment
 Only scoped normalized evidence is exposed. Raw rows and originals have authenticated encryption and separate bounded lifetimes. Parse in a no-network Linux subprocess, authorize at upload and worker commit, require owner password for rollback. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+### Stage 05.7 reconciliation policy
+
+Reconciliation creates normalized evidence, not raw financial storage. Secure the exact same tenant/account/currency at the write and query boundaries; use stable normalized references instead of statement bytes. A review must revalidate current membership and evidence under the organization lock. Financial evidence, operator assertions and audit are append-only and transactionally consistent; the digest helps detect inconsistency but is not legal certification or hardware-backed attestation. Evidence pages are bounded and their continuation context is signed.
+
+An authorized reconciliation writer builds the normalized posting/lifecycle population once in a PostgreSQL transaction-local temporary relation, under the established organization lock. Stale/rejected commands leave no permanent pins; the successful insert consumes the same materialized facts and immediately drops the relation. PostgreSQL also drops it on commit and rolls it back on failure. The database role needs TEMP on its own database; this is not a reason to grant elevated roles. No customer document bytes belong in that relation or in CI logs. The public CI retains synthetic PNGs and narrowly scoped manifests, not service dumps or browser traces; the test database preflights SQL/error logging policy before it loads fixtures.

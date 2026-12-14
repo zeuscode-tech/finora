@@ -37,9 +37,10 @@ django.setup()
 from django.core.management import call_command
 from django.db import connection, DatabaseError
 from django.db.migrations.recorder import MigrationRecorder
+from django.db.migrations.executor import MigrationExecutor
 from apps.identity.models import User
 from apps.organizations.models import Organization
-from apps.accounts.models import FinancialAccount, AccountBalanceSnapshot, OpeningBalance
+from apps.accounts.models import FinancialAccount, OpeningBalance
 from apps.ingestion.models import (Transaction, TransactionSource, ImportBatch, ImportJob,
     ImportPreview, ImportRecord, ImportOutcome, ImportMapping)
 from apps.finance.models import TransactionClassification, Transfer, Refund, Loan
@@ -128,7 +129,11 @@ def seed_from_frozen_commit():
 def financial_evidence():
     # Includes all persisted columns of the preexisting financial facts, exact
     # Decimals, account/opening/observation timestamps and all lineage IDs.
-    tables = (FinancialAccount, OpeningBalance, AccountBalanceSnapshot, TransactionSource,
+    # The 05.7 correction lineage adds snapshot fields. Preserve this exercise's
+    # complete 05.5 snapshot columns even while running under the latest code.
+    historical = MigrationExecutor(connection).loader.project_state([OLD]).apps
+    snapshots = historical.get_model("accounts", "AccountBalanceSnapshot")
+    tables = (FinancialAccount, OpeningBalance, snapshots, TransactionSource,
               Transaction, TransactionClassification, Transfer, Refund, Loan,
               ExchangeRateSnapshot, ImportBatch, ImportMapping, ImportPreview,
               ImportRecord, ImportOutcome, ImportJob)
@@ -157,7 +162,9 @@ def previous():
 
 
 def current():
-    call_command("migrate", verbosity=0, interactive=False)
+    # Exercise exactly the released 05.6 protections. Later versions would be
+    # removed first on reverse, before the 05.6 guard can reject the downgrade.
+    call_command("migrate", "finance", "0008_settlement_dependencies", verbosity=0, interactive=False)
     assert ("finance", "0008_settlement_dependencies") in migration_records()
 
 
