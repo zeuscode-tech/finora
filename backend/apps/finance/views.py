@@ -19,7 +19,7 @@ class Transactions(PrivateView):
 
 class Transaction(PrivateView):
     def get(self, r, org_id, pk):
-        return with_revision(s.read(r.user, org_id, pk))
+        return with_revision(s.read(r.user, org_id, pk, r.query_params))
 
 
 class Classify(PrivateView):

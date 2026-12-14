@@ -112,6 +112,7 @@ def txquery(org, detail=True):
     q = q.annotate(
         public_revision=F("revision")
         + Func(F("id"), function="fin53_rel_changes", output_field=BigIntegerField())
+        + Func(F("id"), function="fin56_link_changes", output_field=BigIntegerField())
         + Coalesce(ExchangeRateSnapshot.objects.filter(transaction_id=OuterRef("pk")).order_by("-revision").values("revision")[:1],1) - 1
     )
     if detail:
@@ -151,7 +152,7 @@ def component(p, units):
     return c
 
 
-def serialized(t, details=False):
+def serialized(t, details=False, *, link_token=None):
     units = t.currency.minor_units
     if hasattr(t, "has_unknown"):
         kinds = set()
@@ -221,14 +222,24 @@ def serialized(t, details=False):
 
         out.update(detail_fields(t))
         from apps.fx.services import facts
+        from .obligation_dependencies import payment_fields
         out["valuation"] = facts(t)
+        out.update(payment_fields(t, out["valuation"], link_token))
+        # A partial payment allocation protects its whole original *component*
+        # from refund attribution; other split components remain independently usable.
+        allocated = {r["component_no"] for r in out["settlement_components"] if Decimal(r["allocated_native"]) > 0}
+        out["refundable_components"] = [c for c in out["refundable_components"] if c["component_no"] not in allocated]
         out["voided_at"] = t.voided_at.isoformat() if t.voided_at else None
     return out
 
 
-def read(user, org, pk):
-    membership(user, org)
-    return serialized(scoped(org, pk), True)
+@db.atomic
+def read(user, org, pk, params=None):
+    from .obligation_dependencies import read_token
+    from .obligation_reads import authorized_org
+
+    authorized_org(user, org)
+    return serialized(scoped(org, pk), True, link_token=read_token(params, "transactions"))
 
 
 def post_records(
@@ -383,7 +394,8 @@ def classify(user, org_id, pk, data, etag, key, request_id):
             raise base.Conflict("Only posted original events are classifiable.")
         from . import relationships as rel
 
-        if rel.flags(t):
+        rel.require_unallocated(t)
+        if rel.legacy_flags(t):
             raise base.Conflict(
                 "Unlink confirmed relationships before reclassifying this movement."
             )
@@ -493,9 +505,10 @@ def void(user, org_id, pk, data, etag, key, request_id):
             raise base.Conflict(
                 "Only original posted manual events can be voided once."
             )
-        from .relationships import flags
+        from .relationships import legacy_flags, require_unallocated
 
-        if flags(t) or any(
+        require_unallocated(t)
+        if legacy_flags(t) or any(
             p.loan_id and p.revision == t.current_revision for p in t.parts
         ):
             raise base.Conflict(
@@ -621,8 +634,11 @@ def edit_category(user, org_id, pk, data, etag, rid):
     return category_data(c)
 
 
+@db.atomic
 def listing(user, org_id, query):
-    org = membership(user, org_id).organization
+    from .obligation_reads import authorized_org
+
+    org = authorized_org(user, org_id)
     if set(query) - {
         "from",
         "to_exclusive",
@@ -654,8 +670,12 @@ def listing(user, org_id, query):
             revision=OuterRef("current_revision"),
             kind=kind,
         )
-        if not purpose.endswith("_original"):
+        from .obligation_dependencies import active_links
+        if purpose.endswith("_original"):
+            parts = parts.exclude(Exists(active_links(org.id).filter(classification_id=OuterRef("pk"))))
+        else:
             parts = parts.filter(amount=F("transaction__amount"))
+            q = q.exclude(Exists(active_links(org.id).filter(transaction_id=OuterRef("pk"))))
         q = q.filter(
             Exists(parts),
             status="posted",

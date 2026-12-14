@@ -50,9 +50,12 @@ class UploadLimiter(FileUploadHandler):
 class Imports(PrivateView):
     parser_classes = [MultiPartParser]
 
+    @transaction.atomic
     def get(self, r, org_id):
-        o = membership(r.user, org_id).organization
-        q = Batch.objects.filter(organization=o)
+        from apps.finance.obligation_reads import authorized_org
+
+        o = authorized_org(r.user, org_id)
+        q = svc.batch_snapshots().filter(organization=o)
         if set(r.query_params) - {
             "account_id",
             "status",
@@ -108,9 +111,13 @@ class Imports(PrivateView):
 
 
 class Import(PrivateView):
+    @transaction.atomic
     def get(self, r, org_id, pk):
-        membership(r.user, org_id)
-        return with_revision(svc.serial(svc.find(org_id, pk)))
+        from apps.finance.obligation_reads import authorized_org
+
+        from apps.finance.obligation_dependencies import read_token
+        authorized_org(r.user, org_id)
+        return with_revision(svc.serial(svc.find(org_id, pk), read_token(r.query_params, "imports")))
 
 
 class ImportAction(PrivateView):

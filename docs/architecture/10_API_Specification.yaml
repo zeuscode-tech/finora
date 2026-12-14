@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.6
+  version: 1.0.7
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -1318,6 +1318,13 @@ paths:
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
+      - name: obligation_links_cursor
+        in: query
+        description: >-
+          Opaque signed UUID keyset for this resource's active settlement dependencies. Omit for the first page.
+          A malformed or wrong resource cursor returns 400; a prior resource revision returns 412. Reload before continuing.
+          The cursor changes displayed evidence, never protection, amounts or capacity.
+        schema: {type: string, minLength: 1, maxLength: 1024}
   /organizations/{orgId}/transactions/{id}/classifications:
     post:
       tags:
@@ -1913,19 +1920,85 @@ paths:
   /organizations/{orgId}/obligations:
     get:
       tags:
-      - obligations
-      summary: List commitments
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+        - obligations
+      summary: List receivables and payables
+      description: Tenant-scoped and private/no-store. Signed UUID keyset pins knowledge time and filters; grouped native
+        totals precede pagination and exclude cancelled face/outstanding. No currency conversion.
       operationId: get_organizations_orgId_obligations
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Inclusive due date; excludes null dates.
+        - name: to_exclusive
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Exclusive due date; excludes null dates.
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - receivable
+              - payable
+          description: Commitment direction.
+        - name: currency
+          in: query
+          schema:
+            type: string
+            pattern: ^[A-Z]{3}$
+          description: Native obligation currency.
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - open
+              - partially_settled
+              - settled
+              - cancelled
+          description: Lifecycle at this cutoff.
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+          description: Due strictly earlier than business day with positive active outstanding.
+        - name: search
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+          description: Case-insensitive counterparty substring.
+        - name: as_of
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 'Inclusive posting business date. When omitted, cash evidence is cut off at the known_at instant and overdue uses the commitment''s frozen timezone.'
+        - name: known_at
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive knowledge-time cutoff with explicit offset, not future. Defaults to now; returned for
+            repeatability.
       responses:
         '200':
-          description: Success
+          description: Authorized read at requested cutoffs.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/ObligationPage'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -1934,39 +2007,27 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: cursor
-        in: query
-        schema: *id012
-      - name: limit
-        in: query
-        schema: *id013
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
-      - name: direction
-        in: query
-        schema:
-          type: string
-      - name: status
-        in: query
-        schema:
-          type: string
     post:
       tags:
-      - obligations
-      summary: Create commitment
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+        - obligations
+      summary: Record an unpaid commitment
+      description: Session, CSRF and active Editor/Owner required. All writes are reasoned where applicable and idempotent.
+        Exact replay returns the current authorized projection of the original record, even after the short receipt expires;
+        changed identity payload conflicts. No new cash posting.
       operationId: post_organizations_orgId_obligations
       x-required-permission: editor
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Idempotency'
       responses:
         '201':
-          description: Success
+          description: Authorized result; current projection on replay.
+          headers:
+            ETag:
+              description: Quoted current obligation revision. Historical reads use a weak tag unusable for writes.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1979,44 +2040,54 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Idempotency'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                direction:
-                  type: string
-                  enum:
-                  - receivable
-                  - payable
-                counterparty:
-                  type: string
-                currency: *id010
-                total_amount: *id016
-                due_on: *id009
-              required:
-              - direction
-              - counterparty
-              - currency
-              - total_amount
+              $ref: '#/components/schemas/ObligationCreation'
   /organizations/{orgId}/obligations/{id}:
     get:
       tags:
-      - obligations
-      summary: Commitment with settlements
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+        - obligations
+      summary: Read commitment, immutable history and pinned evidence
+      description: Tenant-scoped. Positive outstanding is not cash. Rendering a cancelled commitment returns null outstanding,
+        not a payment. Explicit historic views cannot be used as edit preconditions.
       operationId: get_organizations_orgId_obligations_id
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Id'
+        - name: as_of
+          in: query
+          schema:
+            type: string
+            format: date
+          description: 'Inclusive posting business date. When omitted, cash evidence is cut off at the known_at instant and overdue uses the commitment''s frozen timezone.'
+        - name: known_at
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Inclusive knowledge-time cutoff with explicit offset, not future. Defaults to now; returned for
+            repeatability.
+        - name: history_limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+          description: Events per page, newest revision first. Only the distinct settlements linked by this page are embedded.
+        - name: history_cursor
+          in: query
+          schema: {type: string, minLength: 1, maxLength: 1600}
+          description: Follow history_meta.next_cursor until absent. Replays the same knowledge time and economic cutoff.
       responses:
         '200':
-          description: Success
+          description: Authorized read at requested cutoffs.
+          headers:
+            ETag:
+              description: Quoted current obligation revision. Historical reads use a weak tag unusable for writes.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2029,20 +2100,29 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Id'
     patch:
       tags:
-      - obligations
-      summary: Edit due date or cancel unallocated commitment
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+        - obligations
+      summary: Correct the due date or cancel; never delete
+      description: Session, CSRF and active Editor/Owner required. All writes are reasoned where applicable and idempotent.
+        Exact replay returns the current authorized projection of the original record, even after the short receipt expires;
+        changed identity payload conflicts. No new cash posting.
       operationId: patch_organizations_orgId_obligations_id
       x-required-permission: editor
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/Idempotency'
       responses:
         '200':
-          description: Success
+          description: Authorized result; current projection on replay.
+          headers:
+            ETag:
+              description: Quoted current obligation revision. Historical reads use a weak tag unusable for writes.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2055,42 +2135,40 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                due_on: *id009
-                status:
-                  type: string
-                  enum:
-                  - cancelled
-              required:
-              - due_on
-              - status
+              $ref: '#/components/schemas/ObligationCorrection'
   /organizations/{orgId}/obligations/{id}/settlements:
     post:
       tags:
-      - obligations
-      summary: Link partial or full settlement
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
+        - obligations
+      summary: Allocate an existing classified payment component
+      description: Session, CSRF and active Editor/Owner required. All writes are reasoned where applicable and idempotent.
+        Exact replay returns the current authorized projection of the original record, even after the short receipt expires;
+        changed identity payload conflicts. No new cash posting.
       operationId: post_organizations_orgId_obligations_id_settlements
       x-required-permission: editor
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/Idempotency'
       responses:
         '201':
-          description: Success
+          description: Authorized result; current projection on replay.
+          headers:
+            ETag:
+              description: Quoted current obligation revision. Historical reads use a weak tag unusable for writes.
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Settlement'
+                $ref: '#/components/schemas/ObligationSettlementResult'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2099,43 +2177,46 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/Idempotency'
-      - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                transaction_id: *id014
-                classification_revision:
-                  type: integer
-                classification_component_no:
-                  type: integer
-                amount_obligation_currency: *id016
-                actual_rate: *id016
-              required:
-              - transaction_id
-              - classification_revision
-              - classification_component_no
-              - amount_obligation_currency
-  /organizations/{orgId}/settlements/{id}:
-    delete:
+              $ref: '#/components/schemas/ObligationSettlementAttach'
+  /organizations/{orgId}/obligations/{id}/settlements/{settlementId}/release:
+    post:
       tags:
-      - obligations
-      summary: Reverse allocation with audit event
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
-      operationId: delete_organizations_orgId_settlements_id
+        - obligations
+      summary: Release an allocation with a reason; never refund the payment
+      description: Session, CSRF and active Editor/Owner required. All writes are reasoned where applicable and idempotent.
+        Exact replay returns the current authorized projection of the original record, even after the short receipt expires;
+        changed identity payload conflicts. No new cash posting.
+      operationId: post_organizations_orgId_obligations_id_settlements_settlementId_release
       x-required-permission: editor
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: org-id + active membership + scoped evidence, repeated under write lock
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/Id'
+        - name: settlementId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/Idempotency'
       responses:
-        '204':
-          description: No content
+        '200':
+          description: Authorized result; current projection on replay.
+          headers:
+            ETag:
+              description: Quoted current obligation revision. Historical reads use a weak tag unusable for writes.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObligationSettlementResult'
         '400': *id001
         '401': *id002
         '403': *id003
@@ -2144,10 +2225,12 @@ paths:
         '412': *id006
         '422': *id007
         '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ObligationSettlementRelease'
   /organizations/{orgId}/import-mappings:
     get:
       tags:
@@ -2332,6 +2415,13 @@ paths:
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
+      - name: rollback_blockers_cursor
+        in: query
+        description: >-
+          Opaque signed UUID keyset for this resource's active settlement dependencies. Omit for the first page.
+          A malformed or wrong resource cursor returns 400; a prior resource revision returns 412. Reload before continuing.
+          An authorized continuation includes live blockers even before a worker has recorded a failed rollback.
+        schema: {type: string, minLength: 1, maxLength: 1024}
   /organizations/{orgId}/imports/{id}/preview:
     post:
       tags:
@@ -3109,7 +3199,22 @@ components:
     Error:
       type: object
       additionalProperties: false
+      dependentRequired:
+        blocking_links: [blocking_links_meta]
+        blocking_links_meta: [blocking_links]
+        blocking_links_next: [blocking_links, blocking_links_meta]
+      allOf:
+      - if: {required: [blocking_links_meta], properties: {blocking_links_meta: {properties: {has_more: {const: true}}}}}
+        then: {required: [blocking_links_next]}
+        else: {not: {required: [blocking_links_next]}}
       properties:
+        blocking_links: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/SettlementBlocker'}}
+        blocking_links_meta: {$ref: '#/components/schemas/SettlementLinkPageMeta'}
+        blocking_links_next:
+          type: string
+          maxLength: 1280
+          description: Relative URL on this tenant's transaction or import detail route; present only when more dependencies exist.
+          pattern: '^/api/v1/organizations/[A-Fa-f0-9-]{36}/(?:transactions/[A-Fa-f0-9-]{36}\?obligation_links_cursor=|imports/[A-Fa-f0-9-]{36}\?rollback_blockers_cursor=)[A-Za-z0-9._~%=-]+$'
         code:
           type: string
         message:
@@ -3909,7 +4014,8 @@ components:
       - kind
       - amount
       - remaining
-    Obligation:
+    # Stage 06 report projection is intentionally unchanged from v1.0.6.
+    PlannedReportCommitment:
       type: object
       additionalProperties: false
       properties:
@@ -3939,24 +4045,302 @@ components:
       - total_amount
       - outstanding_amount
       - status
+    ObligationPositiveAmount:
+      type: string
+      pattern: ^(?=[0-9.]*[1-9])[0-9]{1,16}(\.[0-9]{1,8})?(?![\s\S])
+      description: Strictly positive decimal string. Up to the native currency exponent; no rounding on input.
+    ObligationActualRate:
+      type: string
+      pattern: ^(?=[0-9.]*[1-9])[0-9]{1,16}(\.[0-9]{1,14})?(?![\s\S])
+      description: 'Positive actual execution rate: obligation currency units per one native unit. Not a reference quote.'
+    ObligationMagnitude: {type: string, pattern: '^[0-9]{1,16}(\.[0-9]{1,8})?(?![\s\S])'}
+    ObligationGroupedMagnitude: {type: string, pattern: '^[0-9]+(\.[0-9]{1,8})?(?![\s\S])'}
+    ObligationSignedAmount: {type: string, pattern: '^-?[0-9]{1,16}(\.[0-9]{1,8})?(?![\s\S])'}
+    ObligationSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        direction: {type: string, enum: [receivable, payable]}
+        counterparty: {type: string, minLength: 1, maxLength: 160}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        total_amount: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        settled_amount: {$ref: '#/components/schemas/ObligationMagnitude'}
+        outstanding_amount: {anyOf: [{$ref: '#/components/schemas/ObligationMagnitude'}, {type: 'null'}]}
+        issued_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        due_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        description: {type: string, minLength: 0, maxLength: 500}
+        status: {type: string, enum: [open, partially_settled, settled, cancelled]}
+        overdue: {type: boolean}
+        revision: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        creation_timezone: {type: string, minLength: 1, maxLength: 64}
+        creation_date: {type: string, format: date}
+        author_id: {type: string, format: uuid}
+        minor_units: {type: integer, minimum: 0, maximum: 8}
+      required: [id, direction, counterparty, currency, total_amount, settled_amount, outstanding_amount, issued_on, due_on,
+        description, status, overdue, revision, created_at, creation_timezone, creation_date, author_id, minor_units]
+    ObligationEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [created, due_changed, cancelled, attached, released]}
+        revision: {type: integer, minimum: 1}
+        recorded_at: {type: string, format: date-time}
+        effective_on: {type: string, format: date}
+        due_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        reason: {type: string, minLength: 0, maxLength: 500}
+        author_id: {type: string, format: uuid}
+        settlement_id: {anyOf: [{type: string, format: uuid}, {type: 'null'}]}
+        reviewed_classification_revision: {anyOf: [{type: integer, minimum: 1}, {type: 'null'}]}
+        reviewed_valuation_revision: {anyOf: [{type: integer, minimum: 1}, {type: 'null'}]}
+      required: [kind, revision, recorded_at, effective_on, due_on, reason, author_id, settlement_id, reviewed_classification_revision,
+        reviewed_valuation_revision]
+    Obligation:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        direction: {type: string, enum: [receivable, payable]}
+        counterparty: {type: string, minLength: 1, maxLength: 160}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        total_amount: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        settled_amount: {$ref: '#/components/schemas/ObligationMagnitude'}
+        outstanding_amount: {anyOf: [{$ref: '#/components/schemas/ObligationMagnitude'}, {type: 'null'}]}
+        issued_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        due_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        description: {type: string, minLength: 0, maxLength: 500}
+        status: {type: string, enum: [open, partially_settled, settled, cancelled]}
+        overdue: {type: boolean}
+        revision: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        creation_timezone: {type: string, minLength: 1, maxLength: 64}
+        creation_date: {type: string, format: date}
+        author_id: {type: string, format: uuid}
+        minor_units: {type: integer, minimum: 0, maximum: 8}
+        as_of: {type: string, format: date}
+        known_at: {type: string, format: date-time}
+        history: {type: array, items: {$ref: '#/components/schemas/ObligationEvent'}}
+        settlements: {type: array, items: {$ref: '#/components/schemas/Settlement'}}
+        history_meta:
+          type: object
+          additionalProperties: false
+          properties: {limit: {type: integer, minimum: 1, maximum: 100}, next_cursor: {type: string, maxLength: 1600}}
+          required: [limit]
+      required: [id, direction, counterparty, currency, total_amount, settled_amount, outstanding_amount, issued_on, due_on,
+        description, status, overdue, revision, created_at, creation_timezone, creation_date, author_id, minor_units, as_of,
+        known_at, history, settlements, history_meta]
+    ObligationPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ObligationSummary'}}
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            as_of: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+            known_at: {type: string, format: date-time}
+            next_cursor: {type: string, minLength: 1, maxLength: 1600}
+          required: [as_of, known_at]
+        totals:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              direction: {type: string, enum: [receivable, payable]}
+              currency: {type: string, pattern: '^[A-Z]{3}$'}
+              count: {type: integer, minimum: 0}
+              face_amount: {$ref: '#/components/schemas/ObligationGroupedMagnitude'}
+              settled_amount: {$ref: '#/components/schemas/ObligationGroupedMagnitude'}
+              outstanding_amount: {$ref: '#/components/schemas/ObligationGroupedMagnitude'}
+            required: [direction, currency, count, face_amount, settled_amount, outstanding_amount]
+      required: [items, meta, totals]
     Settlement:
       type: object
       additionalProperties: false
       properties:
-        id: *id014
-        obligation_id: *id014
-        transaction_id: *id014
-        classification_revision:
-          type: integer
-        classification_component_no:
-          type: integer
-        amount_obligation_currency: *id016
-        actual_rate: *id016
-      required:
-      - id
-      - obligation_id
-      - transaction_id
-      - amount_obligation_currency
+        id: {type: string, format: uuid}
+        obligation_id: {type: string, format: uuid}
+        transaction_id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        source:
+          type: object
+          additionalProperties: false
+          properties:
+            id: {type: string, format: uuid}
+            type: {type: string, enum: [manual, statement]}
+            import_lineage:
+              anyOf:
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    batch_id: {type: string, format: uuid}
+                    row: {type: integer, minimum: 1}
+                    worksheet: {type: string}
+                    record_id: {type: string, format: uuid}
+                    row_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+                    preview_revision: {type: integer, minimum: 1}
+                  required: [batch_id, row, worksheet, record_id, row_hash, preview_revision]
+                - {type: 'null'}
+          required: [id, type, import_lineage]
+        classification_revision: {type: integer, minimum: 1}
+        classification_component_no: {type: integer, minimum: 1}
+        classification_kind: {type: string, enum: [operating_revenue, operating_expense, asset_purchase]}
+        valuation_revision: {type: integer, minimum: 1}
+        valuation:
+          type: object
+          additionalProperties: false
+          properties:
+            id: {type: string, format: uuid}
+            revision: {type: integer, minimum: 1}
+            kind: {type: string, enum: [identity, missing, actual, reference, manual]}
+            base_currency: {type: string, pattern: '^[A-Z]{3}$'}
+            base_amount: {anyOf: [{$ref: '#/components/schemas/ObligationSignedAmount'}, {type: 'null'}]}
+            unavailable_reason: {anyOf: [{type: string}, {type: 'null'}]}
+          required: [id, revision, kind, base_currency, base_amount, unavailable_reason]
+        effective_at: {type: string, format: date-time}
+        business_date: {type: string, format: date}
+        business_timezone: {type: string}
+        native_currency: {type: string, pattern: '^[A-Z]{3}$'}
+        obligation_currency: {type: string, pattern: '^[A-Z]{3}$'}
+        amount_native: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        amount_obligation_currency: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        component_available_native: {$ref: '#/components/schemas/ObligationMagnitude'}
+        execution_kind: {type: string, enum: [identity, user_actual]}
+        actual_rate: {anyOf: [{$ref: '#/components/schemas/ObligationActualRate'}, {type: 'null'}]}
+        execution_reason: {anyOf: [{type: string, minLength: 0, maxLength: 500}, {type: 'null'}]}
+        execution_reference: {anyOf: [{type: string, minLength: 0, maxLength: 160}, {type: 'null'}]}
+        execution_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        state: {type: string, enum: [active, released]}
+        created_at: {type: string, format: date-time}
+        author_id: {type: string, format: uuid}
+        released_at: {anyOf: [{type: string, format: date-time}, {type: 'null'}]}
+        release_reason: {anyOf: [{type: string, minLength: 0, maxLength: 500}, {type: 'null'}]}
+        released_by: {anyOf: [{type: string, format: uuid}, {type: 'null'}]}
+      required: [id, obligation_id, transaction_id, account_id, source_id, source, classification_revision, classification_component_no,
+        classification_kind, valuation_revision, valuation, effective_at, business_date, business_timezone, native_currency,
+        obligation_currency, amount_native, amount_obligation_currency, component_available_native, execution_kind, actual_rate,
+        execution_reason, execution_reference, execution_on, state, created_at, author_id, released_at, release_reason, released_by]
+    ObligationCreation:
+      type: object
+      additionalProperties: false
+      properties:
+        direction: {type: string, enum: [receivable, payable]}
+        counterparty: {type: string, minLength: 1, maxLength: 160}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        total_amount: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        issued_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        due_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+        description: {anyOf: [{type: string, minLength: 0, maxLength: 500}, {type: 'null'}]}
+        event_id: {type: string, format: uuid}
+      required: [direction, counterparty, currency, total_amount]
+    ObligationCorrection:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            due_on: {anyOf: [{type: string, format: date}, {type: 'null'}]}
+            reason: {type: string, minLength: 1, maxLength: 500}
+            event_id: {type: string, format: uuid}
+          required: [due_on, reason]
+        - type: object
+          additionalProperties: false
+          properties:
+            status: {const: cancelled}
+            reason: {type: string, minLength: 1, maxLength: 500}
+            event_id: {type: string, format: uuid}
+          required: [status, reason]
+    ObligationSettlementAttach:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            transaction_id: {type: string, format: uuid}
+            classification_component_no: {type: integer, minimum: 1}
+            classification_revision: {type: integer, minimum: 1}
+            valuation_revision: {anyOf: [{type: integer, minimum: 1}, {type: 'null'}]}
+            amount_native: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+            amount_obligation_currency: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+            event_id: {type: string, format: uuid}
+            reason: {type: string, minLength: 1, maxLength: 500}
+          required: [transaction_id, classification_component_no, classification_revision, valuation_revision, amount_native,
+            amount_obligation_currency]
+        - type: object
+          additionalProperties: false
+          properties:
+            transaction_id: {type: string, format: uuid}
+            classification_component_no: {type: integer, minimum: 1}
+            classification_revision: {type: integer, minimum: 1}
+            valuation_revision: {anyOf: [{type: integer, minimum: 1}, {type: 'null'}]}
+            amount_native: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+            amount_obligation_currency: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+            event_id: {type: string, format: uuid}
+            reason: {type: string, minLength: 1, maxLength: 500}
+            actual_rate: {$ref: '#/components/schemas/ObligationActualRate'}
+            execution_reason: {type: string, minLength: 1, maxLength: 500}
+            execution_reference: {type: string, minLength: 1, maxLength: 160}
+            execution_on: {type: string, format: date}
+          required: [transaction_id, classification_component_no, classification_revision, valuation_revision, amount_native,
+            amount_obligation_currency, actual_rate, execution_reason, execution_reference, execution_on]
+    ObligationSettlementRelease:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+        event_id: {type: string, format: uuid}
+        classification_revision: {type: integer, minimum: 1}
+        valuation_revision: {anyOf: [{type: integer, minimum: 1}, {type: 'null'}]}
+      required: [reason, classification_revision, valuation_revision]
+    ObligationSettlementResult:
+      type: object
+      additionalProperties: false
+      properties: {obligation: {$ref: '#/components/schemas/Obligation'}, settlement: {$ref: '#/components/schemas/Settlement'}}
+      required: [obligation, settlement]
+    ObligationLink:
+      type: object
+      additionalProperties: false
+      properties:
+        obligation_id: {type: string, format: uuid}
+        settlement_id: {type: string, format: uuid}
+        amount_native: {$ref: '#/components/schemas/ObligationPositiveAmount'}
+        component_no: {type: integer, minimum: 1}
+      required: [obligation_id, settlement_id, amount_native, component_no]
+    SettlementComponent:
+      type: object
+      additionalProperties: false
+      properties:
+        component_no: {type: integer, minimum: 1}
+        classification_revision: {type: integer, minimum: 1}
+        kind: {type: string}
+        amount: {$ref: '#/components/schemas/ObligationSignedAmount'}
+        allocated_native: {$ref: '#/components/schemas/ObligationMagnitude'}
+        available_native: {$ref: '#/components/schemas/ObligationMagnitude'}
+        eligible: {type: boolean}
+        reason: {anyOf: [{type: string}, {type: 'null'}]}
+      required: [component_no, classification_revision, kind, amount, allocated_native, available_native, eligible, reason]
+    SettlementLinkPageMeta:
+      type: object
+      additionalProperties: false
+      description: Total qualifying active allocations at the current resource revision, not a monetary value or page count.
+      required: [total, has_more]
+      properties:
+        total: {type: integer, minimum: 0}
+        has_more: {type: boolean}
+        next_cursor: {type: string, minLength: 1, maxLength: 1024}
+      if: {properties: {has_more: {const: true}}}
+      then: {required: [next_cursor]}
+      else: {not: {required: [next_cursor]}}
+    SettlementBlocker:
+      type: object
+      additionalProperties: false
+      properties:
+        transaction_id: {type: string, format: uuid}
+        obligation_id: {type: string, format: uuid}
+        settlement_id: {type: string, format: uuid}
+      required: [transaction_id, obligation_id, settlement_id]
     StatementMappingConfig:
       {"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"columns":{"type":"object","additionalProperties":false,"properties":{"date":{"type":"integer","minimum":0,"maximum":19},"description":{"type":"integer","minimum":0,"maximum":19},"amount":{"type":"integer","minimum":0,"maximum":19},"debit":{"type":"integer","minimum":0,"maximum":19},"credit":{"type":"integer","minimum":0,"maximum":19},"counterparty":{"type":"integer","minimum":0,"maximum":19},"currency":{"type":"integer","minimum":0,"maximum":19},"external_id":{"type":"integer","minimum":0,"maximum":19},"row_type":{"type":"integer","minimum":0,"maximum":19}},"required":["date","description"],"oneOf":[{"required":["amount"],"not":{"anyOf":[{"required":["debit"]},{"required":["credit"]}]}},{"required":["debit","credit"],"not":{"required":["amount"]}}]},"timezone":{"type":"string"},"encoding":{"type":"string","enum":["utf-8","utf-8-sig"]},"header":{"type":"integer","minimum":1,"maximum":20},"delimiter":{"type":"string","enum":[",",";","\t"]},"sheet":{"type":"string"},"sign":{"type":"string","enum":["normal","inverted"]},"date_format":{"type":"string","enum":["iso_date","day_first","month_first","local_datetime","offset"]},"decimal":{"type":"string","enum":[".",","]},"grouping":{"type":"string","enum":["",".",","," "]},"scheme":{"type":"string"},"assume_currency":{"type":"boolean"}},"required":["columns","timezone"]}
     ImportCounts:
@@ -3968,7 +4352,7 @@ components:
     ImportMappingPage:
       {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/Mapping"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["items","meta"]}
     ImportBatch:
-      {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"account_id":{"type":"string","format":"uuid"},"filename":{"type":"string"},"format":{"type":"string","enum":["csv","xlsx"]},"status":{"type":"string","enum":["uploaded","previewed","confirmed","processing","completed","completed_with_errors","failed","rolled_back"]},"revision":{"type":"integer","minimum":0},"preview_revision":{"type":"integer","minimum":0},"digest":{"anyOf":[{"type":"string","pattern":"^[0-9a-f]{64}$"},{"type":"null"}]},"counts":{"$ref":"#/components/schemas/ImportCounts"},"structure":{"type":"object","additionalProperties":false,"properties":{"worksheets":{"type":"array","items":{"type":"string"}},"column_count":{"type":"integer","minimum":0},"suggested_delimiter":{"type":"string"},"review_required":{"type":"boolean"}},"required":[]},"byte_length":{"type":"integer","minimum":0},"created_at":{"type":"string","format":"date-time"},"expires_at":{"type":"string","format":"date-time"},"raw_expires_at":{"type":"string","format":"date-time"},"original_purged":{"type":"boolean"},"error":{"type":"string"},"job":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["inspect","preview","post","rollback"]},"phase":{"type":"string","enum":["queued","running","done","failed"]},"attempt":{"type":"integer","minimum":0},"error":{"type":"string"}},"required":["id","action","phase","attempt","error"]},{"type":"null"}]},"mapping":{"anyOf":[{"$ref":"#/components/schemas/Mapping"},{"type":"null"}]},"coverage":{"const":"not_assessed"}},"required":["id","account_id","filename","format","status","revision","preview_revision","digest","counts","structure","byte_length","created_at","expires_at","raw_expires_at","original_purged","error","job","mapping","coverage"]}
+      {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"account_id":{"type":"string","format":"uuid"},"filename":{"type":"string"},"format":{"type":"string","enum":["csv","xlsx"]},"status":{"type":"string","enum":["uploaded","previewed","confirmed","processing","completed","completed_with_errors","failed","rolled_back"]},"revision":{"type":"integer","minimum":0},"preview_revision":{"type":"integer","minimum":0},"digest":{"anyOf":[{"type":"string","pattern":"^[0-9a-f]{64}$"},{"type":"null"}]},"counts":{"$ref":"#/components/schemas/ImportCounts"},"structure":{"type":"object","additionalProperties":false,"properties":{"worksheets":{"type":"array","items":{"type":"string"}},"column_count":{"type":"integer","minimum":0},"suggested_delimiter":{"type":"string"},"review_required":{"type":"boolean"}},"required":[]},"byte_length":{"type":"integer","minimum":0},"created_at":{"type":"string","format":"date-time"},"expires_at":{"type":"string","format":"date-time"},"raw_expires_at":{"type":"string","format":"date-time"},"original_purged":{"type":"boolean"},"error":{"type":"string"},"job":{"anyOf":[{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["inspect","preview","post","rollback"]},"phase":{"type":"string","enum":["queued","running","done","failed"]},"attempt":{"type":"integer","minimum":0},"error":{"type":"string"}},"required":["id","action","phase","attempt","error"]},{"type":"null"}]},"mapping":{"anyOf":[{"$ref":"#/components/schemas/Mapping"},{"type":"null"}]},"coverage":{"const":"not_assessed"},"rollback_blockers":{"type":"array","items":{"$ref":"#/components/schemas/SettlementBlocker"},"maxItems":50},"rollback_blockers_meta":{"$ref":"#/components/schemas/SettlementLinkPageMeta"}},"required":["id","account_id","filename","format","status","revision","preview_revision","digest","counts","structure","byte_length","created_at","expires_at","raw_expires_at","original_purged","error","job","mapping","coverage"],"dependentRequired":{"rollback_blockers":["rollback_blockers_meta"],"rollback_blockers_meta":["rollback_blockers"]}}
     ImportPreview:
       {"type":"object","additionalProperties":false,"properties":{"revision":{"type":"integer","minimum":0},"digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"counts":{"$ref":"#/components/schemas/ImportCounts"},"items":{"type":"array","items":{"$ref":"#/components/schemas/ImportRow"}},"meta":{"type":"object","additionalProperties":false,"properties":{"next_cursor":{"type":"string"}},"required":[]}},"required":["revision","digest","counts","items","meta"]}
     Mapping:
@@ -4417,7 +4801,15 @@ components:
       - relationships
       - refundable_components
       - valuation
+      - obligation_protected
+      - obligation_links
+      - obligation_links_meta
+      - settlement_components
       properties:
+        obligation_protected: {type: boolean}
+        obligation_links: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ObligationLink'}}
+        obligation_links_meta: {$ref: '#/components/schemas/SettlementLinkPageMeta'}
+        settlement_components: {type: array, items: {$ref: '#/components/schemas/SettlementComponent'}}
         valuation: {"$ref": "#/components/schemas/FlowValuation"}
         relationships: {"type": "array", "items": {"$ref": "#/components/schemas/RelationshipSummary"}}
         refundable_components: {"type": "array", "items": {"$ref": "#/components/schemas/RefundableComponent"}}
@@ -4508,7 +4900,7 @@ components:
         obligations_due:
           type: array
           items:
-            $ref: '#/components/schemas/Obligation'
+            $ref: '#/components/schemas/PlannedReportCommitment'
       required:
       - report
       - account_balances

@@ -1,0 +1,65 @@
+{
+  "_meta": {
+    "stage": "05.6",
+    "scope": "Synthetic literals from task 05.6 §19, hand-calculated independently of Django and the UI. All money and rates are decimal strings. No personal or bank data.",
+    "cash_basis": "Only existing signed posted native transactions contribute to ledger and operating flow. Linking, releasing, cancelling and edit of a due date create zero cash transactions or FX snapshots.",
+    "opening_observations": "Not assumed present. A cancelled balance is excluded from active due totals, rather than presented as paid. Missing reporting FX is null, not zero.",
+    "policy_note": "Cross-currency expectations apply only if actual user-confirmed execution is supported; otherwise a different-currency request is rejected without effects. Current evidence and historic knowledge need not be identical."
+  },
+  "A": {
+    "currency": "USD", "opening": "1000.00", "face": "120.00", "receipts": ["40.00","50.00","30.00"],
+    "created": {"cash":"1000.00","settled":"0.00","outstanding":"120.00","operating":"0.00","status":"open"},
+    "two_posted_before_links": {"cash":"1090.00","settled":"0.00","outstanding":"120.00","operating":"90.00","status":"open"},
+    "first_link": {"cash":"1090.00","settled":"40.00","outstanding":"80.00","operating":"90.00","status":"partially_settled"},
+    "second_link": {"cash":"1090.00","settled":"90.00","outstanding":"30.00","operating":"90.00","status":"partially_settled"},
+    "third_link": {"cash":"1120.00","settled":"120.00","outstanding":"0.00","operating":"120.00","status":"settled"},
+    "final_cash_posting_count": 3, "link_posting_delta": 0, "link_snapshot_delta": 0
+  },
+  "B": {
+    "currency":"USD","opening":"500.00","faces":["60.00","50.00"],"payment":"-100.00","allocations":["60.00","40.00"],
+    "first_link":{"remaining":["0.00","50.00"],"source_capacity":"40.00","cash":"400.00"},
+    "second_link":{"remaining":["0.00","10.00"],"source_capacity":"0.00","cash":"400.00"},
+    "excess":"10.00","excess_new_links":0,
+    "release_second":{"remaining":["0.00","50.00"],"source_capacity":"40.00","cash":"400.00","paid_second":"0.00"},
+    "other_payment":"-10.00","other_link":{"remaining":["0.00","40.00"],"original_capacity":"40.00","new_capacity":"0.00","cash":"390.00"}
+  },
+  "C": {
+    "currency":"USD","opening":"1000.00","face":"85.00","payment":"100.00",
+    "parts":[{"component":1,"kind":"operating_revenue","amount":"70.00"},{"component":2,"kind":"owner_equity","amount":"30.00"}],
+    "cash":"1100.00","eligible":"70.00","ineligible":"30.00","paid_after":"70.00","outstanding_after":"15.00","capacity_after":"0.00",
+    "released":{"outstanding":"85.00","capacity":"70.00","cash":"1100.00","paid":"0.00","original_allocation":"70.00"}
+  },
+  "D": {
+    "currency":"USD","opening":"1000.00","face":"25.00","cancel_unallocated":{"face":"25.00","paid":"0.00","active_due_total":"0.00","cash":"1000.00","operating":"0.00","status":"cancelled"},
+    "partial_payment":"-10.00","rejected_cancel_partial":{"face":"25.00","paid":"10.00","outstanding":"15.00","cash":"990.00","status":"partially_settled"}
+  },
+  "E": {
+    "currency":"EUR","base_currency":"USD","opening":"0.00","face":"120.00","payments":["100.00","20.00"],
+    "initial":{"first_dated_rate":"1.10","native_cash":"120.00","settled":"120.00","outstanding":"0.00","known_base_flow":"110.00","missing_count":1,"second_base":null,"complete_total":null},
+    "after_explicit_revision":{"second_dated_rate":"1.20","second_base":"24.00","known_both":"134.00","missing_count":0,"native_cash":"120.00","outstanding":"0.00","original_second_base":null},
+    "precision":[{"currency":"JPY","units":0,"valid":"7","invalid":"7.0"},{"currency":"KWD","units":3,"valid":"1.234","invalid":"1.2341"}],
+    "actual_exchange":{"native_currency":"EUR","native":"100.00","obligation_currency":"USD","face":"110.00","usd_per_eur":"1.10","separate_reporting_quote":"1.13","obligation":"110.00","remaining":"0.00","unused_native":"0.00"},
+    "ties_if_supported":[{"native":"1.00","rate":"1.005","units":2,"expected":"1.00"},{"native":"1.00","rate":"1.015","units":2,"expected":"1.02"},{"native":"0.001","rate":"0.10","units":2,"rounded":"0.00","valid":false},{"native":"9999999999999999.99","rate":"2","units":2,"rounded":"19999999999999999.98","valid":false}],
+    "caps_if_supported":[{"native_capacity":"99.99","outstanding":"110.00","requested_native":"100.00","rate":"1.10","requested_obligation":"110.00","bound":"native"},{"native_capacity":"100.00","outstanding":"109.99","requested_native":"100.00","rate":"1.10","requested_obligation":"110.00","bound":"obligation"}]
+  },
+  "F": {
+    "currency":"USD","opening":"1000.00","owned":["200.00","-80.00"],"independent":"30.00","before":"1150.00","linked":"200.00",
+    "blocked":{"cash":"1150.00","compensations":0,"release_count":0},"released":{"cash":"1150.00","compensations":0},
+    "rollback":{"cash":"1030.00","compensating_movements":["-200.00","80.00"],"compensations":2,"independent_reversals":0,"original_sources":3},
+    "skipped_reference_amount":"30.00","skipped_creates_transactions":0
+  },
+  "G": {
+    "source_contention":{"payment":"100.00","faces":["100.00","100.00"],"requests":["80.00","80.00"],"successful":1,"links":1,"allocated":"80.00","capacity":"20.00","outstanding_sorted":["20.00","100.00"],"link_success_audits":1},
+    "face_contention":{"payments":["80.00","80.00"],"face":"100.00","requests":["80.00","80.00"],"successful":1,"links":1,"allocated":"80.00","outstanding":"20.00","source_capacity_sorted":["0.00","80.00"],"link_success_audits":1},
+    "release_vs_attach":{"payment":"100.00","existing":"80.00","incoming":"80.00","permitted":[{"order":"release_then_refresh_then_attach","active":"80.00","capacity":"20.00"},{"order":"stale_request_rejects_then_release","active":"0.00","capacity":"100.00"}]},
+    "guards":["classification","refund","owner_import_rollback","membership_revocation"],"partial_writes_on_rejection":0
+  },
+  "H": {
+    "currency":"USD","face":"100.00","effective_issue_date":"2024-04-01","first_payment_date":"2024-04-03","first_payment":"40.00","second_payment_date":"2024-04-05","second_payment":"60.00","due_on":"2024-04-06",
+    "known_after_both_links_before_any_release":[{"as_of":"2024-03-31","exists":false},{"as_of":"2024-04-02","outstanding":"100.00","paid":"0.00"},{"as_of":"2024-04-04","outstanding":"60.00","paid":"40.00"},{"as_of":"2024-04-05","outstanding":"0.00","paid":"100.00"}],
+    "release_second_on_or_after_payment":{"before_knowledge_cutoff_outstanding":"0.00","after_release_current_outstanding":"60.00","after_release_cash_delta":"0.00"},
+    "unpaid_due_boundary":[{"date":"2024-04-05","overdue":false},{"date":"2024-04-06","overdue":false},{"date":"2024-04-07","overdue":true}],"no_due_overdue":false,
+    "timezone_pin":{"source_utc":"2024-01-01T11:30:00Z","original_zone":"Pacific/Auckland","other_zone":"America/Los_Angeles","pinned_date":"2024-01-02","would_rebucket_to":"2024-01-01"},
+    "raw_retention":{"raw_payload_available":false,"source_id_retained":true,"classification_pin_retained":true,"valuation_pin_retained":true,"allocation_id_retained":true}
+  }
+}

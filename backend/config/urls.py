@@ -8,6 +8,7 @@ from apps.fx import views as fx
 from apps.accounts import views as accounts
 from apps.finance import views as finance
 from apps.finance import relationship_views as rel
+from apps.finance import obligation_views as ob
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -33,6 +34,10 @@ urlpatterns = [
     path("api/v1/organizations/<uuid:org_id>/refunds/<uuid:pk>",rel.LinkCorrection.as_view(which="refunds")),
     path("api/v1/organizations/<uuid:org_id>/loans/<uuid:pk>",rel.LoanDetails.as_view()),
 
+    path("api/v1/organizations/<uuid:org_id>/obligations", ob.Obligations.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/obligations/<uuid:pk>", ob.Obligation.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/obligations/<uuid:pk>/settlements", ob.Settlements.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/obligations/<uuid:pk>/settlements/<uuid:sid>/release", ob.Release.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transactions", finance.Transactions.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>", finance.Transaction.as_view()),
     path("api/v1/organizations/<uuid:org_id>/transactions/<uuid:pk>/classifications", finance.Classify.as_view()),

@@ -264,6 +264,174 @@ class StatementFlows(FinancialFixture, TransactionTestCase):
         self.post_rows(n)
         self.assertEqual(self.balance()["amount"], "1100.00")
 
+    def test_import_and_posting_list_query_counts_do_not_grow_per_row(self):
+        from django.test.utils import CaptureQueriesContext
+        for i in (1, 2, 3):
+            raw = f"Date,Description,Amount,ID\n2024-04-01,Fixture {i},{20*i},Q{i}".encode()
+            self.post_rows(self.preview(raw))
+        for url in (self.root, self.root.rsplit("/", 1)[0] + "/transactions"):
+            counts = []
+            for limit in (1, 3):
+                with CaptureQueriesContext(connection) as queries:
+                    response = self.client.get(url, {"limit": limit})
+                    self.assertEqual(response.status_code, 200, response.content)
+                    self.assertEqual(len(response.json()["items"]), limit)
+                counts.append(len(queries))
+            self.assertEqual(counts[0], counts[1], f"{url}: N+1 in a normal scoped page")
+            self.assertLessEqual(counts[1], 12, f"{url}: unexpected read budget")
+
+    def obligation_rollback_setup(self):
+        from tests.settlement_dependency_fixture import command, opened
+        owned = self.post_rows(self.preview(
+            b"Date,Description,Amount,ID\n2024-04-01,First,200,A\n2024-04-02,Second,-80,B"))
+        other = self.post_rows(self.preview(
+            b"Date,Description,Amount,ID\n2024-04-01,First,200,A\n2024-04-03,Other,30,C"))
+        prefix = self.root.rsplit("/", 1)[0]
+        t = T.objects.get(source__import_record__batch=owned, amount=200)
+        url = f'{prefix}/transactions/{t.id}'
+        before = self.client.get(url).json()
+        payment = command(self, url + "/classifications", {
+            "expected_revision": before["current_revision"], "reason": "Reviewed synthetic receipt",
+            "allocations": [{"component_no": 1,"amount":"200","kind":"operating_revenue"}],
+        }, rev=before["revision"])["transaction"]
+        self.assertEqual(payment["source"]["import_lineage"]["batch_id"], str(owned.pk))
+        self.assertEqual(self.balance()["amount"], ORACLE["F"]["before"])
+        body = {"reason":"Reviewed duplicate upload correction", "confirm":True, "password":"Synthetic fixture pass 05!"}
+        return owned, other, prefix, payment, opened(self, prefix), body
+
+    def batch_detail(self, batch):
+        res = self.client.get(f"{self.root}/{batch.pk}")
+        self.assertEqual(res.status_code,200,res.content)
+        self.assertEqual(res["ETag"], '"%s"' % res.json()["revision"])
+        return res.json()
+
+    def test_settlement_blocks_entire_owned_rollback_before_and_after_queue_then_release(self):
+        from tests.settlement_dependency_fixture import link, release
+        owned, other, prefix, t, item, body = self.obligation_rollback_setup()
+        other_revision = self.batch_detail(other)["revision"]
+        self.call(owned,"rollback",body,rev=self.batch_detail(owned)["revision"])
+        before = self.batch_detail(owned)["revision"]
+        joined = link(self, prefix, item, t, amount="200")
+        self.assertEqual(self.batch_detail(other)["revision"], other_revision)  # other only skipped this payment
+        ids = [{"transaction_id":t["id"],"obligation_id":item["id"],"settlement_id":joined["settlement"]["id"]}]
+        self.assertEqual(self.batch_detail(owned)["revision"], before+1)
+        job = self.worker(owned)
+        self.assertEqual((job.phase,job.error,owned.status),("failed","settlement_dependency","completed"))
+        self.assertEqual(self.balance()["amount"], ORACLE["F"]["before"])
+        self.assertEqual(T.objects.filter(reverses__isnull=False).count(),0)
+        detail = self.batch_detail(owned)
+        self.assertEqual(detail["rollback_blockers"],ids)
+        jobs = J.objects.filter(batch=owned,verb="rollback").count()
+        self.call(owned,"rollback",body,412,rev=before)
+        block = self.call(owned,"rollback",body,409,rev=detail["revision"]).json()
+        self.assertEqual((block["code"],block["blocking_links"]),("settlement_dependency",ids))
+        self.assertEqual(J.objects.filter(batch=owned,verb="rollback").count(),jobs)
+        release(self, prefix, joined, t)
+        self.assertEqual(self.batch_detail(other)["revision"],other_revision)
+        current = self.batch_detail(owned)
+        self.assertEqual(current["rollback_blockers"],[])
+        self.assertEqual(current["revision"],detail["revision"]+1)
+        self.call(owned,"rollback",body,412,rev=detail["revision"])
+        self.call(owned,"rollback",body,rev=current["revision"])
+        self.assertEqual(self.worker(owned).phase,"done")
+        self.assertEqual(self.balance()["amount"],ORACLE["F"]["after"])
+        self.assertEqual(sorted(T.objects.filter(reverses__isnull=False).values_list("amount",flat=True)),[-200,80])
+        self.assertEqual(T.objects.get(source__import_record__batch=other,amount=30).status,"posted")
+        self.assertEqual(str(Outcome.objects.get(record__batch=other,result="skipped").movement_id),t["id"])
+
+    def test_review_epoch_cannot_be_reused_after_attach_then_release_while_queued(self):
+        from tests.settlement_dependency_fixture import link, release
+        owned, other, prefix, t, item, body = self.obligation_rollback_setup()
+        self.call(owned, "rollback", body, rev=self.batch_detail(owned)["revision"])
+        joined = link(self,prefix,item,t,amount="120")
+        # The other batch skips this payment, but owns +30; it can roll back only +30.
+        self.call(other,"rollback",body,rev=self.batch_detail(other)["revision"])
+        self.assertEqual(self.worker(other).phase,"done")
+        self.assertEqual(self.balance()["amount"],"1120.00")
+        release(self,prefix,joined,t)
+        job = self.worker(owned)
+        self.assertEqual((job.phase,job.error),("failed","stale_rollback_review"))
+        self.assertEqual(T.objects.filter(reverses__isnull=False).count(),1)
+        self.assertEqual(self.balance()["amount"],"1120.00")
+        self.call(owned,"rollback",body,rev=self.batch_detail(owned)["revision"])
+        self.assertEqual(self.worker(owned).phase,"done")
+        self.assertEqual(self.balance()["amount"],"1000.00")
+
+    def test_large_dependency_pages_are_bounded_without_sampling_money_or_rollback(self):
+        from tests.settlement_dependency_fixture import command, link, opened, release
+        owned, other, prefix, t, first, body = self.obligation_rollback_setup()
+        tx_url = f'{prefix}/transactions/{t["id"]}'
+        batch_url = f'{self.root}/{owned.pk}'
+        # Component numbers are identifiers (up to 32767), not positional indexes 1..100.
+        t = command(self,tx_url + "/classifications",{
+            "expected_revision":t["current_revision"], "reason":"Reviewed component identity",
+            "allocations":[{"component_no":127,"amount":"200","kind":"operating_revenue"}],
+        },rev=t["revision"])["transaction"]
+        refund_source = T.objects.get(source__import_record__batch=owned, amount=-80)
+        refund_url = f'{prefix}/transactions/{refund_source.pk}'
+        refund = self.client.get(refund_url).json()
+        command(self,refund_url + "/classifications",{
+            "expected_revision":refund["current_revision"], "reason":"Reviewed refund candidate",
+            "allocations":[{"component_no":1,"amount":"-80","kind":"refund_revenue"}],
+        },rev=refund["revision"])
+        # The owner queues while clear. Then 53 independent one-dollar commitments
+        # use 53 dollars of the *same* 200-dollar source; no additional posting.
+        self.call(owned, "rollback", body, rev=self.batch_detail(owned)["revision"])
+        all_links = [link(self, prefix, first if i == 0 else opened(self, prefix, face="1"), t, amount="1", component=127) for i in range(53)]
+        expected = {x["settlement"]["id"] for x in all_links}
+        self.assertEqual(self.balance()["amount"], "1150.00")
+        detail = self.client.get(tx_url).json()
+        def check_pages(first_rows, second_rows):
+            self.assertEqual((len(first_rows), len(second_rows)), (50,3))
+            a = {x["settlement_id"] for x in first_rows}
+            b = {x["settlement_id"] for x in second_rows}
+            self.assertFalse(a & b)
+            self.assertEqual(a | b, expected)
+        meta = detail["obligation_links_meta"]
+        self.assertEqual((meta["total"], meta["has_more"]), (53,True))
+        tx_cursor = {"obligation_links_cursor":meta["next_cursor"]}
+        second = self.client.get(tx_url, tx_cursor).json()
+        self.assertEqual(second["obligation_links_meta"], {"total":53,"has_more":False})
+        check_pages(detail["obligation_links"], second["obligation_links"])
+        for row in (detail, second):
+            component = row["settlement_components"][0]
+            self.assertEqual((component["allocated_native"], component["available_native"]), ("53.00","147.00"))
+            self.assertTrue(row["obligation_protected"])
+            self.assertEqual(row["refundable_components"], [])
+        # A conflict for a *specific* refund component continues on the existing posting route.
+        refund_conflict = command(self,prefix + "/refunds",{
+            "original_transaction_id":t["id"],"refund_transaction_id":str(refund_source.pk),
+            "original_revision":t["current_revision"],"original_component_no":127,
+            "amount_original_currency":"80","kind":"customer",
+        },status=409)
+        self.assertTrue(refund_conflict["blocking_links_next"].startswith(tx_url + "?obligation_links_cursor="))
+        tail = self.client.get(refund_conflict["blocking_links_next"])
+        self.assertEqual(tail.status_code,200,tail.content)
+        check_pages(refund_conflict["blocking_links"],tail.json()["obligation_links"])
+        rev = self.batch_detail(owned)["revision"]
+        error = self.call(owned, "rollback", body, 409, rev=rev).json()
+        self.assertEqual((error["blocking_links_meta"]["total"], error["blocking_links_meta"]["has_more"]), (53,True))
+        # Works even before the worker has recorded an error; URL stays in this workspace.
+        self.assertTrue(error["blocking_links_next"].startswith(batch_url + "?rollback_blockers_cursor="))
+        more = self.client.get(error["blocking_links_next"]).json()
+        check_pages(error["blocking_links"], more["rollback_blockers"])
+        self.assertEqual(more["rollback_blockers_meta"], {"total":53,"has_more":False})
+        self.assertEqual(self.worker(owned).error, "settlement_dependency")
+        self.assertEqual(T.objects.filter(reverses__isnull=False).count(),0)
+        live = self.batch_detail(owned)
+        self.assertEqual((len(live["rollback_blockers"]),live["rollback_blockers_meta"]["total"]), (50,53))
+        batch_cursor = {"rollback_blockers_cursor":live["rollback_blockers_meta"]["next_cursor"]}
+        check_pages(live["rollback_blockers"], self.client.get(batch_url, batch_cursor).json()["rollback_blockers"])
+        listed = next(item for item in self.client.get(self.root).json()["items"] if item["id"] == str(owned.pk))
+        self.assertEqual((len(listed["rollback_blockers"]),listed["rollback_blockers_meta"]["total"]),(50,53))
+        release(self, prefix, all_links[0], t)
+        self.assertEqual(self.client.get(tx_url, tx_cursor).status_code,412)
+        self.assertEqual(self.client.get(batch_url,batch_cursor).status_code,412)
+        refreshed = self.client.get(tx_url).json()
+        self.assertEqual(refreshed["obligation_links_meta"]["total"],52)
+        self.assertEqual(refreshed["settlement_components"][0]["available_native"],"148.00")
+        self.assertEqual(self.balance()["amount"],"1150.00")
+
     def test_rollback_only_owned(self):
         b = self.post_rows(
             self.preview(
