@@ -1,6 +1,6 @@
 # Finora
 
-Commercial B2B management reporting SaaS. **Financial core: signed movements, immutable historical FX, receivables/payables and native account-period reconciliation.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, consolidated reports and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
+Commercial B2B management reporting SaaS. **Financial core: signed movements, immutable historical FX, receivables/payables and native account-period reconciliation.** CSV/XLSX imports, signed movements and immutable historical FX are distinct from commitments. Live bank connections, consolidated cross-currency stock and checkout are not implemented. The repository is public by owner instruction and has no public open-source license.
 
 ## Stack and prerequisites
 
@@ -37,9 +37,9 @@ Open **Transfers**, **Refunds** or **Loans** in a verified workspace. Link previ
 
 ## Current limits and verification
 
-No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, consolidated stock valuation or complete reports. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
+No live financial institution connection, mixed-fee transfer matching, cross-currency refund or loan servicing, or consolidated cross-currency stock valuation. A scoped reporting view is not evidence that the underlying source is complete. Manual evidence does not establish account coverage. See the [implemented API matrix](docs/28_API_Implementation_Matrix.md) before integrating a planned endpoint.
 
-GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [previous release test evidence](docs/52_Stage_05_6_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
+GitHub Actions exercises Compose, PostgreSQL, Redis, Mailpit and Chromium alongside frontend, contract and security checks. See the [accepted Stage 05.7 test evidence](docs/56_Stage_05_7_Test_Report.md) and [foundation QA history](docs/30_Stage_04_Final_QA_Report.md). Run `python tests/contracts/validate_contract.py` after installing `backend/requirements-dev.txt`.
 
 ## Historical FX (Stage 05.4)
 Open a workspace → **Exchange rates** to browse public dated observations, or switch to the private missing queue. Open a transaction to inspect its frozen native/base amounts, evidence and history. Owners/Editors can review and confirm a reasoned transaction-local correction; Viewers can inspect, not write. Questions like “what was the old amount after a correction?” are answered by immutable revision, never by a newly fetched market rate.
@@ -57,3 +57,9 @@ Open **Obligations** in a verified organization. Record a receivable or payable;
 ## Stage 05.7: reconcile a native account period
 
 See the [implementation report](docs/55_Stage_05_7_Implementation_Report.md), [test record](docs/56_Stage_05_7_Test_Report.md), [boundary and evidence policy](docs/57_Reconciliation_And_Coverage_Specification.md), [whole-core QA](docs/58_Stage_05_Financial_Core_Final_QA.md) and [Stage 06 handoff](docs/59_Stage_06_Handoff.md). Matching one independently recorded close does not prove the source is complete. This work does not add live bank connections, a dashboard/reporting API, stock FX conversion or commercial approval.
+
+## Stage 06: dashboard, reporting and private exports
+
+Open a verified organization’s **Overview**, **Cash flow**, **Operating result** or **Obligations report**. Read period, currency mode and status before comparing figures. Native balances, historically valued flows and commitment stocks answer different questions. Missing inputs are not zero. Drill into source evidence; capture the scope you reviewed before requesting a private CSV or PDF. A queued request has not generated a file.
+
+[Implementation and scope](docs/60_Stage_06_Implementation_Report.md) · [Actual verification and reproduction](docs/61_Stage_06_Test_Report.md) · [Metrics and Figma comparison limits](docs/62_Dashboard_And_Reporting_Specification.md) · [Snapshot/export lifecycle](docs/63_Report_Snapshot_And_Secure_Export_Specification.md) · [Future Stage 07 handoff, not an implementation](docs/64_Stage_07_Handoff.md). Stage 06 acceptance depends on the exact PR and separate main run, not this overview. No new public deployment or bank synchronization.
