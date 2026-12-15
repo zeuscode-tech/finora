@@ -271,6 +271,9 @@ def post_records(
         origin = "import_reversal" if reverses else "statement"
     else:
         origin = "manual"
+    if reverses is None:
+        from apps.billing.quota import admit_original
+        admit_original(org, user, event)
     src = Source.objects.create(
         organization=org,
         account=account,

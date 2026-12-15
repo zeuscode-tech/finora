@@ -1,0 +1,119 @@
+"""Server-side subscription projection; payment evidence is processed separately."""
+import hashlib
+import json
+from datetime import timedelta
+from django.db import transaction
+from django.utils import timezone
+from apps.organizations.models import OrganizationMembership
+from .models import Plan, Subscription, SubscriptionEvent, BillingInvoice
+
+CATALOG = {
+    'starter': (2900, 2, 3, 1000),
+    'team': (5900, 7, 10, 5000),
+    'scale': (11900, 20, 30, 20000),
+}
+
+
+def seed_catalog():
+    """Idempotent synthetic prices; never mutate published version values."""
+    for code, (price, seats, accounts, postings) in CATALOG.items():
+        limits = {'seats': seats, 'accounts': accounts, 'original_postings': postings}
+        digest = hashlib.sha256(json.dumps([code, 1, price, limits], sort_keys=True).encode()).hexdigest()
+        if Plan.objects.filter(code=code, catalog_digest=digest).exists():
+            continue
+        # A pre-09 row may already own version 1. Never overwrite its limits.
+        occupied = Plan.objects.filter(code=code, version=1).exists()
+        version = 2 if occupied else 1
+        if Plan.objects.filter(code=code, version=version).exists():
+            raise ValueError('Catalog version collision requires operator review')
+        Plan.objects.create(code=code, version=version,
+            monthly_price_cents=price, limits=limits, currency='USD',
+            catalog_digest=digest, published_at=timezone.now(), active=True,
+        )
+
+
+def effective_state(subscription, now=None):
+    now = now or timezone.now()
+    if subscription is None or subscription.source_mode == 'legacy':
+        return 'legacy_unmetered'
+    if subscription.source_mode not in {'local_test', 'stripe_sandbox'}:
+        return 'restricted'
+    if subscription.trial_ends_at and subscription.trial_started_at and subscription.status == 'trial':
+        return 'trial' if now < subscription.trial_ends_at else 'restricted'
+    if subscription.paid_through_at and now < subscription.paid_through_at and subscription.provider_state == 'verified':
+        return 'scheduled_cancel' if subscription.scheduled_cancel else 'active'
+    if (subscription.paid_through_at and subscription.grace_ends_at and
+            subscription.paid_through_at <= now < subscription.grace_ends_at and
+            subscription.provider_state == 'renewal_failed'):
+        return 'grace'
+    return 'restricted'
+
+
+def start_test_trial(organization, plan, *, now=None):
+    """Operator-only test setup must call this in isolated synthetic environments."""
+    now = now or timezone.now()
+    with transaction.atomic():
+        existing = Subscription.objects.select_for_update().filter(organization=organization).first()
+        if existing:
+            raise ValueError('trial already assigned to organization')
+        return Subscription.objects.create(organization=organization, plan=plan,
+            status='trial', source_mode='local_test', trial_started_at=now,
+            trial_ends_at=now + timedelta(days=14))
+
+
+def snapshot(organization, actor, now=None):
+    if not OrganizationMembership.objects.filter(organization=organization, user=actor, state='active').exists():
+        raise PermissionError('membership required')
+    subscription = Subscription.objects.select_related('plan', 'scheduled_plan').filter(organization=organization).first()
+    state = effective_state(subscription, now)
+    return {
+        'mode': 'synthetic_test' if subscription and subscription.source_mode == 'local_test' else 'legacy_unmetered',
+        'subscription': None if subscription is None else {
+            'state': state, 'plan': subscription.plan.code, 'version': subscription.plan.version,
+            'revision': subscription.revision, 'trial_ends_at': subscription.trial_ends_at,
+            'paid_through_at': subscription.paid_through_at, 'grace_ends_at': subscription.grace_ends_at,
+            'scheduled_cancel': subscription.scheduled_cancel,
+            'scheduled_plan': subscription.scheduled_plan.code if subscription.scheduled_plan else None,
+        },
+        'plans': [{'code': p.code, 'version': p.version, 'monthly_price_cents': p.monthly_price_cents,
+                   'currency': p.currency, 'limits': p.limits, 'illustrative_test_price': True}
+                  for p in Plan.objects.filter(active=True).order_by('monthly_price_cents', 'version')],
+        'usage': {},
+        'invoices': [{'id': str(i.id), 'status': i.status, 'currency': i.currency,
+                      'total_cents': i.total_cents, 'paid_cents': i.paid_cents,
+                      'simulated': i.provider == 'local_test'}
+                     for i in BillingInvoice.objects.filter(organization=organization).order_by('-created_at')[:50]],
+    }
+
+
+def request_change(organization, actor, *, plan_code=None, cancel=False, expected_revision=None):
+    if not OrganizationMembership.objects.filter(organization=organization, user=actor, state='active', role='owner').exists():
+        raise PermissionError('owner required')
+    with transaction.atomic():
+        sub = Subscription.objects.select_for_update().select_related('plan').filter(organization=organization).first()
+        if sub is None:
+            raise ValueError('No managed subscription exists')
+        if type(expected_revision) is not int or sub.revision != expected_revision:
+            raise ValueError('stale subscription review')
+        if sub.source_mode == 'legacy':
+            raise ValueError('legacy subscription is not commercially managed')
+        if plan_code is not None and (not isinstance(plan_code, str) or plan_code not in CATALOG):
+            raise ValueError('Unknown plan')
+        target = Plan.objects.filter(code=plan_code, active=True,
+                                     catalog_digest__gt='').order_by('-version').first() if plan_code else None
+        if plan_code and target is None:
+            raise ValueError('Published plan unavailable')
+        if bool(target) == bool(cancel):
+            raise ValueError('choose one change')
+        before = hashlib.sha256(f'{sub.revision}:{sub.scheduled_cancel}:{sub.scheduled_plan_id}'.encode()).hexdigest()
+        sub.scheduled_cancel = cancel
+        sub.scheduled_plan = target
+        sub.revision += 1
+        sub.save(update_fields=['scheduled_cancel', 'scheduled_plan', 'revision'])
+        after = hashlib.sha256(f'{sub.revision}:{sub.scheduled_cancel}:{sub.scheduled_plan_id}'.encode()).hexdigest()
+        SubscriptionEvent.objects.create(organization=organization, subscription=sub,
+            actor=actor, request_identity=f'change:{sub.revision}', revision=sub.revision,
+            before_digest=before, after_digest=after, source_evidence='owner_action',
+            reason='cancel_at_period_end' if cancel else 'plan_at_period_end',
+            effective_at=sub.period_end or sub.trial_ends_at or timezone.now())
+    return snapshot(organization, actor)

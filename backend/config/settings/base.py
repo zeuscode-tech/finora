@@ -99,3 +99,12 @@ CELERY_BEAT_SCHEDULE.update({
         "schedule": 300.0,
     },
 })
+
+# Commercial enforcement and synthetic billing both require an isolated test
+# installation. The ordinary development upgrade retains legacy access.
+BILLING_MODE = os.getenv("FINORA_BILLING_MODE", "disabled")
+if BILLING_MODE not in {"disabled", "local_test"}:
+    raise ImproperlyConfigured("Unsupported billing mode.")
+if BILLING_MODE != "disabled" and os.getenv("FINORA_BILLING_ISOLATED_TEST") != "1":
+    raise ImproperlyConfigured("Synthetic billing requires an isolated test installation.")
+BILLING_ENFORCEMENT_ENABLED = BILLING_MODE == "local_test"

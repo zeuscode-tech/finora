@@ -12,6 +12,7 @@ from apps.finance import obligation_views as ob
 from apps.finance import rec_views as rec
 from apps.reporting.report_views import CurrentReport
 from apps.reporting import views as reports
+from apps.billing import views as billing
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -19,6 +20,9 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/billing/plans", billing.PlanCatalog.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/billing", billing.BillingDashboard.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/billing/changes", billing.BillingChanges.as_view()),
     path("api/v1/", include("apps.integration.urls")),
     path("api/v1/", include("apps.assistant.urls")),
     path("api/v1/organizations/<uuid:org_id>/reports/exports", reports.ExportCollection.as_view()),

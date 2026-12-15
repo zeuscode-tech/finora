@@ -1,0 +1,100 @@
+"""Bounded, signed synthetic event ingestion with durable replay protection."""
+
+import hashlib
+import json
+from datetime import datetime, timezone as dt_timezone
+from datetime import timedelta
+
+from django.db import transaction
+
+from .models import BillingProviderEvent, CheckoutIntent, Subscription, SubscriptionEvent, BillingInvoice
+from .provider import LocalTestProvider, ProviderError, canonical_payload
+
+
+MAX_EVENT_BYTES = 16 * 1024
+
+
+def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
+    """Apply bounded synthetic evidence under one serialized tenant transaction."""
+    if len(raw_body) > MAX_EVENT_BYTES:
+        raise ProviderError("Provider event exceeds limit")
+    try:
+        payload = json.loads(raw_body)
+    except (ValueError, UnicodeDecodeError):
+        raise ProviderError("Invalid provider event") from None
+    if not isinstance(payload, dict) or set(payload) != {"event_id", "intent_id", "outcome", "occurred_at", "period_start", "period_end"}:
+        raise ProviderError("Invalid provider event fields")
+    provider = LocalTestProvider(secret)
+    provider.verify(payload, timestamp, signature, now=now)
+    evidence = provider.event(intent_id=payload["intent_id"], outcome=payload["outcome"], occurred_at=payload["occurred_at"], period_start=payload["period_start"], period_end=payload["period_end"])
+    if payload["event_id"] != evidence.event_id:
+        raise ProviderError("Provider event identity mismatch")
+    digest = hashlib.sha256(canonical_payload(payload)).hexdigest()
+    with transaction.atomic():
+        try:
+            intent = CheckoutIntent.objects.select_for_update().select_related("organization").get(pk=evidence.intent_id)
+        except (CheckoutIntent.DoesNotExist, ValueError):
+            raise ProviderError("Unknown provider intent") from None
+        existing = BillingProviderEvent.objects.select_for_update().filter(
+            provider="local_test", environment="local_test", merchant_namespace="local",
+            event_id=evidence.event_id,
+        ).first()
+        if existing:
+            if existing.payload_digest != digest or existing.organization_id != intent.organization_id:
+                raise ProviderError("Conflicting provider event replay")
+            return existing, False
+        if intent.status != 'pending':
+            raise ProviderError('Provider intent has already reached a terminal state')
+        start = datetime.fromtimestamp(evidence.period_start, tz=dt_timezone.utc)
+        end = datetime.fromtimestamp(evidence.period_end, tz=dt_timezone.utc)
+        sub = Subscription.objects.select_for_update().filter(organization=intent.organization).first()
+        if sub is None or sub.source_mode != "local_test" or intent.plan_id != sub.plan_id:
+            raise ProviderError("Subscription or quoted plan mismatch")
+        if intent.currency != intent.plan.currency or intent.quoted_cents != intent.plan.monthly_price_cents:
+            raise ProviderError("Quoted plan mismatch")
+        if evidence.outcome == "paid" and (end <= datetime.now(dt_timezone.utc) or (sub.paid_through_at and end <= sub.paid_through_at)):
+            raise ProviderError("Expired or stale coverage")
+        older_failure = (evidence.outcome == 'failed' and sub.period_start is not None
+                         and evidence.occurred_at < int(sub.period_start.timestamp()))
+        event = BillingProviderEvent.objects.create(
+            provider="local_test", environment="local_test", merchant_namespace="local",
+            event_id=evidence.event_id, payload_digest=digest,
+            event_type=evidence.outcome, organization=intent.organization,
+            occurred_at=datetime.fromtimestamp(evidence.occurred_at, tz=dt_timezone.utc),
+            status="stale" if older_failure else "processed",
+            external_customer_id="", external_subscription_id="",
+        )
+        if older_failure:
+            intent.status = 'failed'
+            intent.save(update_fields=['status'])
+            return event, True
+        before = hashlib.sha256(canonical_payload([sub.revision, sub.status, str(sub.paid_through_at)])).hexdigest()
+        if evidence.outcome == "paid":
+            sub.status = "active"
+            sub.provider_state = "verified"
+            sub.period_start = start
+            sub.period_end = end
+            sub.paid_through_at = end
+            sub.grace_ends_at = None
+            BillingInvoice.objects.create(organization=intent.organization, subscription=sub,
+                provider="local_test", external_invoice_id=evidence.event_id,
+                currency=intent.currency, subtotal_cents=intent.quoted_cents,
+                tax_cents=None, total_cents=intent.quoted_cents,
+                paid_cents=intent.quoted_cents, status="simulated_paid",
+                period_start=start, period_end=end)
+        elif evidence.outcome == "failed" and sub.paid_through_at:
+            sub.provider_state = "renewal_failed"
+            sub.grace_ends_at = sub.paid_through_at + timedelta(days=7)
+        else:
+            sub.provider_state = "unresolved"
+        sub.revision += 1
+        sub.save(update_fields=["status", "provider_state", "period_start", "period_end",
+                                "paid_through_at", "grace_ends_at", "revision"])
+        after = hashlib.sha256(canonical_payload([sub.revision, sub.status, str(sub.paid_through_at)])).hexdigest()
+        SubscriptionEvent.objects.create(organization=intent.organization, subscription=sub,
+            request_identity=evidence.event_id, revision=sub.revision, before_digest=before,
+            after_digest=after, source_evidence=evidence.event_id,
+            reason="synthetic_" + evidence.outcome, effective_at=start, actor=None)
+        intent.status = evidence.outcome
+        intent.save(update_fields=["status"])
+        return event, True

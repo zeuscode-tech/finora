@@ -77,6 +77,11 @@ def invite(user, org_id, email, role, request_id):
     if OrganizationMembership.objects.filter(organization=org, user__email=email, state="active").exists(): raise ValidationError("Already a member.")
     # Expired pending invitations are revoked under the same org lock.
     Invitation.objects.filter(organization=org, email=email, accepted_at__isnull=True, revoked_at__isnull=True, expires_at__lte=timezone.now()).update(revoked_at=timezone.now())
+    from apps.billing.quota import check_growth
+    active_seats = OrganizationMembership.objects.filter(organization=org, state="active").count()
+    pending = Invitation.objects.filter(organization=org, accepted_at__isnull=True, revoked_at__isnull=True, expires_at__gt=timezone.now())
+    if not pending.filter(email=email).exists():
+        check_growth(org, "seats", active_seats + pending.count())
     raw = secrets.token_urlsafe(32)
     obj = Invitation.objects.create(organization=org, email=email, role=role, token_hash=hashlib.sha256(raw.encode()).hexdigest(), expires_at=timezone.now()+timedelta(hours=72), invited_by=user)
     append(organization=org, actor=user, action="invitation.created", subject_type="invitation", subject_id=obj.id, request_id=request_id, after={"role": role, "email_hash": hashlib.sha256(email.encode()).hexdigest()})
