@@ -16,7 +16,7 @@ from apps.finance import reporting
 from apps.finance.report_commitments import band
 from apps.finance.report_period import Window, normalize
 
-from tests.test_financial_engine import Reading
+from tests.test_financial_engine import ImportedReading, Reading
 
 APRIL = {"from": "2024-04-01", "to_exclusive": "2024-05-01"}
 
@@ -389,13 +389,24 @@ class CaptureEconomics(Reading, TestCase):
         )
 
     def test_full_population_not_preview_and_late_revision_evidence(self):
-        facts = [self.create_tx("1", effective_at=f"2024-04-01T00:00:{i:02}Z") for i in range(51)]
+        start = datetime(2024, 4, 1, tzinfo=UTC)
+        facts = [
+            self.create_tx("1", effective_at=(start + timedelta(seconds=i)).isoformat())
+            for i in range(257)
+        ]
+        # Engine order is immutable posting UUID; place one settlement reference
+        # inside the first complete block, independently of random UUID values.
+        first = min(facts[:-1], key=lambda row: row["id"])
+        self.classify(self.tx_info(first), [self.component(1, "1", "operating_revenue")])
+        self.link_payment(self.commitment("1"), first, "1")
         before_rows = []
         before = self.r(emit=before_rows.append)
         by_id = {r["transaction_id"]: r for r in before_rows if r["type"] == "posting"}
         self.assertEqual(len(before["activity"]), 10)
         self.assertEqual(set(by_id), {tx["id"] for tx in facts})
-        self.assertEqual(before["native"]["USD"]["net"], "51.00")
+        self.assertEqual(before["native"]["USD"]["net"], "257.00")
+        settlement_pos = next(i for i, r in enumerate(before_rows) if r["type"] == "settlement")
+        self.assertEqual(sum(r["type"] == "posting" for r in before_rows[:settlement_pos]), 256)
         tail = facts[-1]
         self.classify(self.tx_info(tail), [self.component(1, "1", "operating_revenue")])
         now = []
@@ -410,8 +421,8 @@ class CaptureEconomics(Reading, TestCase):
                 if row["type"] == "posting" and row["transaction_id"] == tail["id"]
             )["components"][0]["metric_ids"],
         )
-        self.assertEqual(after["base_flow"]["net"], "51.00")
-        self.assertEqual(after["base_flow"]["operating_known"]["revenue"], "1.00")
+        self.assertEqual(after["base_flow"]["net"], "257.00")
+        self.assertEqual(after["base_flow"]["operating_known"]["revenue"], "2.00")
 
     def test_upcoming_preview_bounded_sorted_not_register_sample(self):
         for day in range(13, 0, -1):
@@ -438,6 +449,17 @@ class CaptureEconomics(Reading, TestCase):
             [overdue["id"]],
         )
 
+    def test_archived_account_preserves_its_historical_cash(self):
+        self.movement("7", "operating_revenue", day="03")
+        row = self.client.get(self.base + "/" + self.a["id"]).json()
+        archive = self.patch(row["id"], {"state": "archived"}, row["revision"])
+        self.assertEqual(archive.status_code, 200, archive.content)
+        out = self.r(query=APRIL | {"account_id": [self.a["id"]]})
+        self.assertEqual(out["accounts"][0]["state"], "archived")
+        self.assertEqual(
+            (out["native"]["USD"]["net"], out["native"]["USD"]["closing"]), ("7.00", "1007.00")
+        )
+
     def test_checked_scope_and_unknown_history(self):
         with self.assertRaises(NotFound):
             reporting.project(self.other, self.org.pk, "dashboard", {})
@@ -448,6 +470,18 @@ class CaptureEconomics(Reading, TestCase):
         self.assertEqual(
             reporting.project(self.other, self.org2.pk, "dashboard", {})["issues"], ["NO_ACCOUNTS"]
         )
+
+
+class CurrentStatementOrigins(ImportedReading, TransactionTestCase):
+    def test_imported_facts_have_same_safe_source_pins_as_engine(self):
+        self.post_rows(self.preview())
+        legacy = self.report(self.a)
+        expected = {r["source_id"]: r["import"] for r in legacy["trace"] if "import" in r}
+        self.assertEqual(len(expected), 7)
+        self.assertEqual({r["precision"] for r in expected.values()}, {"date_only"})
+        actual = []
+        reporting.project(self.owner, self.org.pk, "cash-flow", APRIL, emit=actual.append)
+        self.assertEqual({r["source_id"]: r["import"] for r in actual if "import" in r}, expected)
 
 
 class SnapshotConcurrency(Reading, TransactionTestCase):

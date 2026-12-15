@@ -111,3 +111,30 @@ or evidence page.
 Service-level PostgreSQL tests: `tests.test_stage06_projection` and the retained
 `tests.test_financial_engine`. Full HTTP, snapshot persistence/export, scale,
 MinIO, responsive and CI evidence belong to the separate integration report.
+
+### Bounded read experiment (local synthetic PostgreSQL 16.16)
+
+On the same restored Stage 06 benchmark fixture (20,000 postings / 21,000
+classified parts / 2,000 missing valuations), alternating two isolated Python
+3.12.16 processes compared the old query shape with the narrower Stage 06
+projection. The report was cash-flow, April 2024, daily buckets plus the
+equally long previous period, same approved actor/scope/observation instant.
+The logical 256-posting evidence blocks stay unchanged. Current scans fetch
+512 posting IDs at a time for links, valuations and classifications and select
+only the columns needed for the report. Statement-source precision is extracted
+as one JSON key; payment descriptions and entire import summaries are not loaded.
+The historical pinned path stays unchanged.
+
+| Direct service with reviewed scope | Before | After |
+| --- | ---: | ---: |
+| SQL statements | 456 | 300 |
+| First measured run with an additional hash of every emitted record | 8.467 s | 7.096 s |
+| Two warm reads without the extra observer: p50 (max) | 8.060 s (8.434 s) | 6.285 s (6.345 s) |
+| Peak process RSS in these runs | 71.8 MiB | 69.0 MiB |
+
+All runs had the identical projection fingerprint. The 20,033 ordered source
+records produced the **same full-manifest SHA-256** before and after. A regression
+crosses the physical/logical batch boundary with an actual settlement. These
+are local service timings, not a guaranteed cold-cache result, an HTTP estimate,
+or a production SLA. Large exact scopes still require scanning and classifying
+all relevant facts; use frozen evidence pagination for subsequent drilldowns.
