@@ -36,7 +36,7 @@ def chunk(tag, data):
 
 
 def png(w, idx):
-    height = 240
+    height = 320
     pixels = (bytes([0]) + bytes([idx, 100, 70]) * w) * height
     header = struct.pack(">IIBBBBB", w, height, 8, 2, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels))
@@ -82,7 +82,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 fname = f"reporting-{state}-{w}.png"
                 data = png(w, idx)
                 cls.images[fname] = data
-                cls.rows.append(dict(file=fname, state=state, width=w, height=240, bytes=len(data),
+                cls.rows.append(dict(file=fname, state=state, width=w, height=320, bytes=len(data),
                                      sha256=hashlib.sha256(data).hexdigest()))
 
     def setUp(self):
@@ -186,6 +186,25 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.man["steps"]["storage"] = "skipped"
         self.archive()
         with self.assertRaisesRegex(ValueError, "evidence steps"):
+            self.verify_zip()
+
+    def test_public_metadata_is_allowlisted(self):
+        self.man["note"] = "unexpected optional field"
+        self.archive()
+        with self.assertRaisesRegex(ValueError, "public manifest fields"):
+            self.verify_zip()
+        del self.man["note"]
+        self.man["screenshots"][0]["note"] = "unexpected optional field"
+        self.archive()
+        with self.assertRaisesRegex(ValueError, "public screenshot fields"):
+            self.verify_zip()
+        r = self.man["screenshots"][0]
+        del r["note"]
+        key = r["file"]
+        data = self.images[key][:-12] + chunk(b"tEXt", b"note\x00not a permitted screenshot field") + self.images[key][-12:]
+        r.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+        self.archive(images={**self.images, key: data})
+        with self.assertRaisesRegex(ValueError, "PNG metadata"):
             self.verify_zip()
 
     def test_checksum_and_content_validation(self):

@@ -40,7 +40,7 @@ JOBS = {
 }
 STEPS = {"stack", "migrate", "storage", "browser", "reporting", "evidence"}
 MAX_ARCHIVE = 384 * 1024**2
-MAX_PNG = 24 * 1024**2
+MAX_PNG = 16 * 1024**2
 MAX_RASTER = 96 * 1024**2
 MAX_META = 2 * 1024**2
 
@@ -152,7 +152,7 @@ def png_dimensions(data):
             width, height, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", body)
             # Chromium screenshots, not arbitrary PNG imports. For deliberate format
             # changes, update this independent verifier and retain corresponding tests.
-            need(width in WIDTHS and 240 <= height <= 24000, "unexpected screenshot dimensions")
+            need(width in WIDTHS and 320 <= height <= 24000, "unexpected screenshot dimensions")
             need(depth == 8 and color in (2, 6) and (comp, filt, interlace) == (0, 0, 0),
                  "unexpected Chromium screenshot encoding")
             channels = {2: 3, 6: 4}[color]
@@ -163,8 +163,11 @@ def png_dimensions(data):
         elif tag == b"IEND":
             need(size == 0 and end == len(data) and pieces, "invalid PNG terminator")
             ended = True
-        elif tag[0] & 32 == 0:
-            need(tag == b"PLTE", "unrecognized critical PNG chunk")
+        else:
+            # Do not publish embedded textual/EXIF metadata or arbitrary payload chunks.
+            need((tag == b"sRGB" and size == 1) or (tag == b"gAMA" and size == 4)
+                 or (tag == b"pHYs" and size == 9) or (tag == b"cHRM" and size == 32),
+                 "unexpected PNG metadata or unsupported chunk")
         pos = end
     need(ended, "missing PNG terminator")
     stride = 1 + width * channels
@@ -196,9 +199,12 @@ def check_archive(path, art, run, head_git, tested_git):
             kind = stat.S_IFMT(i.external_attr >> 16)
             need(kind in (0, stat.S_IFREG) and not i.flag_bits & 1
                  and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-                 and 0 < i.file_size <= (MAX_META if i.filename == STATUS_FILE else MAX_PNG),
+                 and (0 < i.file_size <= MAX_META if i.filename == STATUS_FILE else 1024 <= i.file_size <= MAX_PNG),
                  "invalid artifact member type or size")
         m = strict_json(z.read(STATUS_FILE))
+        need(isinstance(m, dict) and set(m) == {"job", "event", "tested_checkout_sha", "head_sha",
+             "tree_sha", "run_id", "attempt", "steps", "journeys", "screenshots"},
+             "unexpected or missing public manifest fields")
         tested = commit_id(m["tested_checkout_sha"])
         tree, parents = git_record(tested_git, tested)
         need(m["job"] == "reporting-browser" and m["event"] == run["event"] and m["head_sha"] == head_sha
@@ -219,6 +225,8 @@ def check_archive(path, art, run, head_git, tested_git):
              and {r["file"] for r in rows} == set(expected), "incorrect screenshot matrix")
         seen = set()
         for row in rows:
+            need(set(row) == {"file", "state", "width", "height", "bytes", "sha256"},
+                 "unexpected or missing public screenshot fields")
             filename = row["file"]
             state, width = expected[filename]
             data = z.read(filename)
