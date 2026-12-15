@@ -2,10 +2,12 @@
 import hashlib
 import json
 from datetime import timedelta
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from apps.organizations.models import OrganizationMembership
-from .models import Plan, Subscription, SubscriptionEvent, BillingInvoice
+from apps.organizations.models import OrganizationMembership, Invitation
+from apps.accounts.models import FinancialAccount
+from .models import Plan, Subscription, SubscriptionEvent, BillingInvoice, UsageWindow
 
 CATALOG = {
     'starter': (2900, 2, 3, 1000),
@@ -51,6 +53,8 @@ def effective_state(subscription, now=None):
 
 def start_test_trial(organization, plan, *, now=None):
     """Operator-only test setup must call this in isolated synthetic environments."""
+    if settings.BILLING_MODE != 'local_test' or not settings.BILLING_ENFORCEMENT_ENABLED:
+        raise ValueError('Isolated synthetic billing is disabled')
     now = now or timezone.now()
     with transaction.atomic():
         existing = Subscription.objects.select_for_update().filter(organization=organization).first()
@@ -62,10 +66,27 @@ def start_test_trial(organization, plan, *, now=None):
 
 
 def snapshot(organization, actor, now=None):
+    now = now or timezone.now()
     if not OrganizationMembership.objects.filter(organization=organization, user=actor, state='active').exists():
         raise PermissionError('membership required')
     subscription = Subscription.objects.select_related('plan', 'scheduled_plan').filter(organization=organization).first()
     state = effective_state(subscription, now)
+    usage = {}
+    if subscription and subscription.source_mode != 'legacy':
+        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        seats = OrganizationMembership.objects.filter(organization=organization, state='active').count()
+        pending = Invitation.objects.filter(organization=organization, accepted_at__isnull=True,
+                                            revoked_at__isnull=True, expires_at__gt=now).count()
+        measured = {
+            'seats': seats + pending,
+            'accounts': FinancialAccount.objects.filter(organization=organization, state='active').count(),
+            'original_postings': UsageWindow.objects.filter(organization=organization,
+                metric='original_postings', starts_at=start).values_list('consumed', flat=True).first() or 0,
+        }
+        for metric, used in measured.items():
+            configured = subscription.plan.limits.get(metric)
+            if type(configured) is int and configured >= 0:
+                usage[metric] = {'used': used, 'limit': configured}
     return {
         'mode': 'synthetic_test' if subscription and subscription.source_mode == 'local_test' else 'legacy_unmetered',
         'subscription': None if subscription is None else {
@@ -78,15 +99,18 @@ def snapshot(organization, actor, now=None):
         'plans': [{'code': p.code, 'version': p.version, 'monthly_price_cents': p.monthly_price_cents,
                    'currency': p.currency, 'limits': p.limits, 'illustrative_test_price': True}
                   for p in Plan.objects.filter(active=True).order_by('monthly_price_cents', 'version')],
-        'usage': {},
+        'usage': usage,
         'invoices': [{'id': str(i.id), 'status': i.status, 'currency': i.currency,
                       'total_cents': i.total_cents, 'paid_cents': i.paid_cents,
+                      'period_start': i.period_start, 'period_end': i.period_end,
                       'simulated': i.provider == 'local_test'}
                      for i in BillingInvoice.objects.filter(organization=organization).order_by('-created_at')[:50]],
     }
 
 
 def request_change(organization, actor, *, plan_code=None, cancel=False, expected_revision=None):
+    if settings.BILLING_MODE != 'local_test' or not settings.BILLING_ENFORCEMENT_ENABLED:
+        raise ValueError('Synthetic billing changes are disabled')
     if not OrganizationMembership.objects.filter(organization=organization, user=actor, state='active', role='owner').exists():
         raise PermissionError('owner required')
     with transaction.atomic():
