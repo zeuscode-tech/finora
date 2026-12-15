@@ -366,8 +366,14 @@ def pdf_bytes(snap, d, generated):
             for block in ("external_known", "nature", "operating_known"):
                 for k, v in f.get(block, {}).items():
                     if k == "complete":
+                        p.row(
+                            label + " • Operating completeness",
+                            "Complete within this group" if v else "Incomplete: known subtotals only",
+                        )
                         continue
-                    caption = k.replace("_", " ") + (" (%)" if k == "margin_percent" else "")
+                    caption = k.replace("_", " ") + (
+                        " (% within this group)" if k == "margin_percent" else ""
+                    )
                     p.row(label + " • " + block.replace("_", " ") + " • " + caption, v)
 
         for code, f in sorted(d["native"].items()):

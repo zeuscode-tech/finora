@@ -394,3 +394,147 @@ class ReportCopies(Reading, TransactionTestCase):
         with patch.object(objects, "listing", return_value=([loc, unknown], None)):
             tasks.sweep_retired()
         self.assertEqual(list(self.store.data), [unknown])
+
+    def test_audit_failure_rolls_back_rows_and_does_not_wake_worker(self):
+        self.movement("2.30", "operating_revenue")
+        reviewed = self.reviewed()
+        payload = {**reviewed, "format": "csv", "acknowledge_incomplete": True}
+        real = services.log
+
+        def flaky(org, user, request_id, action, row, **kw):
+            if action == "report.export_requested":
+                raise DatabaseError("Synthetic unavailable audit")
+            return real(org, user, request_id, action, row, **kw)
+
+        with patch.object(services, "log", side_effect=flaky), self.assertRaises(DatabaseError):
+            services.enqueue(self.owner, self.org.pk, payload, uuid4(), uuid4())
+        self.assertFalse(AuditLog.objects.filter(action__startswith="report.").exists())
+        self.assertFalse(ReportExportJob.objects.exists())
+        self.assertFalse(ReportSnapshot.objects.exists())
+        self.assertFalse(ReportEvidence.objects.exists())
+        self.assertFalse(self.wake.called)
+        self.assertEqual(self.req("exports", payload, 202, uuid4())["status"], "queued")
+
+    def test_coherent_capture_refuses_concurrent_posting_and_audit_only_download(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from apps.accounts.services import Stale
+        from apps.finance import reporting
+        from apps.reporting.views import deliver
+        from django.db import close_old_connections, connection
+
+        self.movement("3.51", "operating_revenue")
+        old = self.snapshot()
+        j = self.run_ready(old)
+        original_count = ReportSnapshot.objects.count()
+        for mutation in ("audit", "posting"):
+            request = self.reviewed()
+            project = reporting.project_in_scope
+
+            def rival():
+                close_old_connections()
+                try:
+                    if mutation == "posting":
+                        self.movement("2.19", "operating_revenue")
+                    else:
+                        response = deliver(self.owner, self.org.pk, j["id"], uuid4())
+                        try:
+                            self.assertEqual(
+                                hashlib.sha256(b"".join(response.streaming_content)).hexdigest(),
+                                j["sha256"],
+                            )
+                        finally:
+                            response.close()
+                finally:
+                    connection.close()
+
+            def while_scanning(*args, **kw):
+                projection = project(*args, **kw)
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pool.submit(rival).result(timeout=8)
+                return projection
+
+            with (
+                self.subTest(mutation=mutation),
+                patch.object(reporting, "project_in_scope", side_effect=while_scanning),
+                self.assertRaises(Stale),
+            ):
+                services.capture(self.owner, self.org.pk, request, uuid4())
+            self.assertEqual(ReportSnapshot.objects.count(), original_count)
+        self.assertEqual(self.snapshot()["projection"]["native"]["USD"]["net"], "5.70")
+        links = list(
+            AuditLog.objects.filter(organization=self.org)
+            .order_by("occurred_at", "id")
+            .values_list("prev_hash", "event_hash")
+        )
+        self.assertEqual([row[0] for row in links], ["", *[row[1] for row in links[:-1]]])
+
+    def test_revocation_after_storage_verification_blocks_ready_publication(self):
+        self.client.force_login(self.viewer)
+        s = self.snapshot()
+        j = self.req("exports", self.job_input(s), 202, uuid4())
+        m = OrganizationMembership.objects.get(organization=self.org, user=self.viewer)
+        get = objects.get
+
+        def revoke_after_verify(*args):
+            result = get(*args)
+            mutate_member(self.owner, self.org.pk, m.pk, revoke=True, request_id=uuid4())
+            return result
+
+        with patch.object(objects, "get", side_effect=revoke_after_verify):
+            tasks.execute(str(self.org.pk), j["id"])
+        row = ReportExportJob.objects.get(pk=j["id"])
+        self.assertEqual(
+            (row.status, row.error_code, row.ready_artifact), ("failed", "access_revoked", None)
+        )
+        self.assertFalse(
+            AuditLog.objects.filter(action="report.export_ready", subject_id=row.pk).exists()
+        )
+        self.assertEqual(self.client.get(self.root + "exports/" + j["id"]).status_code, 404)
+
+    def test_report_output_limits_and_direct_source_constraints(self):
+        from apps.ingestion.models import Transaction
+
+        t1 = self.movement("1.01", "operating_revenue")
+        t2 = self.movement("0.05", "operating_revenue")
+        with (
+            self.assertRaisesMessage(DatabaseError, "Report source is not this posting"),
+            transaction.atomic(),
+        ):
+            ReportEvidence.objects.create(
+                organization=self.org,
+                snapshot_id=uuid4(),
+                position=1,
+                transaction_id=t1["id"],
+                source_id=Transaction.objects.get(pk=t2["id"]).source_id,
+                selectors=[],
+                component_selectors=[],
+                ciphertext=b"0" * 97,
+            )
+        saved = self.snapshot()
+        copy = ReportSnapshot.objects.get(pk=saved["id"])
+        copy.pk = uuid4()
+        copy.organization = self.org2
+        with self.assertRaisesMessage(DatabaseError, "Invalid report scope"), transaction.atomic():
+            copy.save(force_insert=True)
+        with patch.object(render, "CSV_ROWS", 2):
+            j = self.req("exports", self.job_input(saved), 202, uuid4())
+            tasks.execute(str(self.org.pk), j["id"])
+        out = self.client.get(self.root + "exports/" + j["id"]).json()
+        self.assertEqual(
+            (out["status"], out["error_code"], out["download_path"]), ("failed", "output_limit", None)
+        )
+        self.assertFalse(self.store.data)
+
+    def test_obligation_lifecycle_kind_and_metric_are_on_the_same_source_row(self):
+        ob = self.commitment("60")
+        s = self.snapshot("obligations")
+        ep = self.root + "snapshots/" + s["id"] + "/evidence"
+        all_events = self.client.get(ep, {"type": "obligation_event", "obligation_id": ob["id"]}).json()
+        self.assertEqual(all_events["total"], 1, all_events)
+        frozen = all_events["items"][0]
+        kind = frozen["kind"]
+        selected = self.client.get(ep, {"kind": kind, "metric": "obligation_history"}).json()
+        self.assertEqual(selected["total"], 1, selected)
+        self.assertEqual(selected["items"][0]["id"], frozen["id"])
+        self.assertEqual(self.client.get(ep, {"kind": kind, "metric": "revenue"}).json()["total"], 0)

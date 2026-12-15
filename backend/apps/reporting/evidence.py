@@ -6,6 +6,7 @@ import re
 from uuid import UUID
 
 from django.core import signing
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 from apps.ingestion import storage
@@ -221,7 +222,13 @@ def page(snapshot, params):
                 "gross_outflows",
             }:
                 selector["metric_ids"] = [vals["metric"]]
-            query = query.filter(component_selectors__contains=[selector])
+            same_component = Q(component_selectors__contains=[selector])
+            if not (vals.keys() & {"category_id", "nature"}):
+                # Non-posting lifecycle kinds belong to the evidence row itself,
+                # which has no allocation components. The top-level predicates
+                # above have already required the exact requested kind + metric.
+                same_component |= Q(component_selectors=[])
+            query = query.filter(same_component)
     if total is None:
         total = query.count() if vals else snapshot.evidence_count
     rows = list(query.filter(position__gt=pos).values_list("position", "ciphertext")[: limit + 1])
