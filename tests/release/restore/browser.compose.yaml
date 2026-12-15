@@ -1,0 +1,24 @@
+# Test-only overlay. Never use for customer-facing ingress; no published ports.
+services:
+  browser-tls:
+    image: nginx:1.28-alpine
+    volumes:
+      - ${RELEASE_BROWSER_TLS_DIR:?}/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${RELEASE_BROWSER_TLS_DIR:?}/server.pem:/run/finora-tls/server.pem:ro
+      - ${RELEASE_BROWSER_TLS_DIR:?}/server.key:/run/finora-tls/server.key:ro
+    networks:
+      default:
+        aliases: [staging.finora.test]
+    depends_on:
+      api: {condition: service_healthy}
+      frontend: {condition: service_started}
+  browser-check:
+    image: finora-release-restore-browser:${RELEASE_REVISION:?}
+    build:
+      context: ../..
+      dockerfile: tests/release/restore/browser.Dockerfile
+    volumes:
+      - ${RELEASE_BROWSER_TLS_DIR:?}/ca.pem:/run/finora-trust/ca.pem:ro
+    profiles: [restore-browser]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

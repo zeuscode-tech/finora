@@ -1,0 +1,89 @@
+# Isolated staging reference, not a public deployment. No host-published ports.
+x-app: &app
+  image: finora-release-api:${RELEASE_REVISION:?Set exact source revision}
+  build:
+    context: ../..
+    dockerfile: infrastructure/docker/backend.Dockerfile
+  env_file: ${RELEASE_ENV_FILE:?Provide a private generated configuration}
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.release_drill
+    FINORA_RELEASE_DRILL: "1"
+    DJANGO_ALLOWED_HOSTS: api,staging.finora.test
+    CSRF_TRUSTED_ORIGINS: https://staging.finora.test
+    FRONTEND_ORIGIN: https://staging.finora.test
+    POSTGRES_HOST: db
+    REDIS_URL: redis://redis:6379/0
+    FINORA_BANK_MODE: disabled
+    FINORA_ASSISTANT_MODE: deterministic
+    FINORA_BILLING_MODE: disabled
+    FINORA_BANK_ISOLATED_TEST: "0"
+    FINORA_ASSISTANT_ISOLATED_TEST: "0"
+    FINORA_BILLING_ISOLATED_TEST: "0"
+    FINORA_FX_FIXTURES: "0"
+    FINORA_STATEMENT_DEV_BOOTSTRAP: "0"
+    EMAIL_HOST: disabled-mail.invalid
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    storage: {condition: service_healthy}
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+services:
+  db:
+    image: postgres:17.2-alpine
+    env_file: ${RELEASE_DB_ENV_FILE:?}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:7.4.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 30
+  storage:
+    image: finora-release-storage:${RELEASE_REVISION:?}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/statement-store.Dockerfile
+    entrypoint: ["/usr/local/bin/minio"]
+    command: ["server", "/data"]
+    env_file: ${RELEASE_STORAGE_ENV_FILE:?}
+    volumes: [objects:/data]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 3s
+      retries: 30
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/ready', headers={'Host':'api','X-Forwarded-Proto':'https'}), timeout=3)"]
+      interval: 5s
+      retries: 24
+  migrate:
+    <<: *app
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    profiles: [operations]
+  worker:
+    <<: *app
+    command: ["celery", "-A", "config.celery", "worker", "-l", "INFO"]
+  beat:
+    <<: *app
+    command: ["celery", "-A", "config.celery", "beat", "-l", "INFO", "--schedule=/tmp/celerybeat-schedule"]
+  frontend:
+    image: finora-release-frontend:${RELEASE_REVISION:?}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+    depends_on:
+      api: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  db:
+  objects:
+networks:
+  default:
+    internal: true

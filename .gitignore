@@ -17,3 +17,7 @@ test-results/
 
 # Runtime browser artifacts; reviewed examples live under docs/evidence.
 /tests/e2e/screenshots/
+
+# Stage 10 engineering evidence is uploaded as sanitized CI artifacts, not source.
+/tests/e2e/stage10-evidence/
+/stage10-restore.json

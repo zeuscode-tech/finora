@@ -14,7 +14,41 @@ export function OnboardingPage(){const router=useRouter();const [name,setName]=u
 export function TeamPage(){const orgId=useOrg(),{org,error:orgError}=useDetail(orgId),[members,setMembers]=useState<Member[]>([]),[invites,setInvites]=useState<{id:string;email:string;role:string;state:string}[]>([]),[error,setError]=useState(''),[mode,setMode]=useState<MemberMode|null>(null),[target,setTarget]=useState<Member|null>(null),[email,setEmail]=useState(''),[role,setRole]=useState<'editor'|'viewer'>('viewer'),[password,setPassword]=useState('');function refresh(){api<{items:Member[]}>(`/organizations/${orgId}/memberships`).then(p=>setMembers(p.items)).catch(()=>setError('Owner access required.'));api<{items:typeof invites}>(`/organizations/${orgId}/invitations`).then(p=>setInvites(p.items)).catch(()=>{})}useEffect(()=>{api<{items:Member[]}>(`/organizations/${orgId}/memberships`).then(p=>setMembers(p.items)).catch(()=>setError('Owner access required.'));api<{items:typeof invites}>(`/organizations/${orgId}/invitations`).then(p=>setInvites(p.items)).catch(()=>{})},[orgId]);async function act(e:React.FormEvent){e.preventDefault();setError('');try{if(mode==='invite')await post(`/organizations/${orgId}/invitations`,{email,role});if(mode==='role'&&target)await patch(`/organizations/${orgId}/memberships/${target.id}`,{role});if(mode==='revoke'&&target)await patch(`/organizations/${orgId}/memberships/${target.id}`,{revoke:true});if(mode==='transfer'&&target)await post(`/organizations/${orgId}/ownership-transfer`,{target_membership_id:target.id,password,confirmation:'TRANSFER'});setMode(null);refresh()}catch(x){setError(String(x))}}return <AppShell orgId={orgId}><main className="page"><div className="pagehead"><div><p className="muted">{org?.name} / Administration</p><h1>Team</h1></div><Button onClick={()=>{setMode('invite');setTarget(null)}}>Invite employee</Button></div>{(error||orgError)&&<Alert>{error||orgError}</Alert>}<div className="table-wrap team-table"><table><thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>{members.map(m=><tr key={m.id}><td data-label="Member">{m.email}</td><td data-label="Role">{m.role}</td><td data-label="Status">{m.state}</td><td data-label="Actions"><div className="actions">{m.state==='active'&&m.role!=='owner'&&<><button className="btn btn-secondary" onClick={()=>{setTarget(m);setRole(m.role==='owner'?'editor':m.role);setMode('role')}}>Change role</button><button className="btn btn-secondary" onClick={()=>{setTarget(m);setMode('revoke')}}>Revoke</button><button className="btn btn-secondary" onClick={()=>{setTarget(m);setMode('transfer')}}>Make owner</button></>}</div></td></tr>)}</tbody></table></div><h2 className="spaced">Invitations</h2>{invites.length?<div className="table-wrap team-table"><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>{invites.map(i=><tr key={i.id}><td data-label="Email">{i.email}</td><td data-label="Role">{i.role}</td><td data-label="Status">{i.state}</td><td data-label="Action">{i.state==='pending'&&<button className="btn btn-secondary" onClick={async()=>{await del(`/organizations/${orgId}/invitations/${i.id}`);refresh()}}>Revoke invitation</button>}</td></tr>)}</tbody></table></div>:<p className="muted">No invitations yet.</p>}{mode&&<Dialog title={{invite:'Invite employee',role:'Change role',revoke:'Revoke access',transfer:'Transfer ownership'}[mode]} onClose={()=>setMode(null)}><form className="stack" onSubmit={act}>{mode==='invite'&&<Field id="invite-email" label="Email" type="email" required value={email} onChange={e=>setEmail(e.target.value)}/>} {['invite','role'].includes(mode)&&<div className="field"><label htmlFor="member-role">Role</label><select id="member-role" className="input" value={role} onChange={e=>setRole(e.target.value as 'editor'|'viewer')}><option value="editor">Editor</option><option value="viewer">Viewer</option></select></div>}{mode==='revoke'&&<p>Revoke {target?.email}? Organization access ends immediately.</p>}{mode==='transfer'&&<Field id="password" label="Confirm password" type="password" required value={password} onChange={e=>setPassword(e.target.value)}/>}<Button variant={mode==='revoke'?'danger':'primary'}>Confirm</Button></form></Dialog>}</main></AppShell>}
 export function SettingsPage(){const orgId=useOrg(),{org,error,setOrg}=useDetail(orgId);return <AppShell orgId={orgId}><main className="page"><h1>Organization settings</h1>{error&&<Alert>{error}</Alert>}{org&&<SettingsEditor key={org.id} org={org} orgId={orgId} onSaved={setOrg}/>}</main></AppShell>}
 function SettingsEditor({org,orgId,onSaved}:{org:Organization;orgId:string;onSaved:(org:Organization)=>void}){const [name,setName]=useState(org.name),[timezone,setTimezone]=useState(org.timezone),[message,setMessage]=useState('');async function save(e:React.FormEvent){e.preventDefault();try{const updated=await patch<Organization>(`/organizations/${orgId}`,{name,timezone});onSaved(updated);setMessage('Saved.')}catch(x){setMessage(String(x))}}return <form className="card auth-card stack" onSubmit={save}><Field id="name" label="Company name" value={name} onChange={e=>setName(e.target.value)}/><Field id="timezone" label="IANA timezone" value={timezone} onChange={e=>setTimezone(e.target.value)}/><p className="muted">Base currency: {org.base_currency} · Reporting start: {org.reporting_start}. Base currency changes are unavailable in Stage 04.</p>{message&&<Alert>{message}</Alert>}<Button>Save settings</Button></form>}
-export function AuditPage(){const orgId=useOrg(),{org,error:orgError}=useDetail(orgId),[events,setEvents]=useState<{id:string;action:string;subject_type:string;occurred_at:string;request_id:string;event_hash:string}[]>([]),[error,setError]=useState('');useEffect(()=>{api<{items:typeof events}>(`/organizations/${orgId}/audit-events`).then(p=>setEvents(p.items)).catch(()=>setError('Owner access required.'))},[orgId]);return <AppShell orgId={orgId}><main className="page"><h1>Audit history</h1>{(error||orgError)&&<Alert>{error||orgError}</Alert>}<div className="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Subject</th><th>Request</th></tr></thead><tbody>{events.map(x=><tr key={x.id}><td>{new Date(x.occurred_at).toLocaleString()}</td><td>{x.action}</td><td>{x.subject_type}</td><td title={x.event_hash}>{x.request_id.slice(0,8)}…</td></tr>)}</tbody></table></div></main></AppShell>}
+export function AuditPage(){
+ const orgId=useOrg(),{error:orgError}=useDetail(orgId);
+ type AuditEvent={id:string;action:string;subject_type:string;occurred_at:string;request_id:string;event_hash:string};
+ const [result,setResult]=useState<{orgId:string;events:AuditEvent[];error?:string}|null>(null);
+ useEffect(()=>{
+  let active=true;
+  api<{items:AuditEvent[]}>(`/organizations/${orgId}/audit-events`)
+   .then(data=>{if(active)setResult({orgId,events:data.items})})
+   .catch(()=>{if(active)setResult({orgId,events:[],error:'Owner access required.'})});
+  return ()=>{active=false};
+ },[orgId]);
+ const current=result?.orgId===orgId?result:null;
+ const error=current?.error||orgError;
+ const events=current?.events??[];
+ const time=(x:AuditEvent)=><time dateTime={x.occurred_at}>{new Date(x.occurred_at).toLocaleString()}</time>;
+ const request=(x:AuditEvent)=><span title={x.event_hash}>{x.request_id.slice(0,8)}…</span>;
+ return <AppShell orgId={orgId}><main className="page">
+  <h1>Audit history</h1>
+  {error?<Alert>{error}</Alert>:!current?<p role="status" className="muted">Loading audit history…</p>:events.length===0?
+   <p className="muted">No audit events recorded.</p>:<>
+    <div className="table-wrap audit-table">
+     <table aria-label="Audit events"><thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Subject</th><th scope="col">Request</th></tr></thead>
+     <tbody>{events.map(x=><tr key={x.id}><td>{time(x)}</td><td>{x.action}</td><td>{x.subject_type}</td><td>{request(x)}</td></tr>)}</tbody></table>
+    </div>
+    <ul className="audit-cards" role="list" aria-label="Audit events">
+     {events.map(x=><li className="card" key={x.id}><dl>
+      <div><dt>Time</dt><dd>{time(x)}</dd></div>
+      <div><dt>Action</dt><dd>{x.action}</dd></div>
+      <div><dt>Subject</dt><dd>{x.subject_type}</dd></div>
+      <div><dt>Request</dt><dd>{request(x)}</dd></div>
+     </dl></li>)}
+    </ul>
+   </>}
+ </main></AppShell>;
+}
 
 export function ProfilePage(){
  const [me,setMe]=useState<{email:string;locale:string;timezone:string}|null>(null);

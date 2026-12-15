@@ -1,4 +1,23 @@
-# Stage 09 test checkpoint — acceptance pending
+# Stage 09 engineering test report
+
+## Verified engineering acceptance — 15 December 2026
+
+The accepted Stage 09 [PR #13](https://github.com/zeuscode-tech/finora/pull/13)
+tested head `83557afe1b24c990467182456fd5b1e307d66900` in [PR run 49519038923](https://github.com/zeuscode-tech/finora/actions/runs/49519038923).
+Merge commit `10723b4fef2e340c640eecd5de878ceb8fe8d9e7` independently passed
+[main run 49527710679](https://github.com/zeuscode-tech/finora/actions/runs/49527710679),
+with identical reviewed tree `bc53c55e56299749f34fce6d92ba44dc19bc8313`.
+Both passed 19/19 jobs and 25 distinct billing browser journeys with 28 verified
+screenshots. Main baseline: 612 backend, 74 frontend tests and 140 API operations
+(139 implemented, account deletion still deferred); 169 cumulative browser
+journeys were reported and must be checked against the test inventory for Stage 10.
+[Main browser evidence](https://github.com/zeuscode-tech/finora/actions/runs/49527710679/artifacts/16872861164)
+and [hosted workload](https://github.com/zeuscode-tech/finora/actions/runs/49527710679/artifacts/16872598527)
+were independently checked: 20,000 synthetic events applied once, 20,000
+admissions, replay without side effects, six unchanged financial table fingerprints.
+This is synthetic engineering evidence, not merchant activation or a Stage 10 pass.
+
+## Earlier checkpoints (historical, not the final verdict)
 
 Evidence applies only to the working feature checkout before final hosted PR validation. Local Python 3.12 dependencies installed from `backend/requirements-dev.txt`; frontend dependencies installed by `npm ci`. Django system check and migration autodetector reported no model changes; database migration history could not be checked locally because PostgreSQL and Docker are absent. OpenAPI validation passed for 1.0.12, 107 paths, 136 operations; API matrix reports 135 implemented (account deletion deferred). Three local provider unit tests and seven pure state tests passed; the 71 inherited and three new billing frontend tests passed, as did frontend typecheck, lint and production build. Six PostgreSQL quota and seven billing HTTP/provider integration tests have been written but not run locally. New browser job currently covers one owner/catalog responsive smoke journey, not the required 20. The Stage 08 release self-tests pass locally after extending their exact CI inventory to the 17 inherited and two new named jobs.
 

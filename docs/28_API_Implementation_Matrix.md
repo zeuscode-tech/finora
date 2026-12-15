@@ -4,9 +4,9 @@ OpenAPI v1.0.12 covers 111 paths and 140 operations (139 implemented). Stage 09 
 
 | Method / path | Status | Contract note |
 |---|---|---|
-| `GET /billing/plans` | Implemented Stage 09, preliminary | Authenticated illustrative plan catalog; no live offer. |
-| `GET /organizations/{orgId}/billing` | Implemented Stage 09, preliminary | Membership-scoped state and owner-only simulated invoice history. |
-| `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, preliminary | Owner-only scheduled change/resumption with password reauthentication and expected revision; no payment activation. |
+| `GET /billing/plans` | Implemented Stage 09, synthetic mode | Authenticated illustrative plan catalog; no live offer. |
+| `GET /organizations/{orgId}/billing` | Implemented Stage 09, synthetic mode | Membership-scoped state and owner-only simulated invoice history. |
+| `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, synthetic mode | Owner-only scheduled change/resumption with password reauthentication and expected revision; no payment activation. |
 | `POST /organizations/{orgId}/billing/checkout/preview` | Implemented Stage 09, local test only | Owner-only local quote; confirms plan version and interval without taking payment. |
 | `POST /organizations/{orgId}/billing/checkout` | Implemented Stage 09, local test only | Owner-only confirmation creates a pending local intent; no external provider or paid activation. |
 | `GET /organizations/{orgId}/billing/checkout/{intentId}` | Implemented Stage 09, local test only | Reads checkout status for the authorized owner in the same organization. |
@@ -166,4 +166,4 @@ webhook does not use session authentication; a verified webhook is a fetch hint,
 not a posting instruction. Exact path and method counts are validated against
 the live Django resolver tree by the inventory test.
 
-Stage 09 synthetic billing routes: `GET /billing/plans` lists illustrative versioned prices; `GET /organizations/{orgId}/billing` returns a membership-scoped snapshot with owner-only invoice records; `POST /organizations/{orgId}/billing/changes` accepts an owner-only expected-revision plan/cancel request. The local-only webhook queues signed evidence; preview, confirm and status endpoints create and read only pending local intents. No real checkout or paid activation is exposed. This is an incomplete Stage 09 implementation and does not certify the remaining billing acceptance gates.
+Stage 09 synthetic billing routes: `GET /billing/plans` lists illustrative versioned prices; `GET /organizations/{orgId}/billing` returns a membership-scoped snapshot with owner-only invoice records; `POST /organizations/{orgId}/billing/changes` accepts an owner-only expected-revision plan/cancel request. The local-only webhook queues signed evidence; preview, confirm and status endpoints create and read only pending local intents. No real checkout or paid activation is exposed. [Stage 09 engineering acceptance](78_Stage_09_Test_Report.md) covers synthetic billing only. It does not authorize live providers or remove the account deletion deferral.
