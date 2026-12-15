@@ -175,3 +175,27 @@ def purge(limit=30):
         _purge_object(a)
     for pk,org_id in Snapshot.objects.filter(expires_at__lte=now,purged_at__isnull=True).order_by("expires_at").values_list("pk","organization_id")[:limit]:
         _purge_snapshot(pk,org_id)
+    sweep_retired(limit=100)
+
+
+def sweep_retired(limit=100):
+    """Cover late PUT-after-cleanup crashes without listing non-report objects.
+
+    Permanent attempt ownership lets the sweep re-delete ONLY an expired,
+    positively identified reservation. Unknown objects are never touched.
+    """
+    from django.core.cache import cache
+    if not Artifact.objects.filter(purged_at__isnull=False).exists():return
+    bookmark="report-objects:retired-sweep:v1"
+    try:
+        names,following=objects.listing(cache.get(bookmark),max(1,min(int(limit),250)))
+        rows=Artifact.objects.filter(pk__in=[n.rsplit("/",1)[1] for n in names],
+            purged_at__isnull=False,retire_after__lte=timezone.now())
+        known={objects.key(a.organization_id,a.job_id,a.pk) for a in rows}
+        for name in names:
+            if name in known:objects.delete(name)
+        cache.set(bookmark,following,timeout=86400) if following else cache.delete(bookmark)
+    except Exception:
+        # Unknown/transient access failures are not proof of deletion. Restart a
+        # bounded scan later; the guarded reservations make a replay idempotent.
+        return

@@ -15,7 +15,7 @@ MAX_BYTES = 96 * 1024 * 1024
 ROW_BYTES = 65536
 PROJECTION_BYTES = 4 * 1024 * 1024
 FILTERS = {"period", "bucket", "account_id", "currency", "category_id", "nature", "kind",
-           "metric", "aging_band", "status", "direction", "transaction_id", "type"}
+           "metric", "aging_band", "status", "direction", "transaction_id", "obligation_id", "type"}
 COMPONENT = {"category_id", "kind", "nature"}
 SALT = "finora.reporting.evidence.v1"
 
@@ -35,9 +35,12 @@ def context(org_id, actor_id, snapshot_id, position):
 def _indices(row):
     # Server-emitted classifications/metric IDs, never recalculate contribution by sign here.
     keys = {f"{k}={row[k]}" for k in FILTERS - COMPONENT - {"metric"} if row.get(k) is not None}
-    for field in ("native_currency","obligation_currency"):
-        if row.get(field):
-            keys.add("currency=" + row[field])
+    if not row.get("currency"):
+        # A payment currency is not the denomination of a commitment. Conversely a
+        # commitment denom is not a second currency for the native cash contribution.
+        fallback="obligation_currency" if row["type"].startswith("obligation") else "native_currency"
+        if code:=row.get(fallback):keys.add("currency="+code)
+    if row["type"]=="obligation" and row.get("id"):keys.add("obligation_id="+row["id"])
     for metric in row.get("metric_ids", ()):
         keys.add("metric=" + metric)
     if row.get("kind"):
@@ -131,7 +134,7 @@ def page(snapshot, params):
     cursor = vals.pop("cursor",None)
     if any(not isinstance(v,str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",v) for v in vals.values()):
         raise ValidationError("Invalid evidence selector.")
-    for name in ("account_id","transaction_id","category_id"):
+    for name in ("account_id","transaction_id","category_id","obligation_id"):
         if name in vals and not (name=="category_id" and vals[name]=="uncategorized"):
             try:
                 vals[name] = str(UUID(vals[name]))

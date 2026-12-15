@@ -94,6 +94,28 @@ def _reserve(org_id):
             raise Throttled(wait=2, detail="Another export or capture is starting. Retry shortly.")
 
 
+def _publication_anchor(org_id,nested):
+    org=locked_org(org_id)
+    if not nested:
+        # RR may have started BEFORE another valid audit-only transaction (e.g.
+        # authenticated download) that locked, but did not UPDATE, this org row.
+        # The critical section is now held. Compare the RR-visible chain head to
+        # the latest committed head from a short independent read-only connection.
+        # Retry instead of forking its append-only provenance. No report rows or
+        # plaintext, no financial locks/updates, on this second connection.
+        head=AuditLog.objects.filter(organization_id=org_id).order_by("-occurred_at","-id").values_list("id",flat=True).first()
+        reader=connection.copy()
+        try:
+            with reader.cursor() as cursor:
+                cursor.execute("SELECT id FROM audit_auditlog WHERE organization_id=%s ORDER BY occurred_at DESC,id DESC LIMIT 1",[org_id])
+                current=cursor.fetchone()
+        finally:
+            reader.close()
+        if head!=(current[0] if current else None):
+            raise Stale("Workspace history changed during capture. Retry the reviewed request.")
+    return org
+
+
 def _captured(user, org, body, request_id, query_text, *, nested):
     from apps.finance import reporting
     from .report_token import review
@@ -129,7 +151,7 @@ def _captured(user, org, body, request_id, query_text, *, nested):
     )
     # Seal the full namespace before taking the short financial lock for audit/publication.
     # Concurrent organization updates after our RR snapshot cause SQLSTATE 40001.
-    final_org=locked_org(org.pk)
+    final_org=_publication_anchor(org.pk,nested)
     if (org.data_revision,org.updated_at,org.authorization_revision)!=(final_org.data_revision,final_org.updated_at,final_org.authorization_revision):
         raise Stale("Workspace changed during capture. Refresh the report.")
     validate_ownership(snap,user)
@@ -203,7 +225,7 @@ def enqueue(user,org_id,body,key,request_id):
             snap=_captured(user,org,data,request_id,review_fields(data),nested=nested)
         if snap.status!="complete" and not body["acknowledge_incomplete"]:
             raise Conflict("Review the incomplete report and explicitly acknowledge its limitations.")
-        final_org=locked_org(org.pk)
+        final_org=_publication_anchor(org.pk,nested) if historical else org
         validate_ownership(snap,user)
         now=timezone.now()
         if snap.expires_at<=now:

@@ -33,3 +33,11 @@ def get(locator,size,sha):
 def delete(locator):
     if not KEY.fullmatch(locator): raise ValueError("Invalid report object")
     storage.delete(locator)
+
+
+def listing(cursor,limit):
+    """Internal, bounded typed namespace only. Never accepts an HTTP locator."""
+    args={"Bucket":storage.BUCKET,"Prefix":"reports/","MaxKeys":limit}
+    if cursor:args["ContinuationToken"]=cursor
+    page=storage.client().list_objects_v2(**args)
+    return [i["Key"] for i in page.get("Contents",()) if KEY.fullmatch(i["Key"])],page.get("NextContinuationToken")
