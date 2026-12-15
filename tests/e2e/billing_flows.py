@@ -161,6 +161,72 @@ def browser_post(page, org, path, body, headers=None):
     }""", {'org': org, 'path': path, 'body': body, 'headers': headers or {}})
 
 
+def downgrade_over_cap(page, org, email):
+    """Renew at a guarded synthetic boundary while preserving over-cap resources."""
+    # The current Team plan allows four accounts; Starter allows three.
+    names = [f"Stage 10 retained billing account {index}" for index in range(1, 5)]
+    for name in names:
+        account(page, org, name, "USD", "1.00")
+    before = dashboard(page, org).json()
+    assert before["usage"]["accounts"] == {"used": 4, "limit": 10}
+    assert before["subscription"]["scheduled_plan"] == "starter"
+    assert len(before["invoices"]) == 1
+    old_invoice = before["invoices"][0]
+
+    # Move only subscription boundary clocks in a named disposable fixture.
+    # Provider evidence, the historical invoice, and resources are never edited.
+    local_operator("shell", "-c", f"""from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
+from apps.billing.models import Subscription
+assert settings.BILLING_MODE == 'local_test' and settings.BILLING_ENFORCEMENT_ENABLED
+past = timezone.now() - timedelta(minutes=1)
+assert Subscription.objects.filter(organization_id={org!r},
+    organization__name='Stage 10 Billing Boundary', source_mode='local_test',
+    status='active', plan__code='team', scheduled_plan__code='starter',
+    scheduled_cancel=False, paid_through_at__gt=past).update(
+    period_end=past, paid_through_at=past) == 1""")
+
+    billing_screen(page, org)
+    checkout = page.get_by_role("region", name="Local test checkout")
+    checkout.get_by_role("button", name="Review local checkout").click()
+    review = checkout.get_by_role("form", name="Confirm local checkout")
+    expect(review).to_contain_text("USD 29.00")
+    review.get_by_label("Confirm with your account password").fill(PASSWORD)
+    with page.expect_response(lambda r: r.url.endswith("/billing/checkout") and
+                              r.request.method == "POST") as event:
+        review.get_by_role("button", name="Confirm local test intent").click()
+    assert event.value.status == 201
+    intent = event.value.json()["id"]
+    assert dashboard(page, org).json()["subscription"]["plan"] == "team"
+    local_operator("billing_test", "pay", "--organization", org, "--owner", email,
+                   "--plan", "starter", "--intent", intent)
+    apply_through_worker(page, org, intent, "paid")
+
+    billing_screen(page, org)
+    subscription = page.get_by_role("region", name="Subscription status")
+    expect(subscription).to_contain_text("Current plan: starter")
+    expect(subscription).to_contain_text("active")
+    expect(page.get_by_role("row").filter(has_text="simulated_paid")).to_have_count(2)
+    expect(page.get_by_text("4 / 3", exact=True)).to_be_visible()
+    current = dashboard(page, org).json()
+    assert current["subscription"]["scheduled_plan"] is None
+    assert current["usage"]["accounts"] == {"used": 4, "limit": 3}
+    assert len(current["invoices"]) == 2 and old_invoice in current["invoices"]
+
+    denied = browser_post(page, org, "accounts",
+        {"name": "Stage 10 over-cap denied", "type": "bank", "currency": "USD",
+         "opening_on": "2020-01-01", "opening_balance": "1.00", "source_kind": "manual"},
+        {"Idempotency-Key": str(uuid4())})
+    assert denied["status"] == 409
+    assert dashboard(page, org).json()["usage"]["accounts"] == {"used": 4, "limit": 3}
+    page.goto(f"{BASE}/o/{org}/accounts")
+    for name in names:
+        expect(page.get_by_text(name, exact=True)).to_be_visible()
+    expect(page.get_by_text("Stage 10 over-cap denied", exact=True)).to_have_count(0)
+    passed("renewal-over-cap", "verified Starter renewal preserves four accounts and blocks new ones")
+
+
 def managed_boundaries(browser):
     context, page, email = register(browser, 'billing-boundaries')
     with closing(context):

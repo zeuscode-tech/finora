@@ -134,3 +134,24 @@ after role demotion, the pre-adjustment net in the historical FX
 fixture, and the export worker checkpoint before the kill. None of
 these three journeys qualifies as a pass. The exact-SHA release gate
 remains blocked. No merge or production deployment followed this run.
+
+## Seventh hosted checkpoint (2026-12-15)
+
+[PR run 49590404776](https://github.com/zeuscode-tech/finora/actions/runs/49590404776)
+tested `a1a0fc5dc0c983384039de82e1f4abed1737fac8`. The original
+[browser checkpoint](https://github.com/zeuscode-tech/finora/actions/runs/49590404776/artifacts/16905293268)
+was independently downloaded and its archive digest matched GitHub's.
+Onboarding and historical FX passed; eight journeys were partial and
+two did not execute in the integrated manifest. The role probe reached
+revocation while jobs were queued but does not assert terminal outcomes.
+The export recovery probe reached a real worker kill, recovered on the
+second attempt, and downloaded the correct CSV. It is evidence for
+export only, not all worker domains. The 96 nominal screenshots were
+retained; they do not cover every required negative state.
+
+The original [restore checkpoint](https://github.com/zeuscode-tech/finora/actions/runs/49590404776/artifacts/16906215210)
+also matched the published digest and exact checkout. It confirms fresh
+Chromium login, denial of an old session, preserved statement lineage,
+and source inspection and byte-identical CSV on the restored workspace.
+It remains a separately scoped drill. In total 21 of 22 jobs passed;
+the integrated browser gate correctly refused acceptance.

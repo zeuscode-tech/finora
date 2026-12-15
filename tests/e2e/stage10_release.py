@@ -356,7 +356,9 @@ def assistant_evidence(browser, p):
 
 def billing_lifecycle(p, o, email, a):
     before = ledger(p, o, a)
-    billing.managed_checkout(p, o, email)
+    fixture = company(p, "Stage 10 Billing Boundary")
+    billing.managed_checkout(p, fixture, email)
+    billing.downgrade_over_cap(p, fixture, email)
     assert ledger(p, o, a) == before
 
 
@@ -405,13 +407,13 @@ def run():
                 a = acct(owner, org, "Synthetic fallback demo account", opening="1000")
                 record(owner, org, a, "200", "Synthetic fallback receipt", "operating_revenue")
             checks = (
-                (2, "partial-delayed-account-list-only", lambda: (scope_switch(owner, org), delayed_account_switch(owner))),
+                (2, "partial-delayed-account-and-transaction-lists", lambda: (scope_switch(owner, org), delayed_account_switch(owner))),
                 (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
                 (4, "passed", lambda: mixed_history(owner)),
                 (5, "partial-transfer-only", lambda: relationships(owner)),
                 (6, "partial-no-correction", lambda: banking(owner)),
                 (7, "partial-citations-no-revoked-source", lambda: assistant_evidence(browser, owner)),
-                (8, "partial-no-new-over-cap-period-check", lambda: billing_lifecycle(owner, org, email, a)),
+                (8, "partial-synthetic-renewal-and-account-cap", lambda: billing_lifecycle(owner, org, email, a)),
                 (9, "partial-export-crash-browser-only", lambda: export_worker_recovery(owner, org)),
             )
             for index, limitation, callback in checks:

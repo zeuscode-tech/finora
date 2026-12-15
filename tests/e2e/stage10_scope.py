@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from financial_flows import account
 from foundation_support import company
+from relationship_flows import acct, record
 from transaction_flows import loc
 
 
@@ -18,12 +19,26 @@ def delayed_account_switch(page):
     new_name = "Private New Cash 4732"
     account(page, first, old_name, "USD", "1987")
     account(page, second, new_name, "USD", "4732")
-    # Establish that both independent fixture values were actually shown.
+    accounts = _delayed_list_switch(page, first, second, "accounts", "Accounts", old_name, new_name)
+    old_movement = "Stage 10 Old Workspace Receipt"
+    new_movement = "Stage 10 New Workspace Receipt"
+    for org, marker in ((first, old_movement), (second, new_movement)):
+        bank = acct(page, org, marker + " Account", opening="100")
+        record(page, org, bank, "17.00", marker, "operating_revenue")
+    movements = _delayed_list_switch(
+        page, first, second, "transactions", "Transactions", old_movement, new_movement
+    )
+    return {"accounts": accounts, "transactions": movements}
+
+
+def _delayed_list_switch(page, first, second, resource, navigation, old_name, new_name):
+    # Establish that both independent fixtures were visible before any interception.
+    marker = lambda name: page.get_by_text(name, exact=True)
     for org, name in ((first, old_name), (second, new_name)):
-        loc(page, org, "accounts")
-        expect(page.get_by_role("link", name=name, exact=True)).to_be_visible()
+        loc(page, org, resource)
+        expect(marker(name).first).to_be_visible()
     held = []
-    old_path = f"/api/v1/organizations/{first}/accounts"
+    old_path = f"/api/v1/organizations/{first}/{resource}"
     next_path = f"/o/{second}"
     old_failures = []
     original_responses = []
@@ -36,7 +51,7 @@ def delayed_account_switch(page):
             route.continue_()
             return
         response = route.fetch(timeout=15000)
-        assert response.status == 200, "old authenticated account listing did not succeed"
+        assert response.status == 200, "old authenticated listing did not succeed"
         assert old_name in response.text() and new_name not in response.text()
         held.append((route, response))
 
@@ -52,7 +67,7 @@ def delayed_account_switch(page):
     page.on("requestfailed", failed)
     page.on("response", responded)
     try:
-        loc(page, first, "accounts")
+        loc(page, first, resource)
         # Same document must remain alive across the organization switch.
         page.evaluate("""({scope, marker}) => {
           const state = {leaked: false};
@@ -78,9 +93,9 @@ def delayed_account_switch(page):
         switch.select_option(second)
         page.wait_for_url(f"**{next_path}/overview")
         assert page.evaluate("Boolean(window.__finoraStage10Scope)")
-        page.get_by_role("link", name="Accounts", exact=True).click()
-        page.wait_for_url(f"**{next_path}/accounts")
-        expect(page.get_by_role("link", name=new_name, exact=True)).to_be_visible()
+        page.get_by_role("link", name=navigation, exact=True).click()
+        page.wait_for_url(f"**{next_path}/{resource}")
+        expect(marker(new_name).first).to_be_visible()
         for route, response in held:
             try:
                 route.fulfill(response=response)
@@ -94,12 +109,12 @@ def delayed_account_switch(page):
             page.wait_for_timeout(100)
         assert original_responses or old_failures, "old response did not reach or cancel at browser"
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        expect(page.get_by_role("link", name=old_name, exact=True)).to_have_count(0)
-        expect(page.get_by_role("link", name=new_name, exact=True)).to_be_visible()
+        expect(marker(old_name)).to_have_count(0)
+        expect(marker(new_name).first).to_be_visible()
         assert page.evaluate("""() => {
           const probe = window.__finoraStage10Scope;
           probe.inspect(); return !probe.state.leaked;
-        }"""), "old account marker flashed in the new workspace"
+        }"""), "old fixture marker flashed in the new workspace"
     finally:
         page.unroute(url_matches, hold)
         page.remove_listener("requestfailed", failed)
@@ -108,4 +123,4 @@ def delayed_account_switch(page):
     return {"authenticated_response_held": True,
             "late_delivery_observed": bool(original_responses),
             "browser_cancel_observed": bool(old_failures),
-            "old_private_account_marker_never_rendered": True}
+            "old_private_fixture_marker_never_rendered": True}
