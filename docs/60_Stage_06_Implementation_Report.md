@@ -11,7 +11,17 @@
 
 ## Integrated candidate, not a release
 
-[Draft PR #10](https://github.com/zeuscode-tech/finora/pull/10) first combined the reporting lanes at [`aa3ab0db`](https://github.com/zeuscode-tech/finora/commit/aa3ab0db43033ed55459c6d000075227c3c6b17e). The local results are useful engineering evidence, not an exact final PR/main check or deployment. The overview calls the shared financial projection; the three report routes, stable snapshot/evidence endpoints and private export worker form one workflow. The API implementation matrix controls the current operation count.
+[Draft PR #10](https://github.com/zeuscode-tech/finora/pull/10) first combined the reporting lanes at [`aa3ab0db`](https://github.com/zeuscode-tech/finora/commit/aa3ab0db43033ed55459c6d000075227c3c6b17e). The local results are useful engineering evidence, not an exact final PR/main check or deployment. The overview calls the shared financial projection; the three report routes, stable snapshot/evidence endpoints and private export worker form one workflow. At that revision the [API implementation matrix](28_API_Implementation_Matrix.md) has **70 paths, 93 declared operations, 92 marked implemented** (OpenAPI 3.1.0, application 1.0.9). The only deferred operation is the unrelated account deletion request. That count describes the candidate contract, not proof that all operations have passed hosted verification.
+
+### How to try it in the isolated development environment
+
+1. Start the [repository's private Compose stack](../README.md#development), migrate the database, then sign in to a **synthetic** verified workspace. With no accounts, Overview offers setup and shows no invented balances. Add account facts through the normal account/transaction/import workflows; do not load test financial fixtures in an existing organization.
+2. Open **Overview**. Check the local date range and completeness issue **before** interpreting the figures. Follow a report: native stock and cash movement for Cash flow, classified paid movements for Cash-basis operating result, or organization-wide as-of stock for Obligations. Do not combine a receivable face with cash.
+3. Use **Report filters** and explicitly apply. Open **Inspect evidence**, capture that reviewed scope, page through the source, then follow an original posting or commitment. A changed view prompts fresh review; an earlier saved snapshot stays pinned while authorized and unexpired.
+4. Choose **Export CSV** (complete allowed detail) or **Export PDF** (summary). Acknowledge incomplete data when asked, queue, then view the persisted job and download only when it is Ready. The successful browser demo must use actual bytes; a private worker/storage error is not a successful export. A Viewer can navigate/read and export their own permitted scope but cannot repair a source posting.
+5. End the session normally. Do not expose the local store, publish report data or apply a fixture/downgrade to a live database. Production KMS, restores and retention/legal policy are separate.
+
+The 11 dashboard/report operations are four current reads, three snapshot operations (capture, read, filtered evidence), and four export operations (own list, queue, own status, authorized binary download). Their exact paths and schema are in the matrix, not a second API contract.
 
 ## Where to look
 

@@ -39,6 +39,19 @@ JOBS = {
     "reconciliation-browser", "reporting-browser", "reporting-migration",
 }
 STEPS = {"stack", "migrate", "storage", "browser", "reporting", "evidence"}
+# Fail closed on a deleted or renamed mandatory release step. Add names after
+# reviewing intentional workflow changes; a green empty job is not evidence.
+CRITICAL_STEPS = {
+    "backend": {"Reproduce 20k reconciliation and every evidence page in a fresh database",
+                "Measure 20k reporting, snapshot capture, full evidence and render"},
+    "reporting-browser": {"Build the isolated production UI and genuine service stack",
+                          "Migrate and seed only synthetic evidence",
+                          "Require encrypted statement and report roundtrips plus unsigned denial",
+                          "Install pinned Chromium runner and local PDF verifier",
+                          "Verify real Stage 06 reports and exports in Chromium",
+                          "Check named journeys and four-width matrix against the exact checkout"},
+    "reporting-migration": {"Build exact populated 05.7 fixture, then migrate Stage 06"},
+}
 MAX_ARCHIVE = 384 * 1024**2
 MAX_PNG = 16 * 1024**2
 MAX_RASTER = 96 * 1024**2
@@ -121,9 +134,10 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
             s["status"] == "completed" and s["conclusion"] == "success"
             and s["name"] not in {"Set up job", "Complete job"}
             and not s["name"].startswith("Post ") for s in steps), "job has no executed steps")
-        if j["name"] in {"reporting-browser", "reporting-migration"}:
-            need(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps),
-                 "required reporting job contains unexecuted, skipped or unsuccessful step")
+        need(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps),
+             "required CI job contains unexecuted, skipped or unsuccessful step: " + j["name"])
+        need(CRITICAL_STEPS.get(j["name"], set()) <= {s["name"] for s in steps},
+             "missing named release step in " + j["name"])
     arts = [a for a in page(artifacts, "artifacts") if a["name"] == ARTIFACT]
     need(len(arts) == 1, "missing or ambiguous reporting artifact")
     art = arts[0]

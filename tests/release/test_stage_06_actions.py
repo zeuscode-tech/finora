@@ -50,7 +50,8 @@ def mk_inputs(main=False):
                event=event, status="completed", conclusion="success", run_attempt=1)
     jobs = [dict(id=10000+i, name=name, run_id=rid, run_attempt=1, head_sha=sha,
                  status="completed", conclusion="success", steps=[
-                     dict(name="Verify fixture", status="completed", conclusion="success")
+                     dict(name=n, status="completed", conclusion="success")
+                     for n in sorted(v.CRITICAL_STEPS.get(name, {"Verify fixture"}))
                  ]) for i, name in enumerate(sorted(v.JOBS))]
     artifact = dict(id=aid, name=v.ARTIFACT, expired=False,
                     workflow_run=dict(id=rid, repository_id=REPO["id"], head_repository_id=REPO["id"],
@@ -156,6 +157,12 @@ class ReleaseEvidenceTests(unittest.TestCase):
         name["run_attempt"] = 1
         name["steps"].append(dict(name="Populated migration", status="completed", conclusion="skipped"))
         with self.assertRaisesRegex(ValueError, "skipped"):
+            self.inspect()
+
+    def test_deleted_benchmark_cannot_be_reported_as_a_green_job(self):
+        backend = next(x for x in self.jobs["jobs"] if x["name"] == "backend")
+        backend["steps"].pop()
+        with self.assertRaisesRegex(ValueError, "missing named release step"):
             self.inspect()
 
     def test_archive_binding(self):
