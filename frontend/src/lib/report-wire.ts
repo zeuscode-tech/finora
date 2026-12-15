@@ -43,7 +43,7 @@ export type Projection={
  report_type:Kind;scope:Scope;fingerprint:string;status:ReportStatus;issues:string[];accounts:AccountRow[];
  native:Record<string,NativeFlow>;base_flow:Flow|null;buckets:PeriodBucket[];categories:CategoryRow[];
  obligations:null|{as_of:string;scope:'organization';count:number;groups:AgingGroup[];items:Commitment[];upcoming?:Commitment[]};
- comparison:Comparison|null;activity:{transaction_id:string;account_id:string;effective_at:string;native_amount:string;currency:string;source_type:string}[];
+ comparison:Comparison|null;activity:{transaction_id:string;account_id:string;effective_at:string;native_amount:string;currency:string;source_type:string;provider_lineage?:import('./banking').Lineage}[];
  evidence_count:number;
 };
 export type ReportDocument=Projection & {query:CanonicalQuery;report_token:string};
@@ -57,7 +57,7 @@ export type ExportHistory={items:ExportJob[];next_cursor:string|null};
 export type EvidenceSelector=Partial<Record<'period'|'bucket'|'account_id'|'currency'|'category_id'|'nature'|'kind'|'metric'|'aging_band'|'status'|'direction'|'transaction_id'|'obligation_id'|'type',string>>;
 export type EvidenceRow={
  type:string;period?:string;position?:number;check?:AccountRow['check'];coverage_detail?:AccountRow['coverage_detail'];id?:string;opening_id?:string;check_id?:string;account_id?:string;transaction_id?:string;obligation_id?:string;
- currency?:string;native_currency?:string;obligation_currency?:string;effective_at?:string;source_id?:string;source_type?:string;
+ currency?:string;native_currency?:string;obligation_currency?:string;effective_at?:string;source_id?:string;source_type?:string;provider_lineage?:import('./banking').Lineage;
  native_amount?:Amount;base_amount?:Amount;obligation_amount?:Amount;amount?:Amount;classification_revision?:number;
  components?:{id:string;component_no:number;kind:string;nature:string;native_amount:Amount;base_amount:Amount;category_id?:string|null;category_revision?:number|null;category_name?:string|null;loan_id?:string|null;metric_ids?:string[]}[];
  valuation?:{id:string;revision:number;rate:Amount;kind:string;business_date:string;policy:string;reason?:string|null};

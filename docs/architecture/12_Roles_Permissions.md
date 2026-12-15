@@ -35,3 +35,15 @@ Authorized Owner and Editor may record a scoped, independent observation and a r
 - Verified active Owner, Editor and Viewer can read the organization's reporting views, capture their own reviewed scope, request CSV/PDF and read **their own** export history/status/download. There is no organization-wide shared-download or owner override. A request ID, cursor or old role is not evidence of current permission.
 - Owner/Editor may navigate to existing in-scope financial correction workflows. Creating a report, acknowledging incomplete output, saving a snapshot and downloading do **not** post cash, change classifications, mark a reconciliation reviewed or mutate an obligation. Viewer obtains no write controls.
 - On organization switch or loss of access, discard private view content and reauthorize; recheck the original requester at worker and delivery boundaries. Reactivating membership is not a blanket grant to an earlier capture. See [export lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md).
+
+## Banking development foundation (Stage 07)
+
+Verified active organization membership is required for redacted reads.
+A current Owner alone may start/complete consent, change mappings or fetch
+schedules, or disconnect, using recent current-session Finora reauthentication.
+Verify membership and the applicable organization revision at the change itself.
+Editor write access covers deliberate review/posting/eligible rule management,
+and an explicit Owner policy may also delegate manual fetch requests. A Viewer
+cannot fetch, consent, configure, review or classify. Provider callbacks use a
+separate verified-provider boundary, never a user session or a caller-supplied
+tenant. Current role and object scope are verified even for retries and replay.

@@ -44,6 +44,8 @@ export type Tx = Stock & {
   current_revision: number;
   source_id: string;
   classification_state: string;
+  source_type?:string;
+  provider_lineage?:import('./banking').Lineage;
   reverses_id: string | null;
   compensation_id: string | null;
 };
@@ -55,7 +57,8 @@ export type Detail = Tx & {
     event_id: string;
     fingerprint: string;
     first_seen_at: string;
-    type: 'manual'|'statement'|'import_reversal';
+    type: 'manual'|'statement'|'import_reversal'|'provider'|'provider_reversal';
+    provider_lineage?:import('./banking').Lineage;
     import_lineage?:{batch_id:string;record_id:string;row:number;worksheet:string;row_hash:string;preview_revision:number};
     original_amount: string;
     currency: string;

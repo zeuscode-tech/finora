@@ -19,6 +19,7 @@ export type Account = {
     as_of: string;
     coverage: 'not_assessed';
   };
+  provider_mapping?:{connection_id:string;external_account_id:string}|null;
   reconciliation_status: 'not_assessed';
   revision: number;
 };

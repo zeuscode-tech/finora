@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import {ProviderSourceLink} from './banking/source-link';
 import { api } from '@/lib/api';
 import type { Currencies } from '@/lib/accounts';
 import { href } from '@/lib/transactions';
@@ -322,6 +323,7 @@ function History({ org, x, live, catalog, review, cutoff }: P) {
                 <Link href={href(org) + '/accounts/' + s.account_id}>
                   Source account
                 </Link>
+                {s.source?.provider_lineage&&<> · <ProviderSourceLink org={org} lineage={s.source.provider_lineage}/></>}
                 {s.source?.import_lineage && (
                   <>
                     {' '}

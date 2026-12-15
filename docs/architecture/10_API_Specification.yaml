@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.9
+  version: 1.0.10
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -25,6 +25,8 @@ tags:
 - name: fx
 - name: audit
 - name: settings
+- name: banking
+- name: automation
 paths:
   /auth/csrf:
     get:
@@ -4222,7 +4224,568 @@ paths:
                 reporting_start: *id009
                 name:
                   type: string
+  /organizations/{orgId}/integrations/capabilities:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_capabilities"
+      summary: "Read safe banking configuration"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read safe banking configuration", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankCapabilities"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_connections"
+      summary: "List scoped connections"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List scoped connections", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConnectionPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_connection"
+      summary: "Read connection lifecycle and freshness"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read connection lifecycle and freshness", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConnection"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/reauthenticate:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_reauthenticate"
+      summary: "Reauthenticate the current Owner session"
+      description: "Verified Owner."
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankReauthentication"}}}}
+      responses:
+        '200': {"description": "Reauthenticate the current Owner session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankReauthenticationResult"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/consent/start:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_consent_start"
+      summary: "Start a single-use isolated consent attempt"
+      description: "Recently reauthenticated Owner."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"name": "If-Match", "in": "header", "schema": {"type": "string"}, "description": "Required only for an explicit reconnect to the supplied Finora connection"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConsentStart"}}}}
+      responses:
+        '201': {"description": "Start a single-use isolated consent attempt", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConsentAttempt"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/consent/complete:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_consent_complete"
+      summary: "Complete consent and discover accounts server-side"
+      description: "Recently reauthenticated original Owner. A new grant uses a public token; an update verifies the original Link session and item without exchanging any new token."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConsentComplete"}}}}
+      responses:
+        '201': {"description": "Complete consent and discover accounts server-side", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConnection"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"description": "Lifecycle conflict, or bank_consent_pending while verified Link session evidence is not yet available. Retry only the exact intent and UUID within the original TTL.", "headers": {"Retry-After": {"schema": {"type": "integer", "minimum": 1}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/consent/{attemptId}/cancel:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "attemptId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_consent_cancel"
+      summary: "Cancel the issuing Owner session's pending consent"
+      description: "Recently reauthenticated original Owner."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankEmpty"}}}}
+      responses:
+        '200': {"description": "Cancel the issuing Owner session's pending consent", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConsentCancelled"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/accounts:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_accounts"
+      summary: "List redacted external accounts and mappings"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List redacted external accounts and mappings", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankExternalAccountPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/account-mappings:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_mapping"
+      summary: "Set or disable explicit native-currency account mapping"
+      description: "Recently reauthenticated Owner."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankAccountMapping"}}}}
+      responses:
+        '200': {"description": "Set or disable explicit native-currency account mapping", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankExternalAccount"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/sync:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_sync"
+      summary: "Queue eligible transaction sync or retry"
+      description: "Owner or explicitly delegated Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankEmpty"}}}}
+      responses:
+        '202': {"description": "Queue eligible transaction sync or retry", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSyncJob"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/sync-jobs:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_jobs"
+      summary: "List sync job states"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List sync job states", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSyncJobPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/sync-jobs/{jobId}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "jobId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_job"
+      summary: "Read one scoped sync job"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read one scoped sync job", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSyncJob"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/disconnect:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_disconnect"
+      summary: "Disable local access and request bounded remote revocation"
+      description: "Recently reauthenticated Owner."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankDisconnect"}}}}
+      responses:
+        '200': {"description": "Disable local access and request bounded remote revocation", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankConnection"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/schedule:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_schedule"
+      summary: "Read the current fetch schedule"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read the current fetch schedule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSchedule"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+    patch:
+      tags: ["banking"]
+      operationId: "patch_bank_schedule"
+      summary: "Review and change the current fetch schedule"
+      description: "Recently reauthenticated Owner."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankScheduleWrite"}}}}
+      responses:
+        '200': {"description": "Review and change the current fetch schedule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSchedule"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/inbox:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_inbox"
+      summary: "List scoped immutable normalized bank events"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}, {"name": "status", "in": "query", "schema": {"type": "string"}}, {"name": "account_id", "in": "query", "schema": {"type": "string", "format": "uuid"}}]
+      responses:
+        '200': {"description": "List scoped immutable normalized bank events", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankEventPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "eventId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_source"
+      summary: "Read normalized history and review options"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read normalized history and review options", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankEventDetail"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}/history:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "eventId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["banking"]
+      operationId: "get_bank_source_history"
+      summary: "List immutable source history with a signed keyset cursor"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List immutable source history", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSourceHistoryPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}/decisions:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "connectionId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "eventId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_decision"
+      summary: "Record an explicitly reviewed source outcome"
+      description: "Verified Owner or Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankDecision"}}}}
+      responses:
+        '201': {"description": "Record an explicitly reviewed source outcome", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankOutcome"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/rules:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["automation"]
+      operationId: "get_bank_rules"
+      summary: "List deterministic rules"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List deterministic rules", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRulePage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+    post:
+      tags: ["automation"]
+      operationId: "post_bank_rules"
+      summary: "Create a deterministic rule"
+      description: "Verified Owner or Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRuleWrite"}}}}
+      responses:
+        '201': {"description": "Create a deterministic rule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRule"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/rules/{id}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["automation"]
+      operationId: "get_bank_rule"
+      summary: "Read current rule revision"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read current rule revision", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRule"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+    patch:
+      tags: ["automation"]
+      operationId: "patch_bank_rule"
+      summary: "Review a rule change or archive"
+      description: "Verified Owner or Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRulePatch"}}}}
+      responses:
+        '200': {"description": "Review a rule change or archive", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRule"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/rules/{id}/versions:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["automation"]
+      operationId: "get_bank_versions"
+      summary: "List immutable rule revisions"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List immutable rule revisions", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankRulePage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/suggestions:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["automation"]
+      operationId: "get_bank_suggestions"
+      summary: "List deterministic suggestions"
+      description: "Verified member."
+      parameters: [{"$ref": "#/components/parameters/Cursor"}, {"$ref": "#/components/parameters/Limit"}]
+      responses:
+        '200': {"description": "List deterministic suggestions", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestionPage"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/suggestions/preview:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: ["automation"]
+      operationId: "post_bank_suggestion_preview"
+      summary: "Evaluate a current posted source without changing money"
+      description: "Verified Owner or Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestionPreview"}}}}
+      responses:
+        '200': {"description": "Evaluate a current posted source without changing money", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestion"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/suggestions/{id}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["automation"]
+      operationId: "get_bank_suggestion"
+      summary: "Read deterministic suggestion and known outcome"
+      description: "Verified member."
+      responses:
+        '200': {"description": "Read deterministic suggestion and known outcome", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestion"}}}, "headers": {"ETag": {"schema": {"type": "string"}, "description": "Returned resource revision token."}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/automation/suggestions/{id}/decision:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["automation"]
+      operationId: "post_bank_suggestion_decision"
+      summary: "Accept or reject a current deterministic suggestion"
+      description: "Verified Owner or Editor."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID; exact replay rechecks current authority, a changed command conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestionDecision"}}}}
+      responses:
+        '200': {"description": "Accept or reject a current deterministic suggestion", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BankSuggestion"}}}}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
+  /banking/webhooks/{mode}:
+    parameters: [{"name": "mode", "in": "path", "required": true, "schema": {"type": "string", "enum": ["synthetic_test", "plaid_sandbox"]}}]
+    post:
+      tags: ["banking"]
+      operationId: "post_bank_webhook"
+      summary: "Accept a verified provider hint with opaque acknowledgement"
+      description: "Provider-specific raw-body signature, not session authentication. Verification precedes routing; no tenant query or transaction payload is trusted."
+      security: []
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}
+      responses:
+        '202': {"description": "Accept a verified provider hint with opaque acknowledgement"}
+        '400': {"$ref": "#/components/responses/Bank400"}
+        '401': {"$ref": "#/components/responses/Bank401"}
+        '403': {"$ref": "#/components/responses/Bank403"}
+        '404': {"$ref": "#/components/responses/Bank404"}
+        '409': {"$ref": "#/components/responses/Bank409"}
+        '412': {"$ref": "#/components/responses/Bank412"}
+        '422': {"$ref": "#/components/responses/Bank422"}
+        '429': {"$ref": "#/components/responses/Bank429"}
+        '503': {"$ref": "#/components/responses/Bank503"}
 components:
+  responses:
+    Bank400: {"description": "Invalid input or cursor.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank401: {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank403: {"description": "Not authorized, reauthentication required, or CSRF failed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank404: {"description": "Missing or outside authorized organization scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank409: {"description": "Lifecycle conflict or changed idempotency request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank412: {"description": "Reviewed reference has changed; refresh and review.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank422: {"description": "Financial or provider-data invariant.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank429: {"description": "Rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    Bank503: {"description": "Provider or supporting service unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -4546,6 +5109,16 @@ components:
           - {type: 'null'}
         ledger_balance: {$ref: '#/components/schemas/RecordedLedger'}
         reconciliation_status: {const: not_assessed}
+        provider_mapping:
+          description: "Current redacted bank mapping on account detail, separate from the ledger as_of cutoff."
+          oneOf:
+          - {type: 'null'}
+          - type: object
+            additionalProperties: false
+            required: [connection_id, external_account_id]
+            properties:
+              connection_id: *id014
+              external_account_id: *id014
       required:
       - id
       - name
@@ -4628,6 +5201,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
+        source_type: {type: string, enum: [provider, provider_reversal]}
         id: *id014
         account_id: *id014
         effective_at: *id015
@@ -5309,7 +5884,8 @@ components:
           additionalProperties: false
           properties:
             id: {type: string, format: uuid}
-            type: {type: string, enum: [manual, statement]}
+            type: {type: string, enum: [manual, statement, provider]}
+            provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
             import_lineage:
               anyOf:
                 - type: object
@@ -5804,11 +6380,12 @@ components:
       required: [phase, source_type, status, reverses_id, import_record_id, import_batch_id, precision, fx_revision, fx_kind, classification_kinds, relationship_event_count, relationship_digest, relationships]
       properties:
         phase: {type: string, enum: [opening, period]}
-        source_type: {type: string, enum: [manual, statement, import_reversal]}
+        source_type: {type: string, enum: [manual, statement, import_reversal, provider, provider_reversal]}
         status: {type: string, enum: [posted, voided]}
         reverses_id: *recMaybeID
         import_record_id: *recMaybeID
         import_batch_id: *recMaybeID
+        provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
         precision: {type: [string, 'null']}
         fx_revision: *recMaybeRevision
         fx_kind: {enum: [identity, manual, reference, actual, missing, null]}
@@ -6205,7 +6782,7 @@ components:
           type: string
           format: uuid
         type:
-          enum: [manual, statement, import_reversal]
+          enum: [manual, statement, import_reversal, provider, provider_reversal]
         event_id:
           type: string
           format: uuid
@@ -6224,6 +6801,7 @@ components:
         author_id:
           type: string
           format: uuid
+        provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
         import_lineage: {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"},"record_id":{"type":"string","format":"uuid"},"worksheet":{"type":"string"},"row":{"type":"integer","minimum":0},"row_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},"preview_revision":{"type":"integer","minimum":0}},"required":["batch_id","record_id","worksheet","row","row_hash","preview_revision"]}
     ClassificationRevision:
       type: object
@@ -6348,6 +6926,8 @@ components:
       - obligation_links_meta
       - settlement_components
       properties:
+        provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
+        source_type: {type: string, enum: [provider, provider_reversal]}
         obligation_protected: {type: boolean}
         obligation_links: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/ObligationLink'}}
         obligation_links_meta: {$ref: '#/components/schemas/SettlementLinkPageMeta'}
@@ -7325,6 +7905,7 @@ components:
     ReportActivityV6:
       type: object
       properties:
+        provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
         transaction_id:
           type: string
           format: uuid
@@ -7630,6 +8211,7 @@ components:
               source_id:
                 type: string
                 format: uuid
+              provider_lineage: {$ref: "#/components/schemas/BankSourceLineage"}
               effective_at:
                 type: string
                 format: date-time
@@ -7803,6 +8385,51 @@ components:
       - created_at
       - expires_at
       additionalProperties: true
+    BankSourceHistoryPage: {type: object, additionalProperties: false, required: [items, total, next_cursor], properties: {items: {type: array, items: {type: object}}, total: {type: integer, minimum: 0}, next_cursor: {type: [string, "null"]}}}
+    BankSourceLineage:
+      type: object
+      additionalProperties: false
+      required: [connection_id, event_id, version, precision, date]
+      properties:
+        connection_id: {type: string, format: uuid}
+        event_id: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
+        precision: {type: string, enum: [timestamp, date_only, unknown]}
+        native_minor_units: {type: [integer, 'null'], minimum: 0, maximum: 8}
+        source_utc_offset: {type: [string, 'null'], pattern: '^(?:Z|[+-][0-9]{2}:[0-9]{2})$'}
+        date: {type: [string, 'null'], format: date}
+    BankReauthentication: {"type": "object", "additionalProperties": false, "properties": {"password": {"type": "string", "format": "password", "minLength": 1, "maxLength": 1024, "writeOnly": true}}, "required": ["password"]}
+    BankReauthenticationResult: {"type": "object", "additionalProperties": false, "properties": {"expires_at": {"type": "string", "format": "date-time"}}, "required": ["expires_at"]}
+    BankCapabilities: {"type": "object", "additionalProperties": true, "properties": {"mode": {"type": "string", "enum": ["disabled", "synthetic_test", "plaid_sandbox"]}, "available": {"type": "boolean"}, "synthetic": {"type": "boolean"}, "reason": {"type": ["string", "null"]}, "scopes": {"type": "array", "items": {"type": "string"}}}, "required": ["mode", "available", "synthetic", "reason", "scopes"]}
+    BankConnection: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "mode": {"type": "string", "enum": ["disabled", "synthetic_test", "plaid_sandbox"]}, "state": {"type": "string"}, "generation": {"type": "integer", "minimum": 0}, "revision": {"type": "integer", "minimum": 0}, "etag": {"type": "string"}, "synthetic": {"type": "boolean"}, "delegated_sync": {"type": "boolean"}, "last_attempt_at": {"type": ["string", "null"], "format": "date-time"}, "last_success_at": {"type": ["string", "null"], "format": "date-time"}, "provider_updated_at": {"type": ["string", "null"], "format": "date-time"}, "last_error": {"type": ["string", "null"]}, "remote_revocation": {"type": "string"}}, "required": ["id", "mode", "state", "generation", "revision", "etag", "synthetic", "delegated_sync", "last_attempt_at", "last_success_at", "provider_updated_at", "last_error", "remote_revocation"]}
+    BankConsentStart: {"type": "object", "additionalProperties": false, "properties": {"connection_id": {"type": "string", "format": "uuid"}, "delegated_sync": {"type": "boolean"}}, "required": []}
+    BankConsentComplete: {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["attempt_id", "state", "public_token"], "properties": {"attempt_id": {"type": "string", "format": "uuid"}, "state": {"type": "string"}, "public_token": {"type": "string", "maxLength": 4096, "writeOnly": true}}}, {"type": "object", "additionalProperties": false, "required": ["attempt_id", "state", "link_session_id"], "properties": {"attempt_id": {"type": "string", "format": "uuid"}, "state": {"type": "string"}, "link_session_id": {"type": "string", "minLength": 1, "maxLength": 256, "writeOnly": true, "description": "Plaid SDK session metadata for the original update Link. Not a bank token."}}}]}
+    BankConsentAttempt: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "state": {"type": "string"}, "link_token": {"type": "string", "maxLength": 4096}, "mode": {"type": "string", "enum": ["disabled", "synthetic_test", "plaid_sandbox"]}, "expires_at": {"type": "string", "format": "date-time"}, "link_mode": {"type": "string", "enum": ["create", "update"]}}, "required": ["id", "state", "link_token", "mode", "expires_at", "link_mode"]}
+    BankExternalAccount: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "label": {"type": "string"}, "mask": {"type": ["string", "null"]}, "account_kind": {"type": "string"}, "currency": {"type": ["string", "null"]}, "supported": {"type": "boolean"}, "active": {"type": "boolean"}, "financial_account_id": {"type": ["string", "null"], "format": "uuid"}, "revision": {"type": "integer", "minimum": 0}}, "required": ["id", "label", "mask", "account_kind", "currency", "supported", "active", "financial_account_id", "revision"]}
+    BankAccountMapping: {"type": "object", "additionalProperties": false, "properties": {"external_account_id": {"type": "string", "format": "uuid"}, "financial_account_id": {"type": ["string", "null"], "format": "uuid"}, "reason": {"type": "string"}}, "required": ["external_account_id", "financial_account_id", "reason"]}
+    BankDisconnect: {"type": "object", "additionalProperties": false, "properties": {"reason": {"type": "string", "minLength": 3, "maxLength": 300}, "confirm": {"const": true}}, "required": ["reason", "confirm"]}
+    BankEmpty: {"type": "object", "additionalProperties": false}
+    BankConsentCancelled: {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"const": "cancelled"}}, "required": ["id", "status"]}
+    BankSyncJob: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "state": {"type": "string"}, "origin": {"type": "string"}, "attempts": {"type": "integer", "minimum": 0}, "error_code": {"type": ["string", "null"]}, "fetched": {"type": "integer", "minimum": 0}, "staged": {"type": "integer", "minimum": 0}, "created_at": {"type": "string", "format": "date-time"}, "completed_at": {"type": ["string", "null"], "format": "date-time"}}, "required": ["id", "state", "origin", "attempts", "error_code", "fetched", "staged", "created_at", "completed_at"]}
+    BankScheduleWrite: {"type": "object", "additionalProperties": false, "properties": {"enabled": {"type": "boolean"}, "interval_hours": {"type": "integer", "enum": [6, 12, 24]}, "reason": {"type": "string"}}, "required": ["enabled", "reason"]}
+    BankSchedule: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": ["string", "null"], "format": "uuid"}, "connection_id": {"type": "string", "format": "uuid"}, "enabled": {"type": "boolean"}, "interval_hours": {"type": "integer", "minimum": 0}, "revision": {"type": "integer", "minimum": 0}, "generation": {"type": "integer", "minimum": 0}, "next_due_at": {"type": ["string", "null"], "format": "date-time"}, "paused_reason": {"type": ["string", "null"]}}, "required": ["id", "connection_id", "enabled", "interval_hours", "revision", "generation", "next_due_at", "paused_reason"]}
+    BankEvent: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "connection_id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "currency": {"type": ["string", "null"]}, "amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "effective_date": {"type": ["string", "null"], "format": "date"}, "precision": {"type": "string"}, "description": {"type": "string"}, "change": {"type": "string"}, "version": {"type": "integer", "minimum": 0}, "pending": {"type": ["boolean", "null"]}, "can_review": {"type": "boolean"}, "native_minor_units": {"type": ["integer", "null"], "minimum": 0, "maximum": 8}, "source_utc_offset": {"type": ["string", "null"], "pattern": "^(?:Z|[+-]\\d{2}:\\d{2})$"}}, "required": ["id", "connection_id", "status", "currency", "amount", "effective_date", "precision", "description", "change", "version", "pending", "can_review"]}
+    BankDecision: {"type": "object", "additionalProperties": false, "properties": {"action": {"type": "string", "enum": ["approve", "distinct", "duplicate", "exclude", "compensate", "accept_metadata"]}, "reason": {"type": "string"}, "target_id": {"type": "string", "format": "uuid"}}, "required": ["action", "reason"]}
+    BankOutcome: {"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "event_id": {"type": "string", "format": "uuid"}, "action": {"type": "string"}, "movement_id": {"type": ["string", "null"], "format": "uuid"}, "reason": {"type": ["string", "null"]}, "created_at": {"type": "string", "format": "date-time"}}, "required": ["id", "event_id", "action", "movement_id", "reason", "created_at"]}
+    BankSuggestionDecision: {"type": "object", "additionalProperties": false, "properties": {"decision": {"type": "string", "enum": ["accept", "reject"]}, "reason": {"type": "string"}}, "required": ["decision", "reason"]}
+    BankSuggestionPreview: {"type": "object", "additionalProperties": false, "properties": {"transaction_id": {"type": "string", "format": "uuid"}}, "required": ["transaction_id"]}
+    BankRuleWrite: {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}, "priority": {"type": "integer", "minimum": 1, "maximum": 1000}, "field": {"type": "string", "enum": ["description", "counterparty"]}, "operator": {"type": "string", "enum": ["exact", "contains"]}, "literal": {"type": "string"}, "sign": {"type": "string", "enum": ["positive", "negative"]}, "currency": {"type": "string"}, "category_id": {"type": "string", "format": "uuid"}, "reason": {"type": "string"}, "account_id": {"type": ["string", "null"], "format": "uuid"}, "source_kind": {"type": ["string", "null"], "enum": ["manual", "statement", "provider", null]}, "min_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "max_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}}, "required": ["name", "priority", "field", "operator", "literal", "sign", "currency", "category_id", "reason"]}
+    BankRulePatch: {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}, "priority": {"type": "integer", "minimum": 1, "maximum": 1000}, "field": {"type": "string", "enum": ["description", "counterparty"]}, "operator": {"type": "string", "enum": ["exact", "contains"]}, "literal": {"type": "string"}, "sign": {"type": "string", "enum": ["positive", "negative"]}, "currency": {"type": "string"}, "category_id": {"type": "string", "format": "uuid"}, "reason": {"type": "string"}, "account_id": {"type": ["string", "null"], "format": "uuid"}, "source_kind": {"type": ["string", "null"], "enum": ["manual", "statement", "provider", null]}, "min_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "max_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "archived": {"type": "boolean"}}, "required": ["reason"]}
+    BankEventDetail: {"allOf": [{"type": "object", "additionalProperties": true, "properties": {"id": {"type": "string", "format": "uuid"}, "connection_id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "currency": {"type": ["string", "null"]}, "amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "effective_date": {"type": ["string", "null"], "format": "date"}, "precision": {"type": "string"}, "description": {"type": "string"}, "change": {"type": "string"}, "version": {"type": "integer", "minimum": 0}, "pending": {"type": ["boolean", "null"]}, "can_review": {"type": "boolean"}, "native_minor_units": {"type": ["integer", "null"], "minimum": 0, "maximum": 8}, "source_utc_offset": {"type": ["string", "null"], "pattern": "^(?:Z|[+-]\\d{2}:\\d{2})$"}}, "required": ["id", "connection_id", "status", "currency", "amount", "effective_date", "precision", "description", "change", "version", "pending", "can_review"]}, {"type": "object", "additionalProperties": false, "properties": {"id": {"type": "string", "format": "uuid"}, "connection_id": {"type": "string", "format": "uuid"}, "status": {"type": "string"}, "currency": {"type": ["string", "null"]}, "amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "effective_date": {"type": ["string", "null"], "format": "date"}, "precision": {"type": "string"}, "description": {"type": "string"}, "change": {"type": "string"}, "version": {"type": "integer", "minimum": 0}, "pending": {"type": ["boolean", "null"]}, "can_review": {"type": "boolean"}, "etag": {"type": "string"}, "allowed_actions": {"type": "array", "items": {"type": "string"}}, "candidates": {"type": "array", "items": {"type": "object"}}, "history": {"type": "array", "items": {"type": "object"}}, "latest_outcome": {"oneOf": [{"$ref": "#/components/schemas/BankOutcome"}, {"type": "null"}]}, "financial_account_id": {"type": ["string", "null"], "format": "uuid"}, "source_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "recorded_at": {"type": "string", "format": "date-time"}, "blocking_reason": {"type": ["string", "null"]}, "effective_timestamp": {"type": ["string", "null"], "format": "date-time"}, "issue": {"type": ["string", "null"]}, "candidates_truncated": {"type": "boolean"}, "history_total": {"type": "integer", "minimum": 0}, "pending_event_id": {"type": ["string", "null"], "format": "uuid"}, "identity_id": {"type": "string", "format": "uuid"}, "source_precision": {"type": "string"}, "compensation_preview": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["movement_id", "amount", "currency"], "properties": {"movement_id": {"type": "string", "format": "uuid"}, "amount": {"type": "string", "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}}}, {"type": "null"}]}, "native_minor_units": {"type": ["integer", "null"], "minimum": 0, "maximum": 8}, "source_utc_offset": {"type": ["string", "null"], "pattern": "^(?:Z|[+-]\\d{2}:\\d{2})$"}}, "required": ["etag", "allowed_actions", "candidates", "history", "latest_outcome", "financial_account_id"]}]}
+    BankRule: {"type": "object", "additionalProperties": true, "properties": {"name": {"type": "string"}, "priority": {"type": "integer", "minimum": 1, "maximum": 1000}, "field": {"type": "string", "enum": ["description", "counterparty"]}, "operator": {"type": "string", "enum": ["exact", "contains"]}, "literal": {"type": "string"}, "sign": {"type": "string", "enum": ["positive", "negative"]}, "currency": {"type": "string"}, "category_id": {"type": "string", "format": "uuid"}, "reason": {"type": "string"}, "account_id": {"type": ["string", "null"], "format": "uuid"}, "source_kind": {"type": ["string", "null"], "enum": ["manual", "statement", "provider", null]}, "min_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "max_amount": {"type": ["string", "null"], "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 0}, "archived": {"type": "boolean"}}, "required": ["id", "revision", "name", "priority", "field", "operator", "literal", "sign", "currency", "category_id", "archived"]}
+    BankSuggestion: {"type": "object", "required": ["id", "transaction_id", "revision", "state", "amount", "currency", "matches"], "properties": {"id": {"type": "string", "format": "uuid"}, "transaction_id": {"type": "string", "format": "uuid"}, "revision": {"type": "integer", "minimum": 0}, "state": {"type": "string"}, "amount": {"type": "string", "pattern": "^-?\\d+(?:\\.\\d+)?$"}, "currency": {"type": "string"}, "matches": {"type": "array", "items": {"type": "object"}}}}
+    BankAccepted: {"type": "object"}
+    BankConnectionPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankConnection"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    BankExternalAccountPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankExternalAccount"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    BankSyncJobPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankSyncJob"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    BankEventPage: {"type": "object", "additionalProperties": true, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankEvent"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    BankRulePage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankRule"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    BankSuggestionPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankSuggestion"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
 x-conventions:
   pagination: Opaque cursor, stable sort (effective_at,id) or (created_at,id), limit<=100; tenant scoped; expired
     cursor 400.

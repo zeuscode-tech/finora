@@ -63,3 +63,12 @@ See the [implementation report](docs/55_Stage_05_7_Implementation_Report.md), [t
 Open a verified organization’s **Overview**, **Cash flow**, **Operating result** or **Obligations report**. Read period, currency mode and status before comparing figures. Native balances, historically valued flows and commitment stocks answer different questions. Missing inputs are not zero. Drill into source evidence; capture the scope you reviewed before requesting a private CSV or PDF. A queued request has not generated a file.
 
 [Implementation and scope](docs/60_Stage_06_Implementation_Report.md) · [Actual verification and reproduction](docs/61_Stage_06_Test_Report.md) · [Metrics and Figma comparison limits](docs/62_Dashboard_And_Reporting_Specification.md) · [Snapshot/export lifecycle](docs/63_Report_Snapshot_And_Secure_Export_Specification.md) · [Future Stage 07 handoff, not an implementation](docs/64_Stage_07_Handoff.md). Stage 06 acceptance depends on the exact PR and separate main run, not this overview. No new public deployment or bank synchronization.
+
+### Isolated Stage 07 banking development
+
+External banking is disabled by default and rejected in production settings.
+The development foundation is read-only and does not require real bank data
+or a commercial provider account. Use only synthetic fixtures in the dedicated
+[operations runbook](docs/70_Stage_07_Banking_Operations_Runbook.md). CSV/XLSX
+and manual entry remain available independently. A Sandbox adapter and its
+contract tests do not establish eligibility, terms or live connectivity.

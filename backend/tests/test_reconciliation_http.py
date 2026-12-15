@@ -604,15 +604,25 @@ class ContractInventory(SimpleTestCase):
             for path, entry in SPEC["paths"].items()
             for method in verbs.intersection(entry)
         }
+        from django.urls.resolvers import URLResolver
+
+        def routes(patterns, prefix=""):
+            for pattern in patterns:
+                route = prefix + str(pattern.pattern)
+                if isinstance(pattern, URLResolver):
+                    yield from routes(pattern.url_patterns, route)
+                else:
+                    yield route, pattern.callback
+
         implemented = set()
-        for pattern in urlpatterns:
-            path = "/" + str(pattern.pattern).removeprefix("api/v1/")
+        for raw_route, callback in routes(urlpatterns):
+            path = "/" + raw_route.removeprefix("api/v1/")
             route = re.sub(r"<[^>]+>", "{}", path)
-            view = getattr(pattern.callback, "cls", None)
+            view = getattr(callback, "cls", None)
             methods = {v for v in verbs if hasattr(view, v)} if view else {"get"}
             implemented.update((m, route) for m in methods)
         self.assertEqual(implemented - declared, set())
         # Stage 06 intentionally closes the six previously planned entries;
         # only the unrelated deletion-request remains deferred.
         self.assertEqual(declared - implemented, {("post", "/organizations/{}/deletion-request")})
-        self.assertEqual((len(SPEC["paths"]), len(declared), len(implemented)), (70, 93, 92))
+        self.assertEqual((len(SPEC["paths"]), len(declared), len(implemented)), (96, 122, 121))

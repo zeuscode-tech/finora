@@ -43,7 +43,7 @@ def _population(account, start, end, pin, *, report_context=False):
             ReconciliationEvidence.objects.filter(
                 reconciliation=pin, kind="posting", effective_at__gte=start, effective_at__lt=end
             )
-            .select_related("transaction__" + source)
+            .select_related("transaction__" + source, "transaction__source__provider_event")
             .order_by("transaction_id")
         )
         for row in rows.iterator(chunk_size=256):
@@ -73,7 +73,7 @@ def _population(account, start, end, pin, *, report_context=False):
                 effective_at__lt=end,
             )
             .annotate(snapshot_id=Subquery(latest.values("id")[:1]))
-            .select_related(source)
+            .select_related(source, "source__provider_event")
             .order_by("id")
         )
         if report_context:
@@ -85,6 +85,9 @@ def _population(account, start, end, pin, *, report_context=False):
             ).only(
                 "account", "currency", "current_revision", "effective_at", "amount", "reverses",
                 "source__event_id", "source__source_type", "source__import_record__batch",
+                "source__provider_event__connection_id", "source__provider_event__version",
+                "source__provider_event__effective_date", "source__provider_event__effective_timestamp",
+                "source__provider_event__native_minor_units", "source__provider_event__source_utc_offset",
                 "source__import_record__preview__mapping",
             )
         for row in rows.iterator(chunk_size=256):
@@ -256,6 +259,9 @@ def trace_posting(
         "classification_revision": fact.revision,
         "components": [],
     }
+    if source.provider_event_id:
+        from apps.integration.event_seal import lineage
+        event["provider_lineage"] = lineage(source.provider_event)
     if record:
         event["import"] = {
             "record_id": str(record.pk),

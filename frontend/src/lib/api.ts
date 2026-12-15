@@ -1,6 +1,6 @@
 export type ApiError = { code?: string; message?: string; request_id?: string; blocking_links_meta?:import("./obligations").LinkPage; blocking_links?: {transaction_id:string;obligation_id:string;settlement_id:string}[]; details?: {field:string;code:string}[] };
 export class ApiFailure extends Error {
-  constructor(public readonly status:number, public readonly detail:ApiError) {
+  constructor(public readonly status:number, public readonly detail:ApiError, public readonly retryAfter:string|null=null) {
     super(detail.message || 'The request did not complete.');
   }
 }
@@ -23,7 +23,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (!response.ok) {
     if (response.status === 403 && method !== 'GET') csrf = null;
     const error = data as ApiError;
-    throw new ApiFailure(response.status,error);
+    throw new ApiFailure(response.status,error,response.headers.get('Retry-After'));
   }
   return data as T;
 }

@@ -42,6 +42,9 @@ export function operatingLabel(kind: string): string | null {
 
 /** Sealed coverage reasons describe the original check, not today's imports. */
 const coverageReasons:Record<string, readonly [string, 'check'|'imports']> = {
+  PROVIDER_GAP: ['Bank evidence did not establish continuous coverage at this check.', 'check'],
+  PROVIDER_REVIEW_REQUIRED: ['Bank evidence still required review when this check was recorded.', 'check'],
+  PROVIDER_CORRECTION_PENDING: ['A bank correction was unresolved at this check.', 'check'],
   SOURCE_GAP: ['Part of the exact account interval lacked attested coverage.', 'check'],
   SOURCE_STALE: ['A declaration no longer matched its source when this check was made.', 'check'],
   SOURCE_UNRESOLVED: ['A statement was pending or still had unresolved rows.', 'imports'],

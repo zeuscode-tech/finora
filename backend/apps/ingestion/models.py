@@ -16,8 +16,9 @@ class TransactionSource(Owned):
     event_id = models.UUIDField()
     fingerprint = models.CharField(max_length=64)
     payload_digest = models.CharField(max_length=64)
-    source_type = models.CharField(max_length=16, default="manual")
+    source_type = models.CharField(max_length=24, default="manual")
     import_record = models.ForeignKey("ingestion.ImportRecord", null=True, on_delete=P)
+    provider_event = models.ForeignKey("integration.ProviderEvent", null=True, on_delete=P)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=P)
 
     class Meta:
@@ -34,9 +35,14 @@ class TransactionSource(Owned):
                 name="src_scoped_fact",
             ),
             models.CheckConstraint(
-                condition=(Q(source_type="manual", import_record__isnull=True) | Q(source_type__in=["statement","import_reversal"], import_record__isnull=False)) & ~Q(original_amount=0),
+                condition=(
+                    Q(source_type="manual", import_record__isnull=True, provider_event__isnull=True)
+                    | Q(source_type__in=["statement","import_reversal"], import_record__isnull=False, provider_event__isnull=True)
+                    | Q(source_type__in=["provider","provider_reversal"], import_record__isnull=True, provider_event__isnull=False)
+                ) & ~Q(original_amount=0),
                 name="src_origin_nonzero",
             ),
+            models.UniqueConstraint(fields=["provider_event","source_type"],condition=Q(provider_event__isnull=False),name="bank_source_once"),
             models.UniqueConstraint(fields=["import_record","source_type"],condition=Q(import_record__isnull=False),name="imp_source_once"),
         ]
 
@@ -84,6 +90,7 @@ class Transaction(Owned):
         indexes = [
             models.Index(fields=["organization", "-effective_at", "-id"]),
             models.Index(fields=["organization", "account", "effective_at"]),
+            models.Index(fields=["organization","account","amount","effective_at"],name="b07_economic_match"),
             models.Index(fields=["organization", "status", "-effective_at"]),
         ]
 

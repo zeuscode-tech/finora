@@ -38,6 +38,7 @@ export type Settlement = {
   source: {
     id: string;
     type: string;
+    provider_lineage?:import('./banking').Lineage;
     import_lineage: null | {
       batch_id: string;
       record_id: string;

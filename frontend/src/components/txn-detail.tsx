@@ -17,6 +17,8 @@ import type { Account } from '@/lib/accounts';
 import {TxObligationLinks} from './obligation-settle';
 import type {Payment} from '@/lib/obligations';
 import { FxDetail } from './fx-detail';
+import {sourceEffective} from '@/lib/banking';
+import {ProviderSourceLink} from './banking/source-link';
 import { TxClassify } from './txn-classification';
 export function TxDetail({ org, id }: { org: string; id: string }) {
   const path = endpoint(org) + '/transactions/' + id,
@@ -76,11 +78,12 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
                 </strong>
               </div>
               <p>
-                {new Date(x.effective_at).toLocaleString()} ·{' '}
+                {x.source.provider_lineage?sourceEffective(x.effective_at,x.source.provider_lineage,x.source.type):new Date(x.effective_at).toLocaleString()} ·{' '}
                 <Link href={href(org) + '/accounts/' + x.account_id}>
                   {a?.name || 'Financial account'}
                 </Link>
               </p>
+              {x.source.provider_lineage&&<p><ProviderSourceLink org={org} lineage={x.source.provider_lineage}/></p>}
               {x.source.import_lineage && <p><Link href={href(org)+'/imports/'+x.source.import_lineage.batch_id}>Statement source · {x.source.import_lineage.worksheet} row {x.source.import_lineage.row}</Link></p>}
               {x.unresolved_kinds.length > 0 && (
                 <p>
@@ -155,7 +158,7 @@ export function TxDetail({ org, id }: { org: string; id: string }) {
               <dl className="tx-evidence">
                 <dt>Source</dt>
                 <dd>
-                  {x.source.type==='manual'?'Manual':x.source.type==='statement'?'Statement':'Statement reversal'} ·{' '}
+                  {x.source.type==='manual'?'Manual':x.source.type==='statement'?'Statement':x.source.type==='import_reversal'?'Statement reversal':x.source.type==='provider'?'Reviewed bank evidence':x.source.type==='provider_reversal'?'Reviewed bank correction':'Recorded source'} ·{' '}
                   {display({
                     amount: x.source.original_amount,
                     currency: x.source.currency,

@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import {sourceEffective} from '@/lib/banking';
 import { useState } from 'react';
 import { AppShell } from './app-shell';
 import { Button, Field } from './ui';
@@ -121,7 +122,7 @@ export function TxList({org,accountId}:{org:string;accountId?:string}) {
                     <strong>{t.description}</strong>
                     <small>
                       {accounts.data?.find((a) => a.id === t.account_id)?.name || 'Account'} ·{' '}
-                      {new Date(t.effective_at).toLocaleString()}
+                      {t.source_type?.startsWith('provider')||t.provider_lineage?sourceEffective(t.effective_at,t.provider_lineage,t.source_type):new Date(t.effective_at).toLocaleString()}
                     </small>
                   </span>
                   <span>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type {Commitment, ReportDocument} from '@/lib/report-wire';
+import {sourceEffective} from '@/lib/banking';
 import {marginText, reportMoney} from '@/lib/report-display';
 import {dashboardReportUrl, localInstant, operatingLabel} from '@/lib/dashboard-present';
 import styles from './overview.module.css';
@@ -149,7 +150,7 @@ export function RecentActivity({doc, org}: Props) {
       const account = doc.accounts.find(a => a.account_id === tx.account_id);
       return <li key={tx.transaction_id}><div>
         <Link className={styles.link} href={'/o/' + org + '/transactions/' + tx.transaction_id}>{account?.name ?? 'View transaction'}</Link>
-        <span className={styles.cellMeta}><time dateTime={tx.effective_at} title={tx.effective_at}>{localInstant(tx.effective_at, doc.scope.timezone)}</time> · {tx.source_type}</span>
+        <span className={styles.cellMeta}>{tx.source_type.startsWith('provider')?<span>{sourceEffective(tx.effective_at,tx.provider_lineage,tx.source_type)}</span>:<time dateTime={tx.effective_at} title={tx.effective_at}>{localInstant(tx.effective_at, doc.scope.timezone)}</time>} · {tx.source_type}</span>
       </div><span className={styles.number}>{account ? reportMoney(tx.native_amount, tx.currency, account.minor_units) : tx.currency + ' ' + tx.native_amount}</span></li>;
     })}</ol> : <p className={styles.notice}>No recorded transactions in this period.</p>}
   </section>;

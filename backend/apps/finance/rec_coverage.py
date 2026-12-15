@@ -287,6 +287,17 @@ def _projection(account, start, end):
         pins.append({"kind": "statement", **source})
         sources[source["batch_id"]] = source
 
+    # A successful provider fetch proves that the inbox is coherent, not a
+    # continuous statement period. Restrict only mapped or materially affected
+    # account scopes. Old sealed checks keep their unchanged stored data.
+    from apps.integration.provider_coverage import evidence
+    provider = evidence(account, start, end)
+    if provider:
+        pins.append(provider)
+        if provider["blocking"]:
+            disputed.append((start, end))
+            notes.update(provider["reason_codes"])
+
     if any(s["date_only"] for s in sources.values()):
         split = _merge(_split_days(account, start, end))
         if split:
@@ -332,6 +343,8 @@ def _projection(account, start, end):
 
     gaps = _gaps(start, end, spans, disputed)
     if gaps:
+        if provider:
+            notes.add("PROVIDER_GAP")
         notes.add("SOURCE_GAP")
         state = "partial" if declarations or disputed else "not_assessed"
     else:

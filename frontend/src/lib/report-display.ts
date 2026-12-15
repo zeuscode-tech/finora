@@ -6,6 +6,9 @@ export const human = (value:string) => value.replaceAll('_',' ').replace(/^./,c=
 export const scopeName=(kind:string)=>kind==='obligations'?'Organization-wide obligations':'Selected cash accounts';
 export const scopesFor=(doc:Projection):[string,Flow][]=>doc.scope.display==='base_flow'?(doc.base_flow?[[doc.scope.base_currency,doc.base_flow]]:[]):Object.entries(doc.native);
 const issueMap:Record<string,[string,string]>={
+ PROVIDER_GAP:['Bank data does not establish complete coverage for this scope. Inspect fetch health and attest only independent evidence.','integrations'],
+ PROVIDER_REVIEW_REQUIRED:['Bank evidence still needs a reviewed decision. Fetching it has not posted money.','integrations'],
+ PROVIDER_CORRECTION_PENDING:['A bank correction is unresolved. Inspect the source before changing a posting.','integrations'],
  SOURCE_GAP:['Source coverage has gaps. Review the period and its evidence.','reconciliation'],
  OBSERVATION_MISSING:['No independent closing observation is recorded.','reconciliation'],
  REVIEW_REQUIRED:['The native balance needs review against its source.','reconciliation'],

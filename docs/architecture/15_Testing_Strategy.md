@@ -63,3 +63,12 @@ The numbered cases above are the original design inventory. [Stage 05.7 test rec
 Use independent literal amounts from [the synthetic fixture](../61_Stage_06_Test_Report.md) for screen, paged sources, CSV and PDF, including known subtotals and explicit nulls. Do not generate “expected” values with the projection being tested. Test the exact 05.7 populated upgrade, safe empty reverse/reapply, refusal before destructive populated rollback and no model drift. Reuse all baseline gates, retain real private MinIO and repeat the 20k benchmark in a **separate guarded disposable PostgreSQL database**. A passing migration from empty does not prove a populated upgrade; local filesystem or mock storage does not prove MinIO.
 
 The [offline release verifier](../../tests/release/check_stage_06_actions.py) binds the final PR run and separate main push to independently obtained Git objects, source metadata, archive digest and individual image bytes at four widths. This supplements, not replaces, reading actual job steps/logs and reviewing the rendered images. A workflow badge, a prior stage's run, counts copied from an expected matrix or a mocked success are not release evidence.
+
+## Stage 07 gate
+
+The banking-browser and banking-migration jobs add distinct release gates to
+the inherited 13 jobs. Use synthetic data and an independent literal oracle.
+Run with actual PostgreSQL, Redis, worker and Beat; real Compose/MinIO is a
+hosted evidence gate. Limit each new job, retain inherited assertions, and
+bind the original four-width archive to the reviewed tree and actual SHA.
+See [Stage 07 tests and provenance](../66_Stage_07_Test_Report.md).

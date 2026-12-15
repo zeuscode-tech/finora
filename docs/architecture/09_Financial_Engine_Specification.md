@@ -45,3 +45,13 @@ The existing account-as-of API remains inclusive. Native reconciliation uses a s
 For reporting, use the half-open local-date period rather than changing the legacy inclusive account-as-of endpoint. Present opening, stock introduced by accounts opened during the period, posted inflows/outflows and closing as distinct terms. A posting with missing historical valuation still changes native cash; its base effect is unknown, not zero. A valid value rounded to zero is not a missing observation. Displaying cash in one account's currency never converts another account's stock. The engine compares like scopes and suppresses percentage comparisons for incomplete or nonpositive denominators.
 
 Gross includes both recorded legs. Only verified, in-scope relationships establish internal versus external amounts. A cash-basis operating result follows eligible component classification/revision and verified refund direction; it does not include loan principal, stock, internal transfers or debt face. Current and captured results have different knowledge instants. See the [metric-to-evidence guide](../62_Dashboard_And_Reporting_Specification.md) and [literal synthetic fixtures](../61_Stage_06_Test_Report.md).
+
+## Provider source evidence (Stage 07)
+
+Provider observation is outside the money engine. A reviewed final movement
+uses existing posting and valuation rules, native exponents and immutable
+classification history; pending, excluded and duplicate reference rows do
+not post. Provider approval consumes a scoped version and an explicit decision.
+A correction preserves original money and source evidence, then uses a new
+dated compensation only subject to the same financial dependencies. Missing FX
+remains missing, never a guessed base value. See [source review policy](../68_Provider_Ingestion_Deduplication_And_Automation_Specification.md).
