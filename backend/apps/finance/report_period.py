@@ -1,4 +1,5 @@
 """Civil-time input for cash-basis management reporting. All bounds are explicit."""
+
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -55,7 +56,9 @@ def normalize(kind, params):
     if kind == "obligations" and (
         q.get("display", "native") != "native" or q.get("comparison", "none") != "none"
     ):
-        raise ValidationError("The obligation stock report supports native as-of values, not flow FX or comparisons.")
+        raise ValidationError(
+            "The obligation stock report supports native as-of values, not flow FX or comparisons."
+        )
     return q
 
 
@@ -72,8 +75,12 @@ class Window:
     partial: bool = False
 
     def wire(self):
-        return {"from": self.left.isoformat(), "to_exclusive": self.right.isoformat(),
-                "start": self.start.isoformat(), "end_exclusive": self.end.isoformat()}
+        return {
+            "from": self.left.isoformat(),
+            "to_exclusive": self.right.isoformat(),
+            "start": self.start.isoformat(),
+            "end_exclusive": self.end.isoformat(),
+        }
 
     @classmethod
     def current(cls, q, now, zone):
@@ -86,11 +93,15 @@ class Window:
             if now == midnight(left, zone):
                 right, left = left, (left - DAY).replace(day=1)
         if not 1 <= (right - left).days <= MAX_DAYS or right > today + DAY:
-            raise ValidationError({"to_exclusive": "Select 1–366 local days, ending no later than tomorrow."})
+            raise ValidationError(
+                {"to_exclusive": "Select 1–366 local days, ending no later than tomorrow."}
+            )
         begin, declared_end = midnight(left, zone), midnight(right, zone)
         end = min(declared_end, now)
         if end <= begin:
-            raise ValidationError("The reporting interval has not begun or has no elapsed instants.")
+            raise ValidationError(
+                "The reporting interval has not begun or has no elapsed instants."
+            )
         return cls(left, right, begin, end, end < declared_end)
 
     def previous(self, zone):

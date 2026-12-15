@@ -1,4 +1,5 @@
 """A bounded, exact projection over the existing bitemporal obligation register."""
+
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
@@ -10,8 +11,23 @@ from apps.accounts.money import amount_string
 from . import obligation_reads as register
 from .obligation_models import ObligationEvent, ObligationSettlement
 
-BANDS = ("not_yet_due", "due_today", "days_1_30", "days_31_60", "days_61_90", "days_91_plus", "unscheduled")
-AMOUNTS = ("face_amount", "cancelled_face_amount", "settled_amount", "outstanding_amount", "overdue_amount", "upcoming_amount")
+BANDS = (
+    "not_yet_due",
+    "due_today",
+    "days_1_30",
+    "days_31_60",
+    "days_61_90",
+    "days_91_plus",
+    "unscheduled",
+)
+AMOUNTS = (
+    "face_amount",
+    "cancelled_face_amount",
+    "settled_amount",
+    "outstanding_amount",
+    "overdue_amount",
+    "upcoming_amount",
+)
 OMIT = {"description", "author_id"}
 
 
@@ -21,7 +37,15 @@ def band(day, due):
     days = (day - due).days
     if days <= 0:
         return "due_today" if not days else "not_yet_due"
-    return "days_1_30" if days <= 30 else "days_31_60" if days <= 60 else "days_61_90" if days <= 90 else "days_91_plus"
+    return (
+        "days_1_30"
+        if days <= 30
+        else "days_31_60"
+        if days <= 60
+        else "days_61_90"
+        if days <= 90
+        else "days_91_plus"
+    )
 
 
 def _evidence(org, ids, day, known, send):
@@ -30,30 +54,60 @@ def _evidence(org, ids, day, known, send):
         organization=org, obligation_id__in=ids, recorded_at__lte=known
     ).filter(Q(effective_on__lte=day) | Q(kind="released", settlement__business_date__lte=day))
     for e in events.order_by("obligation_id", "revision").iterator(chunk_size=256):
-        send({
-            "type": "obligation_event", "id": str(e.pk), "obligation_id": str(e.obligation_id),
-            **{k:v for k,v in register.event_data(e).items() if k not in {"reason","author_id"}},
-        })
+        send(
+            {
+                "type": "obligation_event",
+                "id": str(e.pk),
+                "obligation_id": str(e.obligation_id),
+                **{
+                    k: v
+                    for k, v in register.event_data(e).items()
+                    if k not in {"reason", "author_id"}
+                },
+            }
+        )
     releases = ObligationEvent.objects.filter(
-        organization=org, settlement_id=OuterRef("pk"), kind="released", recorded_at__lte=known,
+        organization=org,
+        settlement_id=OuterRef("pk"),
+        kind="released",
+        recorded_at__lte=known,
     )
-    settlements = ObligationSettlement.objects.filter(
-        organization=org, obligation_id__in=ids, created_at__lte=known, business_date__lte=day,
-    ).annotate(_release=Subquery(releases.values("pk")[:1])).order_by("obligation_id","pk")
+    settlements = (
+        ObligationSettlement.objects.filter(
+            organization=org,
+            obligation_id__in=ids,
+            created_at__lte=known,
+            business_date__lte=day,
+        )
+        .annotate(_release=Subquery(releases.values("pk")[:1]))
+        .order_by("obligation_id", "pk")
+    )
     for s in settlements.iterator(chunk_size=256):
-        send({
-            "type":"obligation_settlement", "id":str(s.pk), "settlement_id":str(s.pk),
-            "obligation_id":str(s.obligation_id), "transaction_id":str(s.transaction_id),
-            "account_id":str(s.account_id), "component_id":str(s.classification_id), "source_id":str(s.source_id),
-            "classification_revision":s.classification_revision, "component_no":s.component_no,
-            "valuation_id":str(s.valuation_id), "valuation_revision":s.valuation_revision,
-            "native_currency":s.native_currency_id,"obligation_currency":s.obligation_currency_id,
-            "native_amount":amount_string(s.native_amount,s.native_units),
-            "obligation_amount":amount_string(s.obligation_amount,s.obligation_units),
-            "execution_kind":s.execution_kind,"actual_rate":format(s.actual_rate, "f") if s.actual_rate is not None else None,
-            "effective_at":s.effective_at.isoformat(),"business_date":s.business_date.isoformat(),
-            "release_id":str(s._release) if s._release else None,
-        })
+        send(
+            {
+                "type": "obligation_settlement",
+                "id": str(s.pk),
+                "settlement_id": str(s.pk),
+                "obligation_id": str(s.obligation_id),
+                "transaction_id": str(s.transaction_id),
+                "account_id": str(s.account_id),
+                "component_id": str(s.classification_id),
+                "source_id": str(s.source_id),
+                "classification_revision": s.classification_revision,
+                "component_no": s.component_no,
+                "valuation_id": str(s.valuation_id),
+                "valuation_revision": s.valuation_revision,
+                "native_currency": s.native_currency_id,
+                "obligation_currency": s.obligation_currency_id,
+                "native_amount": amount_string(s.native_amount, s.native_units),
+                "obligation_amount": amount_string(s.obligation_amount, s.obligation_units),
+                "execution_kind": s.execution_kind,
+                "actual_rate": format(s.actual_rate, "f") if s.actual_rate is not None else None,
+                "effective_at": s.effective_at.isoformat(),
+                "business_date": s.business_date.isoformat(),
+                "release_id": str(s._release) if s._release else None,
+            }
+        )
 
 
 def project(org, day, known, send):
@@ -64,12 +118,12 @@ def project(org, day, known, send):
             key = (o.direction, o.currency_id, o.minor_units)
             if key not in groups:
                 groups[key] = dict.fromkeys(AMOUNTS, Decimal(0))
-                aged[key] = {b:[0,Decimal(0)] for b in BANDS}
+                aged[key] = {b: [0, Decimal(0)] for b in BANDS}
             acc = groups[key]
             counts[key] += 1
             total += 1
             open_amount = o._remaining
-            bucket = band(day,o._due) if open_amount and open_amount > 0 else None
+            bucket = band(day, o._due) if open_amount and open_amount > 0 else None
             acc["cancelled_face_amount" if o._cancelled else "face_amount"] += o.total_amount
             acc["settled_amount"] += o._settled
             if open_amount is not None:
@@ -81,8 +135,10 @@ def project(org, day, known, send):
                     acc["overdue_amount"] += open_amount
                 elif o._due is not None and o._due <= day + timedelta(days=30):
                     acc["upcoming_amount"] += open_amount
-            minimal = {k:v for k,v in register.summary(o).items() if k not in OMIT}
-            send({**minimal, "type":"obligation", "obligation_id":str(o.pk), "aging_band":bucket})
+            minimal = {k: v for k, v in register.summary(o).items() if k not in OMIT}
+            send(
+                {**minimal, "type": "obligation", "obligation_id": str(o.pk), "aging_band": bucket}
+            )
             if len(sample) < 10:
                 sample.append(minimal)
         _evidence(org, [o.pk for o in batch], day, known, send)
@@ -90,11 +146,29 @@ def project(org, day, known, send):
     for key in sorted(groups):
         direction, code, units = key
         sums = groups[key]
-        if sum(amount for _,amount in aged[key].values()) != sums["outstanding_amount"]:
+        if sum(amount for _, amount in aged[key].values()) != sums["outstanding_amount"]:
             raise ValueError("Aging groups do not conserve recorded outstanding obligations.")
-        result.append({
-            "direction":direction,"currency":code,"minor_units":units,"count":counts[key],
-            **{k:amount_string(v,units) for k,v in sums.items()},
-            "aging":[{"band":b,"count":aged[key][b][0],"amount":amount_string(aged[key][b][1],units)} for b in BANDS],
-        })
-    return {"as_of":day.isoformat(),"scope":"organization","groups":result,"items":sample,"count":total}
+        result.append(
+            {
+                "direction": direction,
+                "currency": code,
+                "minor_units": units,
+                "count": counts[key],
+                **{k: amount_string(v, units) for k, v in sums.items()},
+                "aging": [
+                    {
+                        "band": b,
+                        "count": aged[key][b][0],
+                        "amount": amount_string(aged[key][b][1], units),
+                    }
+                    for b in BANDS
+                ],
+            }
+        )
+    return {
+        "as_of": day.isoformat(),
+        "scope": "organization",
+        "groups": result,
+        "items": sample,
+        "count": total,
+    }

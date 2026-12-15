@@ -1,6 +1,6 @@
 """One bounded scan of the engine's *classified, valued* facts, not another ledger."""
+
 from bisect import bisect_right
-from collections import Counter
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
@@ -20,6 +20,7 @@ MAX_BUCKET_CELLS = 4096
 
 class Evidence:
     """Length-bounded stream; the renderer receives the same order used by the digest."""
+
     def __init__(self, emit):
         self.count = self.size = 0
         self.digest = sha256(b"finora/report/v1\n")
@@ -30,7 +31,9 @@ class Evidence:
         self.count += 1
         self.size += len(data)
         if self.count > MAX_EVIDENCE or self.size > MAX_MANIFEST_BYTES:
-            raise ValidationError("Report evidence limit exceeded. Select fewer accounts or a shorter interval.")
+            raise ValidationError(
+                "Report evidence limit exceeded. Select fewer accounts or a shorter interval."
+            )
         self.digest.update(data)
         if self.emit is not None:
             self.emit(row)
@@ -62,19 +65,24 @@ def _metric_ids(component, internal):
     else:
         ids.add("external_known")
         if nature == "operating":
-            ids.update(("surplus", "revenue" if kind in ("operating_revenue", "refund_revenue") else "expense"))
+            ids.update(
+                (
+                    "surplus",
+                    "revenue" if kind in ("operating_revenue", "refund_revenue") else "expense",
+                )
+            )
     return sorted(ids)
 
 
 class Trace:
     """Bucket and category reductions reuse Flows and the approved allocations."""
+
     def __init__(self, evidence, period, windows, units, base, collect=True):
         self.evidence, self.period = evidence, period
         self.windows, self.starts = windows, [w.start for w in windows]
         self.units, self.base = units, base
         self.collect = collect
         self.flows, self.categories, self.activity = {}, {}, []
-        self.issues = Counter()
 
     def add(self, row):
         self.evidence.write({**row, "period": self.period})
@@ -99,7 +107,6 @@ class Trace:
             native_bucket, base_bucket = bucket_flows[key], bucket_flows[base_key]
             native_bucket.posting(native_amount)
             base_bucket.posting(base_amount)
-        self.issues.update(row["issues"])
         metrics = {"closing", "net", "gross_inflows" if native_amount > 0 else "gross_outflows"}
         for part, item in zip(parts, row["components"], strict=True):
             category = part.category
@@ -122,16 +129,27 @@ class Trace:
             if nature != "operating":
                 continue
             for space, code, prec, amount in (
-                ("native", currency, units, n), ("base_flow", self.base.pk, self.base.minor_units, b),
+                ("native", currency, units, n),
+                ("base_flow", self.base.pk, self.base.minor_units, b),
             ):
                 key = (space, code, item["category_id"] or "", kind)
                 if key not in self.categories:
                     if len(self.categories) >= MAX_CATEGORIES:
-                        raise ValidationError("Too many distinct categories for this scope; narrow the query.")
+                        raise ValidationError(
+                            "Too many distinct categories for this scope; narrow the query."
+                        )
                     self.categories[key] = {
-                        "category_id":item["category_id"],"name":item["category_name"],"revision":item["category_revision"],
-                        "kind":kind,"group":space,"currency":code,"minor_units":prec,"posting_count":0,"missing_count":0,
-                        "known":0,"amount":ZERO,
+                        "category_id": item["category_id"],
+                        "name": item["category_name"],
+                        "revision": item["category_revision"],
+                        "kind": kind,
+                        "group": space,
+                        "currency": code,
+                        "minor_units": prec,
+                        "posting_count": 0,
+                        "missing_count": 0,
+                        "known": 0,
+                        "amount": ZERO,
                     }
                 dest = self.categories[key]
                 if key not in by_posting:
@@ -141,7 +159,17 @@ class Trace:
                 if amount is not None:
                     dest["known"] += 1
                     dest["amount"] += amount
-        recent = {k: row[k] for k in ("transaction_id","account_id","effective_at","native_amount","currency","source_type")}
+        recent = {
+            k: row[k]
+            for k in (
+                "transaction_id",
+                "account_id",
+                "effective_at",
+                "native_amount",
+                "currency",
+                "source_type",
+            )
+        }
         entry = (datetime.fromisoformat(recent["effective_at"]), recent["transaction_id"], recent)
         if len(self.activity) < 10:
             heappush(self.activity, entry)
@@ -156,7 +184,9 @@ class Trace:
         for code, start in opened:
             group_earliest[code] = min(start, group_earliest.get(code, start))
         if len(self.windows) * (len(group_earliest) + 1) > MAX_BUCKET_CELLS:
-            raise ValidationError("Too many currency and time groups; use weekly/monthly buckets or select fewer accounts.")
+            raise ValidationError(
+                "Too many currency and time groups; use weekly/monthly buckets or select fewer accounts."
+            )
         buckets = []
         for i, w in enumerate(self.windows):
             grouped = self.flows.get(i, {})
@@ -168,14 +198,27 @@ class Trace:
                 native[code] = _summary(f, result["native"][code]["operating_known"]["complete"])
             f = grouped.get(("base_flow", self.base.pk)) or Flows(self.base.minor_units)
             status = result["status"] if native else "incomplete"
-            buckets.append({
-                "key": w.left.isoformat(), **w.wire(), "status": status,
-                "coverage_basis": "parent_period_only" if native else "not_applicable",
-                "native":native, "base_flow": _summary(f, status == "complete") | {"currency": self.base.pk} if native else None,
-            })
+            buckets.append(
+                {
+                    "key": w.left.isoformat(),
+                    **w.wire(),
+                    "status": status,
+                    "coverage_basis": "parent_period_only" if native else "not_applicable",
+                    "native": native,
+                    "base_flow": _summary(f, status == "complete") | {"currency": self.base.pk}
+                    if native
+                    else None,
+                }
+            )
         cats = []
         for key in sorted(self.categories):
             d = self.categories[key]
-            cats.append({**{k:v for k,v in d.items() if k not in {"amount","known"}},
-                         "signed_amount":amount_string(d["amount"],d["minor_units"]) if d["known"] else None})
-        return buckets,cats,[entry[2] for entry in sorted(self.activity, reverse=True)]
+            cats.append(
+                {
+                    **{k: v for k, v in d.items() if k not in {"amount", "known"}},
+                    "signed_amount": amount_string(d["amount"], d["minor_units"])
+                    if d["known"]
+                    else None,
+                }
+            )
+        return buckets, cats, [entry[2] for entry in sorted(self.activity, reverse=True)]
