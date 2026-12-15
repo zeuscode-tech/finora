@@ -69,7 +69,8 @@ services:
     networks: [private]
   beat:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
-    command: celery -A config.celery beat -l INFO
+    # The unprivileged app user cannot write Celery Beat's default file in /app.
+    command: celery -A config.celery beat -l INFO --schedule=/home/app/celerybeat-schedule
     env_file: .env
     environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
     volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
