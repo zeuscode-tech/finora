@@ -1,16 +1,20 @@
 # Stage 05: whole-core acceptance matrix
 
-The baseline reports are historical evidence. They do not certify a newer tree. A “pending” item below may only be replaced with a current result once its real regression test ran. The distinction between a passing native ledger, source evidence, report-level completeness and commercial approval applies throughout.
+The baseline reports are historical evidence. They do not certify a newer tree. The final gates below refer only to the accepted 05.7 tree. The distinction between a passing native ledger, source evidence, report-level completeness and commercial approval applies throughout.
 
 | Stage | Code boundary | Baseline evidence | Final 05.7 gate |
 |---|---|---|---|
-| 05.1 Monetary foundation | `backend/apps/accounts`, `backend/apps/fx/models.py` | [Foundation tests](32_Stage_05_1_Test_Report.md) | Pending: opening/observation separation, native exponents, scope and role checks |
-| 05.2 Postings and classification | `backend/apps/finance/{models,services}.py` | [Postings tests](36_Stage_05_2_Test_Report.md) | Pending: historical cutoffs, exact amounts, pending exclusion, ordered compensation, immutable pins |
-| 05.3 Financial relationships | `backend/apps/finance/relationship_models.py` | [Relationships tests](40_Stage_05_3_Test_Report.md) | Pending: saved transfer/refund/loan witness, component limits, no phantom cash |
-| 05.4 Historical FX/valuation | `backend/apps/fx/valuation_models.py` | [Valuation tests](44_Stage_05_4_Test_Report.md) | Pending: exact frozen amounts, independent native/FX readiness, no base stock conversion |
-| 05.5 Import and deduplication | `backend/apps/ingestion/import_models.py` | [Import tests](48_Stage_05_5_Test_Report.md) | Pending: ownership/skips, invalid outcomes and source expiry, real encrypted MinIO, rollback protection |
-| 05.6 Obligations and settlements | `backend/apps/finance/obligation_models.py` | [Obligations tests](52_Stage_05_6_Test_Report.md) | Pending: cash invariance, caps and explicit release before eligible batch rollback |
-| 05.7 Reconciliation/read engine | Dedicated reconciliation services and browser route | [Verified starting point](55_Stage_05_7_Implementation_Report.md) | Pending: independent oracle, genuine source gaps, authoritative immutable pins, historical reproduction, migration, exact CI |
+| 05.1 Monetary foundation | `backend/apps/accounts`, `backend/apps/fx/models.py` | [Foundation tests](32_Stage_05_1_Test_Report.md) | Passed: opening/observation separation, native currency precision, and scoped access (backend and financial-browser). |
+| 05.2 Postings and classification | `backend/apps/finance/{models,services}.py` | [Postings tests](36_Stage_05_2_Test_Report.md) | Passed: exact signed postings, historical cutoffs, pending exclusion, dated compensation and immutable pins (backend and transaction-browser). |
+| 05.3 Financial relationships | `backend/apps/finance/relationship_models.py` | [Relationships tests](40_Stage_05_3_Test_Report.md) | Passed: scoped transfer/refund/loan evidence and component caps; links do not post cash (backend and relationship-browser). |
+| 05.4 Historical FX/valuation | `backend/apps/fx/valuation_models.py` | [Valuation tests](44_Stage_05_4_Test_Report.md) | Passed: pinned historical valuation and independent native/FX readiness; no base-valued cash stocks (backend and fx-browser). |
+| 05.5 Import and deduplication | `backend/apps/ingestion/import_models.py` | [Import tests](48_Stage_05_5_Test_Report.md) | Passed: source ownership, duplicate/invalid outcomes and protected rollback; authenticated encrypted MinIO round-trip and unsigned HTTP 403 (backend and import-browser). |
+| 05.6 Obligations and settlements | `backend/apps/finance/obligation_models.py` | [Obligations tests](52_Stage_05_6_Test_Report.md) | Passed: native allocation limits, no cash from settlement links, and explicit release before eligible rollback (backend and obligation-browser). |
+| 05.7 Reconciliation/read engine | Dedicated reconciliation services and browser route | [Verified starting point](55_Stage_05_7_Implementation_Report.md) | Passed: independent oracle, genuine source gaps, immutable pins, historical replay, PostgreSQL migration and exact CI; the 20k run is a synthetic measurement, not an SLA (backend and reconciliation-browser). |
+
+## Verified 05.7 acceptance
+
+The [final PR head `0e185a92628c5d6c3a91baea643afbe90b471794`](https://github.com/zeuscode-tech/finora/actions/runs/49230533828) and the [separate merged main `e50ec282c76513e3081a5f4eb22b9e3b18c036f5`](https://github.com/zeuscode-tech/finora/actions/runs/49231375347) both passed all 11 jobs on tree `f9fe37db5c5b52afdb9b7857de1edbb6b8412dc8`. The main run reported 296 backend tests, 26 frontend unit tests and 86 distinct Chromium journeys across the suites. The [main screenshot manifest and 40 captures](https://github.com/zeuscode-tech/finora/actions/runs/49231375347/artifacts/16726185149) tie the evidence to that checkout. The 20,000-posting reconciliation measured about 5.06 s to save and 25,001 recorded evidence positions over 501 pages on its CI setup. The Figma canvas was not visually comparable in the browser used; the screenshots show the tested implementation, not pixel parity.
 
 A native reconciliation is not assurance of complete books. Finance methodology review, production privacy and key management, verified restore, provider licensing, real-user accessibility tests and payment permissions remain independent commercial gates.
 
