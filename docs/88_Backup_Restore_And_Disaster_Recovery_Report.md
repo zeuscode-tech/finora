@@ -51,3 +51,15 @@ signs in through the product UI, checks the retained account and captured
 cash-flow report, opens the report evidence and downloads the original
 CSV with unchanged bytes. A green hosted result is required before that
 browser proof can be reported as verified.
+
+**Fourth hosted result:** the [original restore archive](https://github.com/zeuscode-tech/finora/actions/runs/49578930058/artifacts/16899484468)
+at `997a99272a9fa0a27ae2098dbc806422ff3cc13f` authenticated two clean
+isolated stacks and verified actual Chromium 159 over the temporary
+pinned TLS root. The stale session was rejected, fresh sign-in succeeded,
+the retained account balance was USD 940.00, and the old snapshot's
+source was inspected in the UI. The frozen snapshot fingerprint and the
+browser-downloaded CSV digest matched the originals. Backup took 1.821 s,
+restore 8.795 s and verification with browser 120.197 s on this synthetic
+fixture. This proves the scoped retained-account/report/CSV workflow,
+not banking/assistant data recovery, all-domain key lifecycle,
+production recovery objectives or actual elapsed retention.

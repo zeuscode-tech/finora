@@ -20,6 +20,9 @@ from reporting_flows import download, route, queue
 from transaction_flows import button, loc
 from stage10_onboarding import reconcile_and_export
 from stage10_scope import delayed_account_switch
+from stage10_fx import mixed_history
+from stage10_team import queued_role_boundary
+from stage10_worker_recovery import export_worker_recovery
 import assistant_flows as assistant
 import banking_flows as bank
 import billing_flows as billing
@@ -391,12 +394,12 @@ def run():
                 print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             PHASE = CASES[1]
             try:
-                queued_revoke(browser, owner, org)
+                queued_role_boundary(browser)
             except Exception as exc:
                 RESULTS[PHASE] = f"failed:{safe_failure(exc)}"
                 print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             else:
-                RESULTS[PHASE] = "partial-export-only-no-role-change"
+                RESULTS[PHASE] = "partial-role-boundary-and-revocation-no-terminal-outcome"
             if a is None:
                 # A failure in import/export must not mask assistant or billing UI findings.
                 a = acct(owner, org, "Synthetic fallback demo account", opening="1000")
@@ -404,11 +407,12 @@ def run():
             checks = (
                 (2, "partial-delayed-account-list-only", lambda: (scope_switch(owner, org), delayed_account_switch(owner))),
                 (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
-                (4, "partial-second-override-not-yet-verified", lambda: fx_history(owner)),
+                (4, "passed", lambda: mixed_history(owner)),
                 (5, "partial-transfer-only", lambda: relationships(owner)),
                 (6, "partial-no-correction", lambda: banking(owner)),
                 (7, "partial-citations-no-revoked-source", lambda: assistant_evidence(browser, owner)),
                 (8, "partial-no-new-over-cap-period-check", lambda: billing_lifecycle(owner, org, email, a)),
+                (9, "partial-export-crash-browser-only", lambda: export_worker_recovery(owner, org)),
             )
             for index, limitation, callback in checks:
                 PHASE = CASES[index]

@@ -109,3 +109,14 @@ Full-sized review at 390 px also showed the audit Subject column cut
 off in the horizontal table. The follow-up uses labeled cards at
 390 and 768 px and keeps the desktop table at 1280 and 1440 px; its
 actual hosted visual recheck is still required.
+
+## Fifth hosted checkpoint (2026-12-15)
+
+[PR run 49578930058](https://github.com/zeuscode-tech/finora/actions/runs/49578930058)
+tested `997a99272a9fa0a27ae2098dbc806422ff3cc13f`. The Chromium bootstrap
+fix unblocked and verified fresh browser login on the restored copy, source
+inspection and the byte-identical CSV. The previous onboarding journey
+remained passed. All 96 nominal screenshots were captured and the new
+four-width mobile audit assertions executed. The integrated release job
+still reports partial or missing cross-feature gates; the successful
+restore checkpoint is not general release acceptance.
