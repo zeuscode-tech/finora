@@ -1,0 +1,119 @@
+"""Publish only synthetic, allowlisted evidence of the exact browser checkout."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from shutil import copyfile
+from struct import unpack
+from subprocess import check_output
+
+STATES = ("empty", "dashboard", "incomplete", "variance", "cash-chart", "cash-table", "drilldown",
+          "operating", "foreign", "obligations", "queue", "ready", "expired", "denied", "mobile-filters")
+JOURNEYS = {
+    "empty-workspace", "reviewed-dashboard", "incomplete-known-only", "variance-and-stale",
+    "cash-scope-filters", "chart-table-paged-evidence", "operating-refunds-comparison",
+    "foreign-resolution-pinned-history", "obligation-aging", "viewer-permissions",
+    "csv-reviewed-download", "pdf-reviewed-download", "stale-export-review", "worker-recovery-expiry",
+    "two-workspace-switch", "revoked-requester", "mobile-keyboard", "no-applicable-retry",
+}
+WIDTHS = (1440, 1280, 768, 390)
+STEPS = ("STACK", "MIGRATE", "STORAGE", "BROWSER", "REPORTING")
+
+
+def git(ref):
+    return check_output(["git", "rev-parse", "--verify", ref], text=True).strip()
+
+
+def collect(shots, out):
+    journeys = json.loads((shots / "reporting-journeys.json").read_text())
+    if not (
+        isinstance(journeys, list)
+        and all(isinstance(j, str) for j in journeys)
+        and len(journeys) == len(JOURNEYS)
+        and set(journeys) == JOURNEYS
+    ):
+        raise ValueError("Expected each named acceptance journey exactly once")
+    matrix = []
+    for state in STATES:
+        for width in WIDTHS:
+            name = f"reporting-{state}-{width}.png"
+            src = shots / name
+            if src.is_symlink() or not src.is_file():
+                raise ValueError(f"Missing screenshot: {name}")
+            data = src.read_bytes()
+            if (data[:8] != bytes.fromhex("89504e470d0a1a0a") or data[12:16] != b"IHDR"
+                or data[-8:] != bytes.fromhex("49454e44ae426082")):
+                raise ValueError(f"Invalid PNG: {name}")
+            w, h = unpack(">II", data[16:24])
+            if w != width or not (320 <= h <= 24000) or not (1024 <= len(data) <= 16 * 1024**2):
+                raise ValueError(f"Incorrect dimensions: {name}")
+            matrix.append(dict(file=name, state=state, width=w, height=h,
+                               bytes=len(data), sha256=sha256(data).hexdigest()))
+            copyfile(src, out / name)
+    return journeys, matrix
+
+
+def diagnostic(shots, out):
+    # Allowlist the failing stage and code location only. Never copy exception
+    # text, screenshots of a failed interaction, response bodies or stack traces.
+    src = shots / "reporting-failure.json"
+    if not src.is_file() or src.is_symlink() or src.stat().st_size > 4096:
+        return
+    data = json.loads(src.read_text())
+    if not (
+        isinstance(data, dict)
+        and data.get("stage") == "06"
+        and data.get("case") in JOURNEYS | {"setup"}
+        and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,95}", data.get("exception_class", ""))
+        and isinstance(data.get("lines"), list)
+    ):
+        return
+    lines = [
+        {"file": frame["file"], "line": frame["line"]}
+        for frame in data["lines"][:24]
+        if isinstance(frame, dict)
+        and re.fullmatch(r"[a-z0-9_]{1,64}\.py", frame.get("file", ""))
+        and type(frame.get("line")) is int
+        and 0 < frame["line"] < 100000
+    ]
+    sanitized = {"stage": "06", "case": data["case"],
+                 "exception_class": data["exception_class"], "lines": lines}
+    (out / "reporting-failure.json").write_text(json.dumps(sanitized, indent=2) + "\n")
+
+
+def main():
+    event = os.environ["GITHUB_EVENT_NAME"]
+    checkout = git("HEAD")
+    head = checkout
+    if event == "pull_request":
+        head = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]["head"]["sha"]
+    tree = git("HEAD^{tree}")
+    if checkout != os.environ["GITHUB_SHA"] or not all(
+        re.fullmatch("[a-f0-9]{40}", value) for value in (checkout, head, tree)
+    ):
+        raise ValueError("Unexpected checkout or event identity")
+    steps = {k.lower(): os.environ[k] for k in STEPS}
+    proof = dict(job="reporting-browser", event=event, tested_checkout_sha=checkout,
+                 head_sha=head, tree_sha=tree, run_id=os.environ["GITHUB_RUN_ID"],
+                 attempt=os.environ["GITHUB_RUN_ATTEMPT"], steps=steps)
+    shots = Path(__file__).resolve().parent / "screenshots"
+    out = shots / "reporting-evidence"
+    out.mkdir(parents=True, exist_ok=False)
+    try:
+        if not all(x == "success" for x in steps.values()):
+            diagnostic(shots, out)
+            raise RuntimeError("A required reporting step failed or was not executed")
+        journeys, matrix = collect(shots, out)
+        proof.update(journeys=journeys, screenshots=matrix)
+        steps["evidence"] = "success"
+        print(f"Verified {len(journeys)} named journeys and {len(matrix)} screenshots; "
+              f"head={head} checkout={checkout} tree={tree}")
+    finally:
+        steps.setdefault("evidence", "failure")
+        (out / "reporting-ci-status.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
