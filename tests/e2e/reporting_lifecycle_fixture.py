@@ -1,4 +1,4 @@
-"""One disposable, empty fixture for the 24-hour browser expiry gate.
+"""Guarded synthetic fixtures for lease-loss and 24-hour browser expiry gates.
 
 This is a test-only subprocess, never registered as an endpoint or management
 command. No time change in any running server, no direct expiry/status edits,
@@ -12,7 +12,7 @@ import sys
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-if (os.getenv("FINORA_DISPOSABLE_REPORT_E2E")!="1" or len(sys.argv)!=3 or sys.flags.optimize
+if (os.getenv("FINORA_DISPOSABLE_REPORT_E2E")!="1" or len(sys.argv) not in (3,4) or sys.flags.optimize
     or not re.fullmatch(r"report-owner-[a-f0-9]{10}@example[.]test",sys.argv[2])
     or os.getenv("DJANGO_SETTINGS_MODULE") not in {"config.settings.development","config.settings.ci"}
     or os.getenv("POSTGRES_HOST") not in {"db","127.0.0.1","localhost"}):
@@ -30,6 +30,17 @@ from apps.reporting.report_token import issue
 u=User.objects.get(email=sys.argv[2],is_active=True)
 previous=membership(u,UUID(sys.argv[1]),owner=True).organization
 assert previous.name=="Northstar reporting"
+if len(sys.argv)==4:
+    # Emulate a worker lost *after* committing its real reservation, before
+    # it could render/acknowledge a file. Exit the isolated helper only.
+    # No lease shortening, fence theft, clock advance or DB row patch.
+    from apps.reporting import tasks
+    j=services.owned_job(u,previous.pk,UUID(sys.argv[3]))
+    assert j.status=="queued" and j.attempt==0 and j.actor_id==u.pk
+    assert j.created_at>=timezone.now()-timedelta(minutes=5) and j.report_type=="cash-flow"
+    reservation=tasks.claim(str(previous.pk),str(j.pk))
+    assert reservation is not None and reservation[0].attempt==1
+    os._exit(73)
 instant=timezone.now()-timedelta(hours=25)
 # Freeze ONLY this setup process while constructing a new empty synthetic
 # workspace, reviewed view and durable job accepted there by the real services.

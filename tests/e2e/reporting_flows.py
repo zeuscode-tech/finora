@@ -134,10 +134,10 @@ def queue(p,fmt):
     return j
 
 
-def download(p,org,j,fmt):
+def download(p,org,j,fmt,*,ready_timeout=90000):
     label="Download "+fmt.upper()
     target=p.get_by_role("button",name=label).or_(p.get_by_role("link",name=label)).first
-    expect(target).to_be_visible(timeout=90000)
+    expect(target).to_be_visible(timeout=ready_timeout)
     # Read authenticated response in memory; never copy a downloaded report to the artifact workspace.
     with p.expect_download(timeout=30000) as downloaded, p.expect_response(
         lambda r:r.url.endswith(j["id"]+"/download") and r.request.method=="GET",timeout=30000
@@ -159,7 +159,7 @@ def denied(p):
     assert not p.get_by_role("link",name=re.compile(r"^Download (CSV|PDF)$")).count()
 
 
-def execute_expiry(org,user_email):
+def lifecycle_fixture(org,user_email,*,abandon_job=None):
     # No endpoint override or changed production-clock setting. Invoke the isolated fixture in
     # the CI Compose API process with scoped IDs. Output is only the synthetic job UUID.
     if os.environ.get("GITHUB_ACTIONS")!="true" and os.environ.get("FINORA_DISPOSABLE_REPORT_E2E")!="1":
@@ -169,8 +169,13 @@ def execute_expiry(org,user_email):
     mode=["docker","compose","exec","-T","-e","FINORA_DISPOSABLE_REPORT_E2E=1","api","python","-"]
     if os.getenv("FINORA_TEST_MANAGE"):
         mode=[os.environ.get("FINORA_TEST_PYTHON","python"),"-"]
-    run=subprocess.run(mode+[str(UUID(org)),user_email],input=helper,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                       check=True,timeout=90,env={**os.environ,"FINORA_DISPOSABLE_REPORT_E2E":"1"})
+    args=mode+[str(UUID(org)),user_email]+([str(UUID(abandon_job))] if abandon_job else [])
+    run=subprocess.run(args,input=helper,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                       check=False,timeout=90,env={**os.environ,"FINORA_DISPOSABLE_REPORT_E2E":"1"})
+    if abandon_job:
+        assert run.returncode==73, "Disposable worker did not exit from a committed reservation."
+        return None
+    assert run.returncode==0, "Unable to prepare genuine expired artifact in the disposable workspace."
     org_id,job_id=run.stdout.decode().strip().split(":")
     return str(UUID(org_id)),str(UUID(job_id))
 
@@ -387,8 +392,15 @@ def run(browser):
         with stopped_worker():
             work=queue(p,"csv"); p.reload()
             expect(p.get_by_text("Queued",exact=True).first).to_be_visible(timeout=20000)
-        _,ready=download(p,org,work,"csv")
-        assert ready["attempt"]>=1
+            lifecycle_fixture(org,owner_email,abandon_job=work["id"])
+            claimed=api(p,org,"reports/exports/"+work["id"])
+            assert (claimed["status"],claimed["attempt"],claimed["download_path"])==("processing",1,None)
+            p.reload()
+            expect(p.get_by_text("Processing",exact=True).first).to_be_visible(timeout=20000)
+        # Never shorten the production five-minute lease. Real Celery Beat may
+        # take one more minute to redispatch; an identical job ID must recover.
+        _,ready=download(p,org,work,"csv",ready_timeout=440000)
+        assert ready["attempt"]>=2 and ready["id"]==work["id"]
         # A legitimate CJK label cannot silently be rendered as missing glyphs.
         # The actual bounded PDF renderer fails safely; CSV still preserves Unicode.
         localized=acct(p,other,"客户应收款",opening="3.00")
@@ -401,7 +413,7 @@ def run(browser):
         route(p,other,"cash-flow",DATE|{"account_id":localized["id"]})
         retry=queue(p,"csv"); data,_=download(p,other,retry,"csv")
         assert "客户应收款" in data.decode("utf-8-sig")
-        expired_org,expired=execute_expiry(org,owner_email)
+        expired_org,expired=lifecycle_fixture(org,owner_email)
         p.goto(f"{BASE}/o/{expired_org}/reports/exports/{expired}")
         expect(p.get_by_text("Expired",exact=True).first).to_be_visible(timeout=20000)
         assert p.request.get(f"{BASE}/api/v1/organizations/{expired_org}/reports/exports/{expired}/download").status==410
