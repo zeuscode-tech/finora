@@ -108,3 +108,9 @@ if BILLING_MODE not in {"disabled", "local_test"}:
 if BILLING_MODE != "disabled" and os.getenv("FINORA_BILLING_ISOLATED_TEST") != "1":
     raise ImproperlyConfigured("Synthetic billing requires an isolated test installation.")
 BILLING_ENFORCEMENT_ENABLED = BILLING_MODE == "local_test"
+BILLING_LOCAL_WEBHOOK_SECRET = os.getenv("FINORA_BILLING_LOCAL_WEBHOOK_SECRET", "")
+if BILLING_ENFORCEMENT_ENABLED and BILLING_LOCAL_WEBHOOK_SECRET:
+    CELERY_BEAT_SCHEDULE["drain_local_billing_deliveries"] = {
+        "task": "apps.billing.tasks.drain_local_billing_deliveries",
+        "schedule": 15.0,
+    }

@@ -11,7 +11,7 @@ NOW = datetime(2026, 12, 15, tzinfo=timezone.utc)
 
 def subscription(**changes):
     fields = dict(source_mode='local_test', trial_started_at=None,
-                  trial_ends_at=None, status='active', paid_through_at=None,
+                  trial_ends_at=None, status='active', period_start=None, paid_through_at=None,
                   grace_ends_at=None, provider_state='unresolved', scheduled_cancel=False)
     fields.update(changes)
     return SimpleNamespace(**fields)
@@ -47,7 +47,7 @@ class BillingStateTests(TestCase):
         paid = NOW + timedelta(days=1)
         sub = subscription(paid_through_at=paid, grace_ends_at=paid + timedelta(days=7),
                            provider_state='renewal_failed')
-        self.assertEqual(effective_state(sub, NOW), 'restricted')
+        self.assertEqual(effective_state(sub, NOW), 'active')
         self.assertEqual(effective_state(sub, paid), 'grace')
         self.assertEqual(effective_state(sub, sub.grace_ends_at), 'restricted')
 
@@ -55,3 +55,10 @@ class BillingStateTests(TestCase):
         self.assertEqual(effective_state(subscription(source_mode='mystery',
                                                      paid_through_at=NOW + timedelta(days=1),
                                                      provider_state='verified'), NOW), 'restricted')
+
+    def test_future_verified_period_is_not_paid_now(self):
+        start = NOW + timedelta(days=1)
+        sub = subscription(period_start=start, paid_through_at=start + timedelta(days=30),
+                           provider_state='verified')
+        self.assertEqual(effective_state(sub, NOW), 'restricted')
+        self.assertEqual(effective_state(sub, start), 'active')

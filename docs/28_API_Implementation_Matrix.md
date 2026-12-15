@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-OpenAPI v1.0.12 covers 107 paths and 136 operations (135 implemented). Stage 09 adds three synthetic billing reads/change operations. The account deletion-request remains deferred.
+OpenAPI v1.0.12 covers 111 paths and 140 operations (139 implemented). Stage 09 adds seven local billing operations. The account deletion-request remains deferred.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -162,4 +162,4 @@ webhook does not use session authentication; a verified webhook is a fetch hint,
 not a posting instruction. Exact path and method counts are validated against
 the live Django resolver tree by the inventory test.
 
-Stage 09 synthetic billing routes: `GET /billing/plans` lists illustrative versioned prices; `GET /organizations/{orgId}/billing` returns a membership-scoped snapshot with owner-only invoice records; `POST /organizations/{orgId}/billing/changes` accepts an owner-only expected-revision plan/cancel request. No public paid activation, webhook or real checkout endpoint is exposed. This is an incomplete Stage 09 implementation and does not certify the remaining billing acceptance gates.
+Stage 09 synthetic billing routes: `GET /billing/plans` lists illustrative versioned prices; `GET /organizations/{orgId}/billing` returns a membership-scoped snapshot with owner-only invoice records; `POST /organizations/{orgId}/billing/changes` accepts an owner-only expected-revision plan/cancel request. The local-only webhook queues signed evidence; preview, confirm and status endpoints create and read only pending local intents. No real checkout or paid activation is exposed. This is an incomplete Stage 09 implementation and does not certify the remaining billing acceptance gates.

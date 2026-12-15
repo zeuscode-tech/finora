@@ -42,7 +42,10 @@ def effective_state(subscription, now=None):
         return 'restricted'
     if subscription.trial_ends_at and subscription.trial_started_at and subscription.status == 'trial':
         return 'trial' if now < subscription.trial_ends_at else 'restricted'
-    if subscription.paid_through_at and now < subscription.paid_through_at and subscription.provider_state == 'verified':
+    # A failed renewal does not revoke a previously verified paid period.
+    if (subscription.paid_through_at and now < subscription.paid_through_at
+            and (subscription.period_start is None or subscription.period_start <= now)
+            and subscription.provider_state in {'verified', 'renewal_failed'}):
         return 'scheduled_cancel' if subscription.scheduled_cancel else 'active'
     if (subscription.paid_through_at and subscription.grace_ends_at and
             subscription.paid_through_at <= now < subscription.grace_ends_at and

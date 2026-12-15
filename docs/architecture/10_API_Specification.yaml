@@ -5002,6 +5002,91 @@ paths:
         '200': {description: Updated authorized billing snapshot}
         '400': {description: Invalid or stale review}
         '403': {description: Owner role required}
+  /organizations/{orgId}/billing/checkout/preview:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: [billing]
+      operationId: preview_local_billing_checkout
+      summary: Review a pinned no-charge synthetic plan
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        '200': {description: Signed actor-bound five-minute review and exact USD cents; ETag is the quoted revision}
+        '400': {description: Client-supplied amounts or other unexpected fields}
+        '403': {description: Current verified owner or CSRF checks failed}
+        '404': {description: Unavailable or out of scope}
+        '409': {description: Ineligible synthetic plan or currently covered period}
+  /organizations/{orgId}/billing/checkout:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: [billing]
+      operationId: confirm_local_billing_checkout
+      summary: Create one pending synthetic intent after password reauthentication
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+        - {"$ref": "#/components/parameters/IfMatch"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [review, password]
+              properties:
+                review: {type: string, maxLength: 8192}
+                password: {type: string, format: password, writeOnly: true, minLength: 1, maxLength: 1024}
+      responses:
+        '200': {description: Exact authorized replay; no new intent}
+        '201': {description: Pending local test intent; not payment evidence}
+        '400': {description: Invalid review or input}
+        '403': {description: Permission or password check failed}
+        '404': {description: Unavailable or out of scope}
+        '409': {description: Open intent or changed idempotency payload}
+        '412': {description: Stale or expired review}
+        '429': {description: Confirmation rate limit}
+  /organizations/{orgId}/billing/checkout/{intentId}:
+    parameters:
+      - {"$ref": "#/components/parameters/OrgId"}
+      - {name: intentId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [billing]
+      operationId: get_local_billing_checkout
+      summary: Read the initiating owner's synthetic checkout status
+      responses:
+        '200': {description: Private current status; a pending intent does not grant entitlement}
+        '403': {description: Owner required}
+        '404': {description: "Disabled, nonexistent or outside actor and workspace scope"}
+  /billing/webhooks/local-test:
+    post:
+      tags: [billing]
+      operationId: post_local_billing_webhook
+      summary: Queue signed local synthetic billing evidence
+      description: Requires isolated local billing and a dedicated secret. The signature is HMAC-SHA256 over the ASCII Unix timestamp, a dot, then exact raw JSON bytes. Payload bound is 16384 bytes. No entitlement is inferred from acceptance.
+      security: []
+      parameters:
+        - {name: X-Finora-Timestamp, in: header, required: true, schema: {type: string, pattern: '^[0-9]+$'}}
+        - {name: X-Finora-Signature, in: header, required: true, schema: {type: string, pattern: '^[0-9a-f]{64}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id, intent_id, outcome, occurred_at, period_start, period_end]
+              properties:
+                event_id: {type: string}
+                intent_id: {type: string, format: uuid}
+                outcome: {type: string, enum: [paid, failed, canceled]}
+                occurred_at: {type: integer}
+                period_start: {type: integer}
+                period_end: {type: integer}
+      responses:
+        '202': {description: Durable acceptance or exact replay}
+        '400': {description: Invalid delivery}
+        '404': {description: Callback disabled}
+        '413': {description: Missing or excessive body length}
+        '415': {description: JSON content type required}
   /organizations/{orgId}/assistant/attention:
     parameters: [{"$ref": "#/components/parameters/OrgId"}]
     get:

@@ -876,7 +876,7 @@ jobs:
       - name: Preserve populated Stage 08 organization and subscription through Stage 09 upgrade
         run: python tests/migrations/stage_09_upgrade.py
       - name: Exercise billing quota races and provider lifecycle on PostgreSQL
-        run: cd backend && python manage.py test tests.test_billing_quota tests.test_billing_http --noinput
+        run: cd backend && python manage.py test tests.test_billing_quota tests.test_billing_http tests.test_billing_checkout tests.test_billing_growth_policy tests.test_billing_provider tests.test_billing_state --noinput
 
   billing-browser:
     runs-on: ubuntu-latest

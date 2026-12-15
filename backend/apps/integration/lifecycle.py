@@ -122,6 +122,9 @@ def start(actor,org_id,data,key,session_key,etag=None,*,expected_auth_revision=N
         reconnect="connection_id" in data
         target_id=uid(data["connection_id"]) if reconnect else uuid.uuid4()
         target=find_connection(org,target_id) if reconnect else None
+        if target is None or target.state=="revoked":
+            from apps.billing.quota import check_connection_growth
+            check_connection_growth(org)
         if target:
             check_etag(target,etag)
             if ConsentAttempt.objects.filter(organization=org,target_id=target.pk,phase__in=("starting","pending","verifying","exchanging"),expires_at__gt=timezone.now()).exists():
@@ -394,6 +397,9 @@ def complete(actor,org_id,data,key,session_key,*,expected_auth_revision=None):
             guard=CleanupCredential.objects.select_for_update().get(pk=escrow.pk)
             if guard.state!="escrow": raise Conflict("Remote cleanup has already started.")
             target=_check_target(a,org)
+            if target is None or target.state=="revoked":
+                from apps.billing.quota import check_connection_growth
+                check_connection_growth(org)
             identifier=lookup(grant.item_id,ctx(org.pk,a.provider_mode,org.pk,"tenant-item-identity"))
             existing=IntegrationConnection.objects.filter(organization=org,provider_mode=a.provider_mode,item_digest=identifier).first()
             if target:

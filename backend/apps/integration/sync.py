@@ -46,6 +46,8 @@ def _eligible(org,c,actor,origin,*,job=None):
             from .scheduling import validate_scheduled_job
             validate_scheduled_job(org,c,job)
     if c.provider_mode!=lifecycle.mode(): raise Unavailable()
+    from apps.billing.quota import require_growth
+    require_growth(org, "bank.sync")
 
 
 def enqueue(org,connection,actor,*,request_key,origin="manual",intent=None):

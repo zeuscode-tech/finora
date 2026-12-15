@@ -146,6 +146,8 @@ def create_rule(user, org_id, data, key, rid):
         old = _permanent_command(org, rule_id, user, key, digest)
         if old:
             return _serialize_rule(old)
+        from apps.billing.quota import require_growth
+        require_growth(org, "bank.rule.author")
         if Rule.objects.filter(organization=org, archived=False).count() >= MAX_RULES:
             raise base.Conflict(f"At most {MAX_RULES} active rules per workspace.")
         values = _validate(org, {k: v for k, v in data.items() if k in RULE_INPUT})
@@ -184,6 +186,8 @@ def update_rule(user, org_id, pk, data, etag, key, rid):
             # Archival must remain possible after the target category/account/currency was disabled.
             values = {f: getattr(prior, f) for f in ("name", "priority", "field", "operator", "literal", "sign", "normalized", "normalization", "currency_id", "category_id", "category_name", "category_kind", "account_id", "source_kind", "min_amount", "max_amount")}
         else:
+            from apps.billing.quota import require_growth
+            require_growth(org, "bank.rule.author")
             values = _validate(org, _rule_input(prior) | {k: v for k, v in data.items() if k in RULE_INPUT})
         rule.revision += 1
         rule.archived = data.get("archived", False)

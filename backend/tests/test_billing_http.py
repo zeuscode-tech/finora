@@ -89,7 +89,7 @@ class BillingHTTPTests(TestCase):
     def local_event(self, intent, outcome, *, start, end, occurred=None):
         secret = 'only-for-synthetic-isolated-test-123456789'
         provider = LocalTestProvider(secret)
-        occurred = occurred or int(timezone.now().timestamp())
+        occurred = max(occurred or int(timezone.now().timestamp()), int(intent.created_at.timestamp()))
         evidence = provider.event(intent_id=str(intent.pk), outcome=outcome,
             occurred_at=occurred, period_start=start, period_end=end)
         payload = dict(event_id=evidence.event_id, intent_id=evidence.intent_id,
@@ -152,3 +152,94 @@ class BillingHTTPTests(TestCase):
                                    [1, self.plan.pk])
         self.plan.refresh_from_db()
         self.assertEqual(self.plan.monthly_price_cents, 2900)
+
+    @override_settings(BILLING_LOCAL_WEBHOOK_SECRET='only-for-synthetic-isolated-test-123456789')
+    def test_http_delivery_persists_before_worker_and_replay_is_exact_once(self):
+        from django.test import Client
+        from apps.billing.delivery import process_one
+        from apps.billing.models import BillingDelivery
+
+        now = int(timezone.now().timestamp())
+        raw, signature, stamp, secret = self.local_event(
+            self.intent(), "paid", start=now, end=now + 30 * 86400,
+        )
+        url = "/api/v1/billing/webhooks/local-test"
+        client = Client(enforce_csrf_checks=True)
+        args = dict(data=raw, content_type="application/json",
+                    HTTP_X_FINORA_TIMESTAMP=str(stamp), HTTP_X_FINORA_SIGNATURE=signature)
+        self.assertEqual(client.post(url, **args).status_code, 202)
+        self.assertEqual(client.post(url, **args).status_code, 202)
+        self.assertEqual(BillingDelivery.objects.count(), 1)
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.revision, 0)
+        self.assertTrue(process_one(secret=secret))
+        self.assertFalse(process_one(secret=secret))
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.revision, 1)
+        self.assertEqual(BillingDelivery.objects.get().status, "processed")
+
+    @override_settings(BILLING_LOCAL_WEBHOOK_SECRET='only-for-synthetic-isolated-test-123456789')
+    def test_http_invalid_raw_signature_and_disabled_mode_do_not_enqueue(self):
+        from apps.billing.models import BillingDelivery
+
+        now = int(timezone.now().timestamp())
+        raw, signature, stamp, _ = self.local_event(
+            self.intent(), "paid", start=now, end=now + 30 * 86400,
+        )
+        url = "/api/v1/billing/webhooks/local-test"
+        args = dict(content_type="application/json", HTTP_X_FINORA_TIMESTAMP=str(stamp),
+                    HTTP_X_FINORA_SIGNATURE=signature)
+        self.assertEqual(self.client.post(url, data=raw + b" ", **args).status_code, 400)
+        with self.settings(BILLING_MODE="disabled"):
+            self.assertEqual(self.client.post(url, data=raw, **args).status_code, 404)
+        self.assertFalse(BillingDelivery.objects.exists())
+
+    def test_delivery_operational_retry_rolls_back_projection(self):
+        from unittest.mock import patch
+        from django.db import OperationalError
+        from apps.billing.delivery import enqueue, process_one
+        from apps.billing.models import BillingDelivery
+
+        now = timezone.now()
+        stamp = int(now.timestamp())
+        raw, signature, _, secret = self.local_event(
+            self.intent(), "paid", start=stamp, end=stamp + 30 * 86400, occurred=stamp,
+        )
+        enqueue(raw, timestamp=str(stamp), signature=signature, secret=secret, now=now)
+        with patch("apps.billing.delivery.accept_local_event", side_effect=OperationalError):
+            self.assertTrue(process_one(secret=secret, now=now))
+        job = BillingDelivery.objects.get()
+        self.assertEqual((job.status, job.attempts), ("pending", 1))
+        self.assertFalse(process_one(secret=secret, now=now))
+        self.assertTrue(process_one(secret=secret, now=now + timedelta(seconds=31)))
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.attempts), ("processed", 2))
+
+    def test_stale_failure_does_not_remove_a_newer_paid_period(self):
+        paid_intent = self.intent()
+        fail_intent = self.intent()
+        now = int(timezone.now().timestamp())
+        raw, sig, stamp, secret = self.local_event(
+            paid_intent, "paid", start=now, end=now + 30 * 86400,
+        )
+        accept_local_event(raw, timestamp=stamp, signature=sig, secret=secret)
+        raw, sig, stamp, secret = self.local_event(
+            fail_intent, "failed", start=now, end=now + 30 * 86400,
+        )
+        event, _ = accept_local_event(raw, timestamp=stamp, signature=sig, secret=secret)
+        self.assertEqual(event.status, "stale")
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.revision, 1)
+        self.assertEqual(self.sub.provider_state, "verified")
+        self.assertIsNone(self.sub.grace_ends_at)
+
+    def test_positive_future_coverage_is_not_activated_early(self):
+        intent = self.intent()
+        now = int(timezone.now().timestamp())
+        raw, sig, stamp, secret = self.local_event(
+            intent, "paid", start=now + 86400, end=now + 30 * 86400,
+        )
+        with self.assertRaises(ProviderError):
+            accept_local_event(raw, timestamp=stamp, signature=sig, secret=secret)
+        self.sub.refresh_from_db()
+        self.assertEqual(self.sub.revision, 0)

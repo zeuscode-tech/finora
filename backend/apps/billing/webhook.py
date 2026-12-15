@@ -6,6 +6,9 @@ from datetime import datetime, timezone as dt_timezone
 from datetime import timedelta
 
 from django.db import transaction
+from django.utils import timezone
+
+from apps.organizations.models import Organization
 
 from .models import BillingProviderEvent, CheckoutIntent, Subscription, SubscriptionEvent, BillingInvoice
 from .provider import LocalTestProvider, ProviderError, canonical_payload
@@ -32,8 +35,10 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
     digest = hashlib.sha256(canonical_payload(payload)).hexdigest()
     with transaction.atomic():
         try:
-            intent = CheckoutIntent.objects.select_for_update().select_related("organization").get(pk=evidence.intent_id)
-        except (CheckoutIntent.DoesNotExist, ValueError):
+            org_id = CheckoutIntent.objects.values_list("organization_id", flat=True).get(pk=evidence.intent_id)
+            Organization.objects.select_for_update().get(pk=org_id)
+            intent = CheckoutIntent.objects.select_for_update(of=("self",)).get(pk=evidence.intent_id, organization_id=org_id)
+        except (CheckoutIntent.DoesNotExist, Organization.DoesNotExist, ValueError):
             raise ProviderError("Unknown provider intent") from None
         existing = BillingProviderEvent.objects.select_for_update().filter(
             provider="local_test", environment="local_test", merchant_namespace="local",
@@ -45,6 +50,11 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
             return existing, False
         if intent.status != 'pending':
             raise ProviderError('Provider intent has already reached a terminal state')
+        current = timezone.now() if now is None else datetime.fromtimestamp(now, tz=dt_timezone.utc)
+        if not int(intent.created_at.timestamp()) <= evidence.occurred_at < intent.expires_at.timestamp():
+            raise ProviderError("Event outside checkout intent lifetime")
+        if evidence.occurred_at > int(current.timestamp()):
+            raise ProviderError("Future event evidence")
         start = datetime.fromtimestamp(evidence.period_start, tz=dt_timezone.utc)
         end = datetime.fromtimestamp(evidence.period_end, tz=dt_timezone.utc)
         sub = Subscription.objects.select_for_update().filter(organization=intent.organization).first()
@@ -52,10 +62,10 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
             raise ProviderError("Subscription or quoted plan mismatch")
         if intent.currency != intent.plan.currency or intent.quoted_cents != intent.plan.monthly_price_cents:
             raise ProviderError("Quoted plan mismatch")
-        if evidence.outcome == "paid" and (end <= datetime.now(dt_timezone.utc) or (sub.paid_through_at and end <= sub.paid_through_at)):
+        if evidence.outcome == "paid" and (start > current or end <= current or (sub.paid_through_at and end <= sub.paid_through_at)):
             raise ProviderError("Expired or stale coverage")
         older_failure = (evidence.outcome == 'failed' and sub.period_start is not None
-                         and evidence.occurred_at < int(sub.period_start.timestamp()))
+                         and start < (sub.paid_through_at or sub.period_start))
         event = BillingProviderEvent.objects.create(
             provider="local_test", environment="local_test", merchant_namespace="local",
             event_id=evidence.event_id, payload_digest=digest,
