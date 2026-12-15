@@ -114,7 +114,16 @@ class CheckedOutStage08Workflow(unittest.TestCase):
     def test_each_actual_job_pins_event_head_and_preserves_required_commands(self):
         import yaml
         jobs=yaml.safe_load((Path(__file__).resolve().parents[2]/".github/workflows/foundation.yml").read_bytes())["jobs"]
-        self.assertEqual(set(jobs),P.jobs)
+        # Stage 09 extends the accepted 17 families with exactly two dedicated
+        # checks; preserve every Stage 08 command and exact checkout pin.
+        self.assertEqual(set(jobs), P.jobs | {'billing-migration', 'billing-browser'})
+        required_billing = {
+            'billing-migration': {'Preserve populated Stage 08 organization and subscription through Stage 09 upgrade',
+                                  'Exercise billing quota races and provider lifecycle on PostgreSQL'},
+            'billing-browser': {'Start isolated PostgreSQL Redis Celery and private MinIO',
+                                'Migrate and verify private MinIO roundtrip and unsigned denial',
+                                'Exercise synthetic billing UI'},
+        }
         for name,job in jobs.items():
             with self.subTest(job=name):
                 actions=[step for step in job["steps"] if step.get("uses","").startswith("actions/checkout@")]
@@ -123,6 +132,7 @@ class CheckedOutStage08Workflow(unittest.TestCase):
                 self.assertEqual(actions[0]["with"]["ref"],"${{ github.event.pull_request.head.sha || github.sha }}")
                 self.assertIs(actions[0]["with"]["persist-credentials"],False)
                 self.assertTrue(P.critical_steps.get(name,set())<={step.get("name") for step in job["steps"]})
+                self.assertTrue(required_billing.get(name,set())<={step.get("name") for step in job["steps"]})
 
 
 if __name__ == "__main__":

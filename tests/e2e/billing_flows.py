@@ -17,7 +17,10 @@ def run():
             page.goto(f'{BASE}/o/{org_id}/billing')
             expect(page.get_by_role('heading', name='Plan and usage')).to_be_visible(timeout=25000)
             expect(page.get_by_text('No live offer, card collection or charge.', exact=False)).to_be_visible()
+            expect(page.get_by_text('Legacy access', exact=False)).to_be_visible()
             expect(page.get_by_role('heading', name='Simulated invoice history')).to_be_visible()
+            expect(page.get_by_text('No invoice records yet.')).to_be_visible()
+            expect(page.get_by_role('button', name='Review cancellation')).to_have_count(0)
             capture(page, 'billing-owner')
             catalog = page.request.get(f'{BASE}/api/v1/billing/plans')
             assert catalog.status == 200

@@ -98,7 +98,7 @@ def snapshot(organization, actor, now=None):
         },
         'plans': [{'code': p.code, 'version': p.version, 'monthly_price_cents': p.monthly_price_cents,
                    'currency': p.currency, 'limits': p.limits, 'illustrative_test_price': True}
-                  for p in Plan.objects.filter(active=True).order_by('monthly_price_cents', 'version')],
+                  for p in Plan.objects.filter(active=True, catalog_digest__gt='').order_by('monthly_price_cents', 'version')],
         'usage': usage,
         'invoices': [{'id': str(i.id), 'status': i.status, 'currency': i.currency,
                       'total_cents': i.total_cents, 'paid_cents': i.paid_cents,

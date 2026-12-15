@@ -78,3 +78,16 @@ contract tests do not establish eligibility, terms or live connectivity.
 In a verified workspace, open **Assistant**, choose the period/accounts and try the guided cash or operating-result question. Check currency, known subtotal and source before drawing a conclusion. **Local evidence mode needs no model key.** Conversations are private to the actor, including when another member is Owner; sources can expire. The assistant cannot post, pay, export, approve suggestions or enable a provider. The product remains usable with the assistant or external mode disabled.
 
 [Implementation and API](docs/71_Stage_08_Implementation_Report.md) · [Verification](docs/72_Stage_08_Test_Report.md) · [Metric definitions](docs/73_AI_Assistant_And_Evidence_Specification.md) · [Provider and privacy](docs/74_AI_Provider_Privacy_And_Evaluation_Specification.md) · [Isolated walkthrough](docs/75_Stage_08_Assistant_Operations_Runbook.md) · [Stage 09 handoff only](docs/76_Stage_09_Handoff.md). No production deployment or live-model claim.
+# Stage 09 synthetic billing checkpoint
+
+Billing enforcement and provider traffic are disabled by default. Migrations
+seed illustrative Starter/Team/Scale monthly USD test prices while preserving
+pre-existing plans and subscriptions. The authenticated billing screen is at
+`/o/<organization-id>/billing`. On a disposable synthetic installation only,
+set `FINORA_BILLING_MODE=local_test`, `FINORA_BILLING_ISOLATED_TEST=1` and a
+separate `FINORA_BILLING_LOCAL_SECRET` of at least 32 characters; run
+`python manage.py billing_test --help` inside the API container for the
+operator-only no-card trial and local signed event fixture. Do not use this
+mode for customer organizations. No actual checkout or payment network is
+enabled. See [Stage 09 checkpoint](docs/77_Stage_09_Implementation_Report.md)
+and [operations](docs/82_Stage_09_Billing_Operations_Runbook.md).

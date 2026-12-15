@@ -10,7 +10,7 @@ class PlanCatalog(APIView):
         return Response({"items": [
             {"code": p.code, "version": p.version, "monthly_price_cents": p.monthly_price_cents,
              "currency": p.currency, "limits": p.limits}
-            for p in Plan.objects.filter(active=True).order_by("code", "version")
+            for p in Plan.objects.filter(active=True, catalog_digest__gt='').order_by("code", "version")
         ], "notice": "Illustrative test prices; no live offer or charge."})
 
 

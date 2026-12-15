@@ -56,7 +56,7 @@ assert not s.scheduled_cancel and s.revision == 0
 assert Plan.objects.filter(pk=s.plan_id).count() == 1
 with connection.cursor() as cur:
     cur.execute("SELECT count(*) FROM django_migrations WHERE app = 'billing'")
-    assert cur.fetchone()[0] >= 5
+    assert cur.fetchone()[0] >= 6
 assert Plan.objects.filter(code='starter', version=1, pk=s.plan_id).exists()
 assert Plan.objects.filter(code='starter', version=2, monthly_price_cents=2900).exists()
 assert Plan.objects.filter(code='team', monthly_price_cents=5900).exists()
