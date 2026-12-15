@@ -48,6 +48,15 @@ def shot(p,state):
         # Let ResizeObserver deliver the chart size after a viewport change, not a sleep
         # hiding overflow. The final rendered frame must fit every required CSS width.
         check_reporting_accessibility(p)
+        if state=="denied":
+            # This is an actor-private export unavailable to another *active*
+            # member. A generic workspace picker after revocation is not this state.
+            assert "/reports/exports/" in p.url
+            expect(p.get_by_role("heading",name="Report export",exact=True)).to_be_visible()
+            expect(p.get_by_role("alert").filter(has_text="Permission denied or export unavailable")).to_be_visible()
+            assert not p.get_by_role("button",name=re.compile(r"^Download (CSV|PDF)$")).count()
+        elif state=="obligations":
+            expect(p.get_by_role("row",name=re.compile(r"31–60 days overdue.*USD 80[.]00"))).to_be_visible()
         assert p.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
         if state=="dashboard" and w==390:
             metric=p.locator('[data-currency="USD"] [data-metric="native-closing"]').first
@@ -332,6 +341,8 @@ def run(browser):
         assert next(a for a in g["aging"] if a["band"]=="days_31_60")["amount"]=="80.00"
         route(p,org,"obligations",{"as_of":day.isoformat()})
         for n in ("120.00","90.00","40.00","80.00"): amount(p,n)
+        p.locator("summary").filter(has_text="USD receivable aging").click()
+        expect(p.get_by_role("row",name=re.compile(r"31–60 days overdue.*USD 80[.]00"))).to_be_visible()
         is_link=p.get_by_role("link",name="Open commitment").first
         expect(is_link).to_be_visible(); shot(p,"obligations")
         is_link.click(); p.wait_for_url(re.compile(r"/obligations/[0-9a-f-]{36}$"))
@@ -387,6 +398,12 @@ def run(browser):
         api(p,other,"reports/exports/"+csvjob["id"],expected=404)
         p.goto(f"{BASE}/o/{other}/reports/exports/{csvjob['id']}"); denied(p)
         assert "1355.00" not in p.locator("main").inner_text().replace(",","")
+        # Stay inside the active workspace: an owner cannot open another
+        # actor's private export. The export-specific denial remains on screen.
+        assert api(p,org,"reports/cash-flow?"+urlencode(DATE))["scope"]["organization_id"]==org
+        api(p,org,"reports/exports/"+csvjob["id"],expected=404)
+        p.goto(f"{BASE}/o/{org}/reports/exports/{csvjob['id']}"); denied(p)
+        shot(p,"denied")
     with journey("worker-recovery-expiry"):
         route(p,org,"cash-flow",query)
         with stopped_worker():
@@ -426,9 +443,9 @@ def run(browser):
             api(p,org,"memberships/"+member["id"],{"revoke":True},method="PATCH")
             api(viewer,org,"reports/exports/"+rev["id"],expected=404)
         viewer.goto(f"{BASE}/o/{org}/reports/exports/{csvjob['id']}")
-        denied(viewer)
+        expect(viewer.get_by_role("heading",name="Your companies").or_(viewer.get_by_role("alert")).first).to_be_visible(timeout=20000)
+        assert not viewer.get_by_role("button",name="Download CSV").count()
         assert viewer.request.get(f"{BASE}/api/v1/organizations/{org}/reports/exports/{csvjob['id']}/download").status in {403,404}
-        shot(viewer,"denied")
 
 
 def main():
