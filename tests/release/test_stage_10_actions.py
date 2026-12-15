@@ -21,6 +21,26 @@ class StageTenChecks(unittest.TestCase):
         for k, steps in STAGE_09.critical_steps.items():
             self.assertLessEqual(steps, s10.PROFILE.critical_steps[k])
 
+    def test_green_looking_checkpoint_is_not_browser_acceptance(self):
+        journeys = list(s10.JOURNEYS)
+        record = {"status": "incomplete", "journeys": journeys,
+                  "journey_results": dict.fromkeys(journeys, "passed"), "accessibility": "success",
+                  "accessibility_checks": {"report-evidence-keyboard-390": "passed",
+                                           "report-evidence-keyboard-1440": "passed"},
+                  "responsive_checks": {"dashboard-390": "passed"},
+                  "screenshots": [{"state": "dashboard", "width": 390,
+                                   "assertion": "route heading and no page overflow"}]}
+        with self.assertRaisesRegex(ValueError, "checkpoint"):
+            s10._browser_completion(record)
+        record["status"] = "passed"
+        with self.assertRaisesRegex(ValueError, "settled"):
+            s10._browser_completion(record)
+        record["screenshots"][0]["assertion"] = "settled dashboard content"
+        s10._browser_completion(record)
+        record["journey_results"]["restored-workspace"] = "partial"
+        with self.assertRaisesRegex(ValueError, "journeys"):
+            s10._browser_completion(record)
+
     def test_rejects_missing_responsive_inventory(self):
         with self.assertRaisesRegex(ValueError, "responsive matrix"):
             s10._screens(None, [], set())

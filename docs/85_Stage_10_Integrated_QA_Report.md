@@ -47,3 +47,23 @@ Several other journeys were partial or did not run. The original
 records 96 passing route/width checks and successful report-evidence keyboard checks
 at 390 and 1440 pixels. It did not retain the original PNGs; their recorded hashes
 alone do not establish exact visual acceptance.
+
+## Second hosted checkpoint (2026-12-15)
+
+[PR run 49559726441](https://github.com/zeuscode-tech/finora/actions/runs/49559726441)
+checked exact revision `a4f08df1371d38b0f5315a106ea2e2f29ef4d342`.
+All 19 inherited jobs, release hardening and expanded restore passed;
+the release browser job remained incomplete. Bank and assistant failed at
+synthetic workspace guards, not verified product failures. Onboarding,
+import overlap and the transfer probe reached their partial assertions.
+A separate disabled stack passed six browser fallback checks; it did not
+cover actual backend outages, an expired private report or the
+production-shaped profile.
+
+The [original 96-image archive](https://github.com/zeuscode-tech/finora/actions/runs/49559726441/artifacts/16893075202)
+matched GitHub's ZIP size and SHA-256. All PNGs decoded and their contents
+matched the exact-SHA manifest. Visual review of all 24 routes across four
+widths found transient loading screens, including dashboard at all four
+widths. These are diagnostics, not responsive acceptance. The next
+capture must wait for settled content, and it still needs explicit
+critical negative-state coverage and accessibility review.

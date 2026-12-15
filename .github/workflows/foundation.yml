@@ -1133,7 +1133,7 @@ jobs:
           FINORA_STAGE10_REDIS_DRILL: '1'
         working-directory: backend
         run: |
-          python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability tests.test_stage10_redis_outage --noinput
+          python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability tests.test_stage10_redis_outage tests.test_stage10_assistant_recovery --noinput
       - name: Verify report worker fails closed and recovers against private MinIO
         timeout-minutes: 12
         env:

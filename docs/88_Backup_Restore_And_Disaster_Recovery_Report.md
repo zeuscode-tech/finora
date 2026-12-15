@@ -20,3 +20,20 @@ tenants were restored; no fixture writes were missing. Backup, restore and
 verification took 2.101 s, 12.105 s and 12.435 s respectively for this
 122,339-byte encrypted fixture. This is not an all-domain result or a
 production recovery commitment.
+
+**Second hosted result:** [expanded restore artifact](https://github.com/zeuscode-tech/finora/actions/runs/49559726441/artifacts/16892970030)
+at `a4f08df1371d38b0f5315a106ea2e2f29ef4d342` verified the immutable
+transfer and source lineage, six historical allocations, and the preserved
+simulated billing invoice. No fixture writes were absent. Backup, restore
+and verification took 1.580 s, 8.708 s and 11.933 s for this 158,683-byte
+encrypted fixture; the queued PDF appeared once. Scope remains limited
+to the named fixture, not live billing, all-domain restore or production
+recovery guarantees.
+
+The next checkpoint additionally runs a synthetic statement through upload,
+inspection, mapping, confirmation and posting before backup. On restore
+it compares encrypted object bytes and database-row lineage and verifies
+the original deadlines. On the disposable target it runs the retention
+sweeper twice, at a controlled service clock, to ensure the original and
+raw row are purged without altering the posted ledger. This does not
+establish elapsed-time scheduling, key escrow, or real customer deletion.

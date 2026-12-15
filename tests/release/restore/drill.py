@@ -109,9 +109,11 @@ def main():
             src("run","--rm","-T","api","python","manage.py","seed_currencies")
             oracle = json.loads(fixture(src,"seed"))
             src("up","-d","--no-build","worker")
+            oracle["statement_proof"] = json.loads(fixture(src,"statement"))
             report = fixture(src,"capture")
             src("stop","-t","30","worker")
             oracle["report_proof"] = json.loads(fixture(src,"queue",report))
+            oracle["last_fixture_commit_at"] = oracle["report_proof"].pop("source_quiescent_watermark")
             # No API/worker/Beat processes are running here: fixture has returned and writers are quiesced.
             start = time.monotonic()
             pg = src("exec","-T","db","pg_dump","-U","finora","-d","finora_restore","-Fc",
@@ -152,6 +154,8 @@ def main():
             recovered_pdf = json.loads(fixture(tgt,"recover",json.dumps(oracle["report_proof"]).encode()))
             proof = {
                 **recovered_pdf,
+                **oracle["statement_proof"],
+                "restored_statement_retention_at_fixture_clock": True,
                 "historical_snapshot_fingerprint": oracle["report_proof"]["report"]["fingerprint"],
                 "restored_export_csv_sha256": oracle["report_proof"]["report"]["csv_sha256"],
                 "historical_snapshot_and_export_expiry_preserved": True,

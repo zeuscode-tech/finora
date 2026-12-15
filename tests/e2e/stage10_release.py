@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import struct
 import traceback
+from time import monotonic
 import subprocess
 from uuid import UUID
 
@@ -63,6 +64,41 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+# These labels occur in the real async initial states. An already-visible outer
+# heading is not evidence that the requested panel finished loading.
+TRANSIENT_TEXT = re.compile(
+    r"^(?:(?:Loading|Checking|Fetching)(?:\b|[.…])|Reading current scope and evidence)",
+    re.I,
+)
+ROUTE_JOURNEY = {
+    "transactions": CASES[0], "transaction-create": CASES[0],
+    "imports": CASES[3], "imports-upload": CASES[3],
+    "team": CASES[1], "settings": CASES[2], "audit": CASES[2],
+    "exchange-rates": CASES[4], "transfers": CASES[5], "refunds": CASES[5],
+    "loans": CASES[5], "banking": CASES[6], "assistant": CASES[7],
+    "billing": CASES[8], "report-obligations": CASES[5], "obligations": CASES[5],
+    "obligations-create": CASES[5],
+}
+
+
+def ready_for_capture(page, state):
+    main = page.get_by_role("main")
+    expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
+    if state == "dashboard":
+        expect(main.get_by_role("heading", name=re.compile(
+            r"^(Financial overview|Welcome to Finora)$"
+        ))).to_be_visible(timeout=25000)
+    # Check after the application's actual HTTP requests, then assert that
+    # no visible transient state, busy panel, or unexpected alert remains.
+    page.wait_for_load_state("networkidle", timeout=15000)
+    expect(main.get_by_text(TRANSIENT_TEXT).first).to_be_hidden(timeout=15000)
+    expect(main.locator('[aria-busy="true"]').first).to_be_hidden()
+    assert main.get_attribute("aria-busy") != "true"
+    expect(main.get_by_role("progressbar").first).to_be_hidden()
+    expect(main.get_by_role("alert").first).to_be_hidden()
+    page.evaluate("document.fonts.ready")
+
+
 def evidence(page, org):
     original = page.viewport_size
     try:
@@ -71,20 +107,22 @@ def evidence(page, org):
                 mark = f"{state}-{width}"
                 try:
                     page.set_viewport_size({"width": width, "height": 844 if width == 390 else 900})
-                    loc(page, org, path)
+                    if width == WIDTHS[0] or RESPONSIVE.get(f"{state}-{WIDTHS[0]}") != "passed":
+                        loc(page, org, path)
                     expect(page).to_have_url(re.compile(f"/o/{org}/{re.escape(path)}(?:[?#].*)?$"))
-                    main = page.get_by_role("main")
-                    expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
-                    expect(main.get_by_role("progressbar")).to_have_count(0)
-                    page.evaluate("document.fonts.ready")
+                    ready_for_capture(page, state)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (state, width)
                     image = f"release-{state}-{width}.png"
-                    data = page.screenshot(path=DEST / image, animations="disabled", full_page=True)
+                    data = page.screenshot(animations="disabled", full_page=True)
                     actual_width, height = struct.unpack(">II", data[16:24])
                     assert actual_width == width
+                    ready_for_capture(page, state)
+                    (DEST / image).write_bytes(data)
                     PNG.append(dict(state=state, route=path, width=width, height=height, file=image,
                                     bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
-                                    context="authenticated-synthetic-local", journey="onboarding-import-export", assertion="route heading and no page overflow"))
+                                    context="authenticated-synthetic-local",
+                                    journey=ROUTE_JOURNEY.get(state, CASES[0]),
+                                    assertion="settled route, visible heading and no page overflow"))
                 except Exception as exc:
                     RESPONSIVE[mark] = f"failed:{safe_failure(exc)}"
                     print(f"Stage 10 responsive {mark}: {safe_failure(exc)}", flush=True)
@@ -253,7 +291,7 @@ def relationships(p):
 
 def banking(p):
     bank.check_config()
-    o = company(p, "Stage 10 Banking Evidence")
+    o = company(p, "Synthetic banking Stage 10 Evidence")
     a = bank.account(p, o, "USD", "1000")
     bank.landing(p, o)
     d = bank.opened_consent(p)
@@ -283,16 +321,35 @@ def banking(p):
     assert reply.value.status in (200, 202)
     bank.conn(p, o, c)
     expect(bank.btn(p, "Request sync")).to_have_count(0)
-    assert bank.http(p, o, "integrations/connections/"+c)["state"] == "revoked"
+    path = "integrations/connections/" + c
+    status = bank.http(p, o, path)
+    assert status["state"] == "revoked"
+    deadline = monotonic() + 120
+    while status["remote_revocation"] != "confirmed" and monotonic() < deadline:
+        p.wait_for_timeout(500)
+        status = bank.http(p, o, path)
+    assert status["remote_revocation"] == "confirmed"
     assert bank.balance(p, o, a) == Decimal("1100.00")
 
 
-def assistant_evidence(p, o, a):
+def assistant_evidence(browser, p):
+    # Deliberately use the exact namespace required by the existing fixture
+    # guard rather than relaxing its scope.
+    o = company(p, "Synthetic assistant Stage 10 Evidence")
+    a = acct(p, o, "Stage 10 assistant native account", opening="1000")
+    record(p, o, a, "200", "Assistant scope movement", "operating_revenue")
     before = ledger(p, o, a)
     answer = assistant.ask(p, o, "Show my cash balances.")
     assert answer["answer"]["facts"]
+    expect(p.get_by_role("region", name="Evidence answer")).to_be_visible()
+    # Owner's evidence is private even to a fresh, active Viewer of the same company.
+    _, viewer, viewer_email = register(browser, "stage10-assistant-viewer")
+    accept(viewer, invite(p, o, viewer_email, "viewer"))
+    check = viewer.request.get(f"{BASE}/api/v1/organizations/{o}/{assistant.path(answer)}/evidence")
+    assert check.status in (403, 404)
     denied = assistant.ask(p, o, "Approve all bank transactions.")
-    assert denied["answer"]["outcome"] == "unsupported"
+    assert denied["answer"]["outcome"] == "unsupported" and not denied["answer"]["facts"]
+    expect(p.get_by_role("heading", name="Outside this assistant’s scope")).to_be_visible()
     assert ledger(p, o, a) == before
 
 
@@ -351,8 +408,8 @@ def run():
                 (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
                 (4, "partial-second-override-not-yet-verified", lambda: fx_history(owner)),
                 (5, "partial-transfer-only", lambda: relationships(owner)),
-                (6, "partial-no-compensation-or-remote-confirmation", lambda: banking(owner)),
-                (7, "partial-citations-no-revocation", lambda: assistant_evidence(owner, org, a)),
+                (6, "partial-no-correction", lambda: banking(owner)),
+                (7, "partial-citations-no-revoked-source", lambda: assistant_evidence(browser, owner)),
                 (8, "partial-no-new-over-cap-period-check", lambda: billing_lifecycle(owner, org, email, a)),
             )
             for index, limitation, callback in checks:

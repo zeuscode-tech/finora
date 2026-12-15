@@ -4,6 +4,7 @@ from decimal import Decimal
 import hashlib
 import json
 import os
+import re
 import uuid
 from datetime import date, timedelta
 import time
@@ -14,6 +15,7 @@ django.setup()
 
 from cryptography.exceptions import InvalidTag
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 from apps.accounts.models import FinancialAccount
@@ -24,12 +26,16 @@ from apps.finance.models import TransactionClassification
 from apps.reporting import services as reports
 from apps.reporting.models import ReportArtifact, ReportExportJob
 from apps.organizations.services import mutate_member
-from apps.ingestion import storage
+from apps.ingestion import retention, storage
+from apps.ingestion.models import ImportBatch, ImportOutcome, ImportRaw
 from apps.organizations.models import Organization, OrganizationMembership
 
 ACTION = os.environ["RESTORE_ACTION"]
 KEY = "synthetic-stage10/statement.csv"
 PAYLOAD = b"date,amount,description\n2024-04-02,10.00,synthetic restore fixture\n"
+IMPORTED_CSV = b"date,description,amount,external_id\n2024-04-02,Synthetic retained statement,12.75,restore-import-001\n"
+IMPORT_MAPPING = {"columns": {"date": 0, "description": 1, "amount": 2, "external_id": 3},
+                  "timezone": "UTC", "assume_currency": True, "scheme": "synthetic-bank"}
 OWNER = "owner@restore.finora.test"
 OTHER = "other@restore.finora.test"
 PASSWORD = os.environ["RESTORE_USER_PASSWORD"]
@@ -198,6 +204,112 @@ def inspect_domains(owner_client, other_client, org):
             "linked_movements": 3, "historical_allocations": 6, "simulated_billing_invoice_minor_units": 2900}
 
 
+def statement_batch(client, root, expected_status, expected_action, timeout=90):
+    stop = time.monotonic() + timeout
+    while time.monotonic() < stop:
+        result = client.get(root, secure=True)
+        assert result.status_code == 200
+        row = result.json()
+        job = row.get("job") or {}
+        assert job.get("phase") != "failed", row.get("error")
+        if row["status"] == expected_status and job.get("action") == expected_action and job.get("phase") == "done":
+            return row
+        time.sleep(.5)
+    raise AssertionError("Statement worker did not reach the expected state")
+
+
+def create_statement():
+    client = login(OTHER)
+    org = Organization.objects.get(name="Stage 10 restore beta")
+    account = FinancialAccount.objects.get(organization=org, name="Cash")
+    root = f"/api/v1/organizations/{org.pk}/imports"
+    response = client.post(root, {"account_id": str(account.pk),
+        "file": SimpleUploadedFile("synthetic.csv", IMPORTED_CSV, content_type="text/csv")},
+        secure=True, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
+        HTTP_ORIGIN="https://staging.finora.test", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert response.status_code == 202, response.status_code
+    root += "/" + response.json()["id"]
+    row = statement_batch(client, root, "uploaded", "inspect")
+    post(client, root + "/preview", {"inline_mapping": IMPORT_MAPPING}, 202, revision=row["revision"])
+    row = statement_batch(client, root, "previewed", "preview")
+    assert row["counts"]["ready"] == 1
+    post(client, root + "/confirm", {
+        "digest": row["digest"], "expected_rows": 1, "accept_errors": False,
+    }, 202, revision=row["revision"])
+    statement_batch(client, root, "completed", "post")
+    return inspect_statement()
+
+
+def inspect_statement(*, verify_retention=False):
+    batch = ImportBatch.objects.select_related("organization").get()
+    assert batch.organization.name == "Stage 10 restore beta"
+    client = login(OTHER)
+    root = f"/api/v1/organizations/{batch.organization_id}"
+    batch_path = root + f"/imports/{batch.pk}"
+    r = client.get(batch_path, secure=True)
+    assert r.status_code == 200
+    dto = r.json()
+    assert dto["status"] == "completed"
+    # The other workspace cannot retrieve even metadata for the imported statement.
+    assert login(OWNER).get(batch_path, secure=True).status_code in {403, 404}
+    preview = client.get(batch_path + "/preview", secure=True)
+    assert preview.status_code == 200
+    items = preview.json()["items"]
+    assert len(items) == 1 and items[0]["outcome"] == "posted"
+    outcome = ImportOutcome.objects.select_related("movement__source", "record").get(record__batch=batch)
+    source = outcome.movement.source
+    assert str(outcome.movement_id) == items[0]["transaction_id"]
+    assert source.import_record_id == outcome.record_id and source.source_type == "statement"
+    assert outcome.movement.amount == source.original_amount == Decimal("12.75")
+    account_path = root + f"/accounts/{batch.account_id}"
+    balance = client.get(account_path, secure=True)
+    assert balance.status_code == 200 and Decimal(balance.json()["ledger_balance"]["amount"]) == Decimal("1012.75")
+    raw = ImportRaw.objects.get(record=outcome.record)
+    assert raw.ciphertext and not raw.purged_at
+    cells = storage.values(raw.ciphertext, str(outcome.record_id))
+    assert "restore-import-001" in cells and "12.75" in cells
+    jobs = list(batch.jobs.order_by("created_at").values_list("verb", "phase", "attempt"))
+    assert jobs == [("inspect", "done", 1), ("preview", "done", 1), ("post", "done", 1)]
+    assert storage.get(batch.object_key) == IMPORTED_CSV
+    encrypted = storage.client().get_object(Bucket=storage.BUCKET, Key=batch.object_key)["Body"].read()
+    assert IMPORTED_CSV not in encrypted
+    proof = {
+        "statement_ciphertext_sha256": hashlib.sha256(encrypted).hexdigest(),
+        "statement_db_raw_ciphertext_sha256": hashlib.sha256(bytes(raw.ciphertext)).hexdigest(),
+        "statement_lineage_digest": hashlib.sha256(json.dumps([
+            str(batch.pk), str(outcome.record_id), str(outcome.movement_id), str(source.pk), batch.sha256,
+            preview.json()["digest"],
+        ], separators=(",", ":")).encode()).hexdigest(),
+        "statement_original_expires": dto["expires_at"],
+        "statement_raw_expires": dto["raw_expires_at"],
+        "statement_restored_account_balance": "1012.75",
+        "statement_completed_worker_jobs": len(jobs),
+    }
+    if verify_retention:
+        from botocore.exceptions import ClientError
+        from types import SimpleNamespace
+        deadline = max(batch.original_expires, batch.raw_expires) + timedelta(seconds=1)
+        # Set only the retention service clock. Real worker clocks, original saved
+        # deadlines, and unswept application/provider configuration stay unchanged.
+        with patch.object(retention, "timezone", SimpleNamespace(now=lambda: deadline)):
+            assert retention.sweep(dry=False)["originals"] == 1
+            repeat = retention.sweep(dry=False)
+            assert repeat["originals"] == repeat["raw_rows"] == 0
+        batch.refresh_from_db()
+        raw.refresh_from_db()
+        assert batch.purged_at and raw.purged_at and raw.ciphertext is None
+        try:
+            storage.get(batch.object_key)
+        except ClientError as exc:
+            assert exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound"}
+        else:
+            raise AssertionError("Expired private statement remained retrievable")
+        assert ImportOutcome.objects.get(record=outcome.record).movement_id == outcome.movement_id
+        r = client.get(account_path, secure=True)
+        assert r.status_code == 200 and Decimal(r.json()["ledger_balance"]["amount"]) == Decimal("1012.75")
+    return proof
+
+
 def inspect():
     owner = User.objects.get(email=OWNER)
     org = Organization.objects.get(name="Stage 10 restore alpha")
@@ -251,6 +363,8 @@ if ACTION == "seed":
     storage.client().create_bucket(Bucket=storage.BUCKET)
     storage.put(KEY, PAYLOAD)
     output({**inspect(), "last_fixture_commit_at": timezone.now().isoformat()})
+elif ACTION == "statement":
+    output(create_statement())
 elif ACTION == "capture":
     org, root = reports_prefix()
     client = login(OWNER)
@@ -272,10 +386,11 @@ elif ACTION == "queue":
     pending = enqueue(client, root, snap, "pdf")
     assert ReportExportJob.objects.get(pk=pending["id"]).status == "queued"
     known["pending_pdf"] = pending["id"]
+    known["source_quiescent_watermark"] = timezone.now().isoformat()
     output(known)
 elif ACTION == "export":
     listing = storage.client().list_objects_v2(Bucket=storage.BUCKET)
-    assert not listing.get("IsTruncated") and listing.get("KeyCount") == 2
+    assert not listing.get("IsTruncated") and listing.get("KeyCount") == 3
     records = {}
     for row in listing["Contents"]:
         key = row["Key"]
@@ -284,14 +399,15 @@ elif ACTION == "export":
     output(records)
 elif ACTION == "restore":
     contents = json.load(__import__("sys").stdin)
-    assert len(contents) == 2 and KEY in contents
+    assert len(contents) == 3 and KEY in contents
     storage.client().create_bucket(Bucket=storage.BUCKET)
     for key, value in contents.items():
-        assert key == KEY or key.startswith("reports/")
+        assert key == KEY or re.fullmatch(r"(?:reports/[a-f0-9]{32}/[a-f0-9]{32}/[a-f0-9]{32}|quarantine/[a-f0-9-]{36}/[a-f0-9-]{36}/[a-f0-9]{32})", key)
         storage.client().put_object(Bucket=storage.BUCKET, Key=key, Body=base64.b64decode(value, validate=True))
 elif ACTION == "verify":
     prior = json.load(__import__("sys").stdin)
     report = prior.pop("report_proof")
+    statement = prior.pop("statement_proof")
     old = Client(HTTP_HOST="api")
     old.cookies["sessionid"] = prior.pop("session_cookie")
     assert old.get("/api/v1/auth/me", secure=True).status_code in {401, 403}
@@ -311,6 +427,7 @@ elif ACTION == "verify":
     revoked_path = root + "snapshots/" + report["revoked_snapshot"]
     assert login(OTHER).get(revoked_path, secure=True).status_code in {403, 404}
     assert ReportExportJob.objects.get(pk=report["pending_pdf"]).status == "queued"
+    assert inspect_statement(verify_retention=True) == statement
 elif ACTION == "recover":
     report = json.load(__import__("sys").stdin)
     org, root = reports_prefix()

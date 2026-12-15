@@ -70,9 +70,7 @@ def _release_archive(directory, name, run, jobs, artifacts, pull, sha, event):
             need(type(m[field]) is type(expected) and m[field] == expected,
                  f"{name} manifest {field} mismatch")
         if name == "evidence":
-            need(len(m["journeys"]) == len(JOURNEYS) and set(m["journeys"]) == JOURNEYS,
-                 "missing or unexpected cross-feature journeys")
-            need(m["accessibility"] == "success", "accessibility checks not successful")
+            _browser_completion(m)
             _screens(z, m["screenshots"], filenames - {manifest})
         else:
             need(filenames == {manifest}, "unexpected auxiliary evidence contents")
@@ -95,6 +93,22 @@ def _release_archive(directory, name, run, jobs, artifacts, pull, sha, event):
                 need(type(m["focused_tests"]) is int and m["focused_tests"] > 0,
                      "no focused hardening test count")
     return {"id": art["id"], "sha256": digest, "bytes": size}
+
+
+def _browser_completion(manifest):
+    need(manifest["status"] == "passed", "browser checkpoint is not acceptance evidence")
+    need(len(manifest["journeys"]) == len(JOURNEYS) and set(manifest["journeys"]) == JOURNEYS
+         and manifest["journey_results"] == dict.fromkeys(JOURNEYS, "passed"),
+         "missing or unexpected completed cross-feature journeys")
+    need(manifest["accessibility"] == "success", "accessibility checks not successful")
+    for key in ("report-evidence-keyboard-390", "report-evidence-keyboard-1440"):
+        need(manifest["accessibility_checks"].get(key) == "passed", "missing responsive keyboard check")
+    rows = manifest["screenshots"]
+    need(manifest["responsive_checks"] == {
+        f'{r["state"]}-{r["width"]}': "passed" for r in rows
+    }, "responsive results do not match the captured inventory")
+    need(all(r.get("assertion", "").startswith("settled ") for r in rows),
+         "a route-heading snapshot does not prove settled, responsive content")
 
 
 def _screens(z, rows, filenames):
