@@ -64,17 +64,28 @@ jobs:
           PY
       - run: python backend/manage.py check
       - run: python backend/manage.py makemigrations --check --dry-run
+      - name: Pin inherited migration programs to the accepted Stage 06 tree
+        run: |
+          accepted="$RUNNER_TEMP/finora-inherited-stage-06"
+          git worktree add --detach "$accepted" 05b8305dc5e1fa5f0d7125749a404322ac0d9e0f
+          test "$(git -C "$accepted" rev-parse HEAD)" = 05b8305dc5e1fa5f0d7125749a404322ac0d9e0f
       - name: Verify reversible Stage 05.2 upgrade against existing Stage 05.1 data
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_2_upgrade.py
       - name: Verify Stage 05.3 upgrade, rollback and re-upgrade on preserved Stage 05.2 facts
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_3_upgrade.py
       - name: Verify reversible FX migration and preserved relationships
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_4_upgrade.py
       - name: Preserve immutable Stage 05.4 evidence across statement migrations
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_5_upgrade.py
       - name: Preserve populated 05.5 history across the obligations migration
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_6_upgrade.py
       - name: Preserve populated 05.6 evidence across reconciliation migrations
+        working-directory: ${{ runner.temp }}/finora-inherited-stage-06
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_7_upgrade.py
       - name: Install local PDF check dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils fonts-dejavu-core

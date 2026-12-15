@@ -40,3 +40,11 @@ outputs belong to the externally anchored release record.
 Optional live Plaid Sandbox is a separate check. Do not invoke it unless an
 authorized isolated Sandbox runtime already contains the required secret
 files. A green deterministic fixture suite is never a live provider pass.
+
+The inherited 05.2–05.7 migration programs run from the exact accepted Stage 06
+Git tree. They intentionally query historical schemas during reversal; loading
+a Stage 07 ORM at that point falsely queries the as-yet-nonexistent
+provider-event column. This does not remove any step or assertion. The new
+banking-migration job independently upgrades the resulting populated accepted
+schema using the actual Stage 07 candidate, and the main backend suite still
+runs the candidate ORM and tests against the complete candidate schema.
