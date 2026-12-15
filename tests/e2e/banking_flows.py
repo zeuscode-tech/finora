@@ -400,10 +400,10 @@ def enabled(b):
         evidence(p,ow,cw,correction);decision(p,ow,cw,correction,"compensate",expect_status=409,open_page=False)
         assert balance(p,ow,aw)==Decimal(ORACLE["C"]["after_protected_removal"])
         actual=http(p,ow,"transactions/"+tx["id"])
-        ob,allocation=link["obligation"],link["settlement"]
-        released=http(p,ow,f'obligations/{ob["id"]}/settlements/{allocation["id"]}/release',
+        protected_obligation,allocation=link["obligation"],link["settlement"]
+        released=http(p,ow,f'obligations/{protected_obligation["id"]}/settlements/{allocation["id"]}/release',
             {"classification_revision":actual["current_revision"],"valuation_revision":actual["valuation"]["current"]["revision"],
-             "reason":"Reviewed release; not a cash reversal.","event_id":str(uuid4())},etag=f'"{ob["revision"]}"')
+             "reason":"Reviewed release; not a cash reversal.","event_id":str(uuid4())},etag=f'"{protected_obligation["revision"]}"')
         assert released["obligation"]["outstanding_amount"]=="200.00" and balance(p,ow,aw)==1200
         corrected=decision(p,ow,cw,correction,"compensate")
         assert corrected["movement_id"]!=tx["id"] and balance(p,ow,aw)==Decimal(ORACLE["C"]["after_explicit_compensation"])
