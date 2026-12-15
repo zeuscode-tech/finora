@@ -72,3 +72,9 @@ or a commercial provider account. Use only synthetic fixtures in the dedicated
 [operations runbook](docs/70_Stage_07_Banking_Operations_Runbook.md). CSV/XLSX
 and manual entry remain available independently. A Sandbox adapter and its
 contract tests do not establish eligibility, terms or live connectivity.
+
+## Stage 08: ask about recorded evidence
+
+In a verified workspace, open **Assistant**, choose the period/accounts and try the guided cash or operating-result question. Check currency, known subtotal and source before drawing a conclusion. **Local evidence mode needs no model key.** Conversations are private to the actor, including when another member is Owner; sources can expire. The assistant cannot post, pay, export, approve suggestions or enable a provider. The product remains usable with the assistant or external mode disabled.
+
+[Implementation and API](docs/71_Stage_08_Implementation_Report.md) · [Verification](docs/72_Stage_08_Test_Report.md) · [Metric definitions](docs/73_AI_Assistant_And_Evidence_Specification.md) · [Provider and privacy](docs/74_AI_Provider_Privacy_And_Evaluation_Specification.md) · [Isolated walkthrough](docs/75_Stage_08_Assistant_Operations_Runbook.md) · [Stage 09 handoff only](docs/76_Stage_09_Handoff.md). No production deployment or live-model claim.

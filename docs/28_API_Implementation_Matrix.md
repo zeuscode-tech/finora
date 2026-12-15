@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-OpenAPI v1.0.10 covers 96 paths and 122 operations (121 implemented). Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
+OpenAPI v1.0.11 covers 104 paths and 133 operations (132 implemented). Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -126,6 +126,17 @@ OpenAPI v1.0.10 covers 96 paths and 122 operations (121 implemented). Stage 06 a
 | `GET /organizations/{orgId}/automation/suggestions/{id}` | Implemented, isolated banking contract | Verified member: read deterministic suggestion and known outcome. |
 | `POST /organizations/{orgId}/automation/suggestions/{id}/decision` | Implemented, isolated banking contract | Verified Owner or Editor: accept or reject a current deterministic suggestion. |
 | `POST /banking/webhooks/{mode}` | Implemented, isolated banking contract | Verified provider: accept a verified provider hint with opaque acknowledgement. |
+| `GET /organizations/{orgId}/assistant/capabilities` | Implemented, read-only financial boundary | Read assistant capabilities, mode and limits. |
+| `GET /organizations/{orgId}/assistant/threads` | Implemented, read-only financial boundary | List private assistant threads. |
+| `POST /organizations/{orgId}/assistant/threads` | Implemented, read-only financial boundary | Create an empty private thread. |
+| `GET /organizations/{orgId}/assistant/threads/{threadId}` | Implemented, read-only financial boundary | Read private thread metadata. |
+| `DELETE /organizations/{orgId}/assistant/threads/{threadId}` | Implemented, read-only financial boundary | Hide one thread and schedule private content purge. |
+| `GET /organizations/{orgId}/assistant/threads/{threadId}/turns` | Implemented, read-only financial boundary | List turns within a private thread. |
+| `POST /organizations/{orgId}/assistant/threads/{threadId}/turns` | Implemented, read-only financial boundary | Queue a reviewed question without writing financial facts. |
+| `GET /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}` | Implemented, read-only financial boundary | Read current turn status and its authorized answer. |
+| `POST /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}/cancel` | Implemented, read-only financial boundary | Cancel eligible work without a later stale publication. |
+| `GET /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}/evidence` | Implemented, read-only financial boundary | Resolve or list reauthorized private evidence references. |
+| `GET /organizations/{orgId}/assistant/attention` | Implemented, read-only financial boundary | Read deterministic authorized issues and evidence. |
 
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
 

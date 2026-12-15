@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.10
+  version: 1.0.11
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -27,6 +27,7 @@ tags:
 - name: settings
 - name: banking
 - name: automation
+- name: assistant
 paths:
   /auth/csrf:
     get:
@@ -4775,6 +4776,211 @@ paths:
         '422': {"$ref": "#/components/responses/Bank422"}
         '429': {"$ref": "#/components/responses/Bank429"}
         '503': {"$ref": "#/components/responses/Bank503"}
+  /organizations/{orgId}/assistant/capabilities:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_capabilities"
+      summary: "Read assistant capabilities, mode and limits"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      responses:
+        '200': {"description": "Safe capability metadata.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantCapabilities"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_threads"
+      summary: "List private assistant threads"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 4096, "description": "Opaque actor- and scope-specific continuation."}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25}}]
+      responses:
+        '200': {"description": "Actor-private thread page.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantThreadPage"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    post:
+      tags: ["assistant"]
+      operationId: "post_assistant_threads"
+      summary: "Create an empty private thread"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID bound to the actor, thread, operation and approved content; different intent conflicts."}]
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantThreadCreate"}}}}
+      responses:
+        '201': {"description": "Thread created.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantThread"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '200': {"description": "Authorized exact replay.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantThread"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads/{threadId}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "threadId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_thread"
+      summary: "Read private thread metadata"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      responses:
+        '200': {"description": "Authorized thread.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantThread"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    delete:
+      tags: ["assistant"]
+      operationId: "delete_assistant_thread"
+      summary: "Hide one thread and schedule private content purge"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID bound to the actor, thread, operation and approved content; different intent conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      responses:
+        '204': {"description": "Thread inaccessible; financial source data unchanged."}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads/{threadId}/turns:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "threadId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_turns"
+      summary: "List turns within a private thread"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 4096, "description": "Opaque actor- and scope-specific continuation."}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25}}]
+      responses:
+        '200': {"description": "Actor-private turn page.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurnPage"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    post:
+      tags: ["assistant"]
+      operationId: "post_assistant_turns"
+      summary: "Queue a reviewed question without writing financial facts"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID bound to the actor, thread, operation and approved content; different intent conflicts."}, {"name": "If-Match", "in": "header", "required": false, "schema": {"type": "string"}, "description": "Optional exact parent thread revision; stale input must be reviewed again."}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurnCreate"}}}}
+      responses:
+        '202': {"description": "Queued, not completed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurn"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '200': {"description": "Authorized exact replay.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurn"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "threadId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "turnId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_turn"
+      summary: "Read current turn status and its authorized answer"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      responses:
+        '200': {"description": "Authorized turn status and permitted facts.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurn"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}/cancel:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "threadId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "turnId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    post:
+      tags: ["assistant"]
+      operationId: "post_assistant_cancel"
+      summary: "Cancel eligible work without a later stale publication"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}, "description": "Canonical UUID bound to the actor, thread, operation and approved content; different intent conflicts."}, {"$ref": "#/components/parameters/IfMatch"}]
+      requestBody: {"required": false, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantEmpty"}}}}
+      responses:
+        '200': {"description": "Cancellation or authorized exact replay.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantTurn"}}}, "headers": {"ETag": {"description": "Current revision as a quoted integer.", "schema": {"type": "string"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/threads/{threadId}/turns/{turnId}/evidence:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}, {"name": "threadId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}, {"name": "turnId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_evidence"
+      summary: "Resolve or list reauthorized private evidence references"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "handle", "in": "query", "schema": {"type": "string", "maxLength": 64, "description": "Optional opaque citation handle."}}]
+      responses:
+        '200': {"description": "Safe authorized evidence references.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantEvidence"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /organizations/{orgId}/assistant/attention:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: ["assistant"]
+      operationId: "get_assistant_attention"
+      summary: "Read deterministic authorized issues and evidence"
+      description: "Verified current Owner, Editor or Viewer. Conversation history is private to the initiating actor; a role alone never grants access to another actor's thread."
+      parameters: [{"name": "from", "in": "query", "schema": {"type": "string", "format": "date"}}, {"name": "to_exclusive", "in": "query", "schema": {"type": "string", "format": "date"}}, {"name": "account_id", "in": "query", "schema": {"type": "array", "items": {"type": "string", "format": "uuid"}, "maxItems": 50}}, {"name": "display", "in": "query", "schema": {"type": "string", "enum": ["native", "base_flow"]}}, {"name": "as_of", "in": "query", "schema": {"type": "string", "format": "date"}}, {"name": "snapshot_id", "in": "query", "schema": {"type": "string", "format": "uuid"}}]
+      responses:
+        '200': {"description": "Current deterministic attention.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssistantAttention"}}}}
+        '400': {"description": "Invalid or unsupported request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '401': {"description": "Authentication required.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '403': {"description": "CSRF or current scope authorization denied.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '404': {"description": "Not found in authorized actor scope.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '409': {"description": "Idempotency or lifecycle conflict.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '410': {"description": "Authorized source or content expired.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
 components:
   responses:
     Bank400: {"description": "Invalid input or cursor.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
@@ -8430,6 +8636,20 @@ components:
     BankEventPage: {"type": "object", "additionalProperties": true, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankEvent"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
     BankRulePage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankRule"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
     BankSuggestionPage: {"type": "object", "additionalProperties": false, "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/BankSuggestion"}}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"type": ["string", "null"]}}, "required": ["items", "total", "next_cursor"]}
+    AssistantCapabilityIntent: {"type": "object", "properties": {"id": {"type": "string", "enum": ["cash_position", "cash_flow", "operating_performance", "compare_periods", "category_analysis", "obligations", "data_quality", "reconciliation", "fx", "banking_status", "rule_suggestion"]}, "label": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["id", "label", "prompt"], "additionalProperties": true}
+    AssistantCapabilities: {"type": "object", "properties": {"enabled": {"type": "boolean"}, "mode": {"type": "string", "enum": ["disabled", "deterministic", "synthetic", "external"]}, "role": {"type": "string", "enum": ["owner", "editor", "viewer"]}, "external_enabled": {"type": "boolean"}, "intents": {"type": "array", "items": {"$ref": "#/components/schemas/AssistantCapabilityIntent"}, "maxItems": 11}, "limits": {"type": "object"}}, "required": ["enabled", "mode", "role", "external_enabled", "intents", "limits"], "additionalProperties": true}
+    AssistantThreadCreate: {"type": "object", "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 80}}, "required": [], "additionalProperties": false}
+    AssistantThread: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "title": {"type": "string"}, "version": {"type": "integer", "minimum": 1}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "state": {"type": "string"}, "updated_at": {"type": "string", "format": "date-time"}}, "required": ["id", "version", "created_at", "expires_at", "state", "title"], "additionalProperties": true}
+    AssistantThreadPage: {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AssistantThread"}, "maxItems": 50}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"oneOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["items", "total", "next_cursor"], "additionalProperties": false}
+    AssistantScopeInput: {"type": "object", "properties": {"from": {"type": "string", "format": "date"}, "to_exclusive": {"type": "string", "format": "date"}, "account_id": {"type": "array", "items": {"type": "string", "format": "uuid"}, "maxItems": 50}, "display": {"type": "string", "enum": ["native", "base_flow"]}, "as_of": {"type": "string", "format": "date"}, "snapshot_id": {"type": "string", "format": "uuid"}, "suggestion_id": {"type": "string", "format": "uuid"}, "transaction_id": {"type": "string", "format": "uuid"}, "metric": {"type": "string", "maxLength": 120}}, "required": [], "additionalProperties": false}
+    AssistantTurnCreate: {"type": "object", "properties": {"question": {"type": "string", "minLength": 1, "maxLength": 2000}, "scope": {"$ref": "#/components/schemas/AssistantScopeInput"}, "guided_intent": {"type": "string", "enum": ["cash_position", "cash_flow", "operating_performance", "compare_periods", "category_analysis", "obligations", "data_quality", "reconciliation", "fx", "banking_status", "rule_suggestion"]}, "parent_id": {"type": "string", "format": "uuid"}, "provider_disclosure": {"type": "boolean"}}, "required": ["question", "scope"], "additionalProperties": false}
+    AssistantFact: {"type": "object", "properties": {"key": {"type": "string"}, "metric": {"type": "string"}, "value": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "unit": {"type": "string"}, "status": {"type": "string"}, "kind": {"type": "string"}, "policy": {"type": "string"}, "reason_codes": {"type": "array", "items": {"type": "string"}}, "data_revision": {"type": "integer", "minimum": 0}, "scope": {"type": "object"}, "reference": {"type": "object"}, "citation_handle": {"type": "string"}}, "required": ["key", "metric", "value", "unit", "status"], "additionalProperties": true}
+    AssistantAnswer: {"type": "object", "properties": {"outcome": {"type": "string", "enum": ["answer", "clarification", "unsupported"]}, "intent": {"oneOf": [{"type": "string", "enum": ["cash_position", "cash_flow", "operating_performance", "compare_periods", "category_analysis", "obligations", "data_quality", "reconciliation", "fx", "banking_status", "rule_suggestion"]}, {"type": "null"}]}, "provider_mode": {"type": "string", "enum": ["disabled", "deterministic", "synthetic", "external"]}, "fallback_code": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "summary": {"type": "string"}, "blocks": {"type": "array", "items": {"type": "object", "properties": {"fact_key": {"type": "string"}, "template": {"type": "string"}}, "required": ["fact_key", "template"], "additionalProperties": false}, "maxItems": 50}, "next_questions": {"type": "array", "items": {"type": "string", "enum": ["cash_position", "cash_flow", "operating_performance", "compare_periods", "category_analysis", "obligations", "data_quality", "reconciliation", "fx", "banking_status", "rule_suggestion"]}}, "facts": {"type": "array", "items": {"$ref": "#/components/schemas/AssistantFact"}, "maxItems": 50}}, "required": ["outcome"], "additionalProperties": true}
+    AssistantTurn: {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}, "thread_id": {"type": "string", "format": "uuid"}, "version": {"type": "integer", "minimum": 1}, "state": {"type": "string"}, "question": {"type": "string"}, "scope": {"type": "object"}, "answer": {"oneOf": [{"$ref": "#/components/schemas/AssistantAnswer"}, {"type": "null"}]}, "facts": {"type": "array", "items": {"$ref": "#/components/schemas/AssistantFact"}, "maxItems": 50}, "created_at": {"type": "string", "format": "date-time"}, "expires_at": {"type": "string", "format": "date-time"}, "finished_at": {"oneOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}, "error_code": {"oneOf": [{"type": "string"}, {"type": "null"}]}, "mode": {"type": "string", "enum": ["deterministic", "synthetic", "external"]}}, "required": ["id", "version", "state", "mode", "thread_id", "created_at", "expires_at", "scope", "question", "answer"], "additionalProperties": true}
+    AssistantTurnPage: {"type": "object", "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AssistantTurn"}, "maxItems": 50}, "total": {"type": "integer", "minimum": 0}, "next_cursor": {"oneOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["items", "total", "next_cursor"], "additionalProperties": false}
+    AssistantEvidence: {"type": "object", "description": "Owner of the conversation only; current authorization and source validity checked again. No signed storage URLs."}
+    AssistantAttention: {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}, "maxItems": 50}, "scope": {"type": "object"}, "status": {"type": "string"}, "reason_codes": {"type": "array", "items": {"type": "string"}}}}
+    AssistantEmpty: {"type": "object", "properties": {}, "required": [], "additionalProperties": false}
 x-conventions:
   pagination: Opaque cursor, stable sort (effective_at,id) or (created_at,id), limit<=100; tenant scoped; expired
     cursor 400.

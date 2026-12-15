@@ -29,6 +29,11 @@ services:
     command: ["python","/setup/import_secrets.py"]
     volumes: ["importkeys:/run/finora-import","storekeys:/run/finora-store","./infrastructure/docker/import_secrets.py:/setup/import_secrets.py:ro"]
     network_mode: none
+  assistant-secrets:
+    image: python:3.12.9-slim
+    command: ["python", "/setup/assistant_secrets.py"]
+    network_mode: none
+    volumes: ["assistantkeys:/run/finora-assistant","./infrastructure/docker/assistant_secrets.py:/setup/assistant_secrets.py:ro"]
   storage:
     build: {context: ., dockerfile: infrastructure/docker/statement-store.Dockerfile}
     command: ["server","/data"]
@@ -45,9 +50,10 @@ services:
   api:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     env_file: .env
-    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1", FINORA_ASSISTANT_KEYRING_FILE: /run/finora-assistant/keyring.json}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro","assistantkeys:/run/finora-assistant:ro"]
     depends_on:
+      assistant-secrets: {condition: service_completed_successfully}
       storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -60,9 +66,10 @@ services:
     build: {context: ., dockerfile: infrastructure/docker/backend.Dockerfile}
     command: celery -A config.celery worker -l INFO
     env_file: .env
-    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1", FINORA_ASSISTANT_KEYRING_FILE: /run/finora-assistant/keyring.json}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro","assistantkeys:/run/finora-assistant:ro"]
     depends_on:
+      assistant-secrets: {condition: service_completed_successfully}
       storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -72,9 +79,10 @@ services:
     # The unprivileged app user cannot write Celery Beat's default file in /app.
     command: celery -A config.celery beat -l INFO --schedule=/home/app/celerybeat-schedule
     env_file: .env
-    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1"}
-    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro"]
+    environment: {FINORA_STATEMENT_DEV_BOOTSTRAP: "1", FINORA_ASSISTANT_KEYRING_FILE: /run/finora-assistant/keyring.json}
+    volumes: ["importkeys:/run/finora-import:ro","storekeys:/run/finora-store:ro","assistantkeys:/run/finora-assistant:ro"]
     depends_on:
+      assistant-secrets: {condition: service_completed_successfully}
       storage: {condition: service_healthy}
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -91,6 +99,7 @@ volumes:
   pgdata:
   redisdata:
   objectdata:
+  assistantkeys:
   importkeys:
   storekeys:
 networks:

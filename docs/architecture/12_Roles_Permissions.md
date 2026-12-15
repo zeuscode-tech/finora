@@ -47,3 +47,13 @@ and an explicit Owner policy may also delegate manual fetch requests. A Viewer
 cannot fetch, consent, configure, review or classify. Provider callbacks use a
 separate verified-provider boundary, never a user session or a caller-supplied
 tenant. Current role and object scope are verified even for retries and replay.
+
+### Stage 08 read-only assistance
+
+| Operation | Owner | Editor | Viewer |
+|---|---|---|---|
+| Ask, view sources and clear/cancel **own** private work, subject to current source/membership/policy/limits | Yes | Yes | Yes |
+| Read a teammate's conversation, even in the same organization | No | No | No |
+| Use chat to change money, accept a rule, connect a bank, issue an export or enable billing/model network | No | No | No |
+
+The separate existing financial screens retain their established role checks; opening a link is never approval for a mutation. Safe capability/status readout is not an external-processing enable switch. [Authority and expiry](../71_Stage_08_Implementation_Report.md).

@@ -34,3 +34,7 @@ Start with **cash basis for realized operating performance**, plus a separate co
 
 ## Acceptance gates
 For a representative fixture containing transfer, fee, loan, partial refund, partial obligation and two currencies: no double-counted revenue; imported duplicates skipped with review; accounting identity opening + net movement = closing per account; display original amount, base equivalent, rate/date/provider; export agrees with displayed report; unauthorized tenant/user cannot read data; backup restore exercised. Finance professional reviews semantics before paid pilot.
+
+### Stage 08 qualification of the optional assistant item
+
+The [read-only evidence assistant](../73_AI_Assistant_And_Evidence_Specification.md) is optional; the CSV-first 1.0 commitment above is unchanged. Explaining an already reviewed suggestion is not creating a new AI classification or applying it. Local or synthetic acceptance is not real-model quality or eligibility for a paid product. Defer novel category suggestions, external processing of customer data and customer entitlements to separately authorized decisions.

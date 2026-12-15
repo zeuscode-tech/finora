@@ -39,3 +39,7 @@ Design the full route inventory in 14 with realistic anonymized sample data, esp
 [ADR 0012](../adr/0012-reporting-stocks-and-capture.md) refines the original design: exact, native stock is never consolidated through a flow FX rate; the obligations stock has its own economic as-of and knowledge cutoff; temporary captures preserve reviewed evidence rather than claiming arbitrary historical reconstruction. CSV/PDF are requester-only and privately delivered after fresh authorization, not shared signed URLs. A true zero/fully settled row is different from unknown, out-of-scope or cancelled.
 
 Stage 06 targets overview, three reports and protected exports; the [implementation report](../60_Stage_06_Implementation_Report.md) and [test record](../61_Stage_06_Test_Report.md) state actual verification. A green engineering release would neither enable Stage 07 implicitly nor prove accounting methodology, commercial eligibility or production operations.
+
+### Stage 08 clarification to the release boundary
+
+The later-stage [evidence-grounded read-only assistant](../73_AI_Assistant_And_Evidence_Specification.md) may explain existing typed financial facts but never supplies AI accounting assertions, novel postings or automatic classification. It does not establish live external-model readiness or amend the original 1.0 product promise. The [commercial handoff](../76_Stage_09_Handoff.md) is not implementation of subscriptions or approval to deploy.

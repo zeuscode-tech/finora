@@ -72,3 +72,7 @@ Run with actual PostgreSQL, Redis, worker and Beat; real Compose/MinIO is a
 hosted evidence gate. Limit each new job, retain inherited assertions, and
 bind the original four-width archive to the reviewed tree and actual SHA.
 See [Stage 07 tests and provenance](../66_Stage_07_Test_Report.md).
+
+### Stage 08 grounded assistant
+
+Keep the 15 inherited job families and add `assistant-browser` and `assistant-migration`. Test the exact 20k banking workload separately from the 20k approved reporting ledger. Seed independent literal answers before exercising the implementation. Distinguish free-text routing, guided cases, numeric/authorization invariants, transport validation and live model quality. The [test record](../72_Stage_08_Test_Report.md) explains workload counters, worker loss, source expiry, tenant/actor deny, authentic private MinIO and the two original GitHub archives required for acceptance. No mock is a live-provider result.

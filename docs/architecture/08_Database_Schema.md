@@ -120,3 +120,7 @@ to the same organization; provider-backed signed sources anchor the reviewed
 provider event, native amount, account and currency, not a borrowed import row.
 A populated integration cannot be silently reversed into a schema that would
 discard those anchors. See [the banking specification](../67_Bank_Integration_And_Consent_Specification.md).
+
+### Stage 08 private assistant records
+
+The assistant adds its own actor/organization-anchored threads, turns, jobs, durable command receipts, membership grant generation and reserved daily external allowance. See [the implementation](../71_Stage_08_Implementation_Report.md) and [ADR 0014](../adr/0014-evidence-grounded-assistant.md). Financial postings, report snapshots, exports and bank credentials remain in their original services, not an assistant index. The release migration must compare populated rows and guards before/after; online content expiry is distinct from backup erasure.

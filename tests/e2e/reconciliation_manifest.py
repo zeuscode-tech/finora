@@ -92,11 +92,11 @@ def diagnostic(shots, out):
 def main():
     event = os.environ["GITHUB_EVENT_NAME"]
     checkout = git("HEAD")
-    head = checkout
+    head = os.environ["GITHUB_SHA"]
     if event == "pull_request":
         head = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]["head"]["sha"]
     tree = git("HEAD^{tree}")
-    if checkout != os.environ["GITHUB_SHA"] or not all(
+    if event not in {"pull_request","push"} or checkout != head or not all(
         re.fullmatch("[a-f0-9]{40}", value) for value in (checkout, head, tree)
     ):
         raise ValueError("Unexpected checkout or event identity")
