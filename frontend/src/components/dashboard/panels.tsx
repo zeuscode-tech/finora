@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type {ReportDocument} from '@/lib/report-wire';
+import type {Commitment, ReportDocument} from '@/lib/report-wire';
 import {marginText, reportMoney} from '@/lib/report-display';
 import {dashboardReportUrl, localInstant, operatingLabel} from '@/lib/dashboard-present';
 import styles from './overview.module.css';
@@ -96,6 +96,9 @@ export function Operating({doc, org}: Props) {
 
 export function Commitments({doc, org}: Props) {
   const values = doc.obligations;
+  // Earlier historical documents may not have a nearest-due preview. Never
+  // relabel the unranked register sample as the next obligations.
+  const upcoming = (values as (typeof values & {upcoming?:Commitment[]}))?.upcoming;
   return <section aria-labelledby="dash-commit" className={styles.panel}>
     <div className={styles.panelHeading}><div><p className={styles.kicker}>Organization-wide</p><h2 id="dash-commit">Commitments</h2></div>
       <Link className={styles.link} href={dashboardReportUrl(org, 'obligations', {}, values?.as_of ?? doc.scope.as_of)}>View obligation aging</Link></div>
@@ -110,6 +113,13 @@ export function Commitments({doc, org}: Props) {
         <td>{reportMoney(row.overdue_amount, row.currency, row.minor_units)}</td>
         <td>{reportMoney(row.upcoming_amount, row.currency, row.minor_units)}</td>
       </tr>)}</tbody></table></TableFrame> : <p className={styles.notice}>No commitments recorded as of this date.</p>}
+    {!!upcoming?.length && <details className={styles.disclosure}><summary>Next due commitments ({upcoming.length})</summary>
+      <p className={styles.note}>Up to ten open commitments due on the as-of date or within the following 30 days, nearest first. Amounts are outstanding, not cash.</p>
+      <ol className={styles.activity}>{upcoming.map(item => <li key={item.id}><div>
+        <Link className={styles.link} href={'/o/' + org + '/obligations/' + item.id}>{item.counterparty || 'View commitment'}</Link>
+        <span className={styles.cellMeta}>{item.direction === 'receivable' ? 'Receivable' : 'Payable'} · due {item.due_on}</span>
+      </div><span className={styles.number}>{reportMoney(item.outstanding_amount, item.currency, item.minor_units)}</span></li>)}</ol>
+    </details>}
   </section>;
 }
 

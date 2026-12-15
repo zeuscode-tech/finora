@@ -55,16 +55,20 @@ export function OverviewPending() {
     <div className={styles.skeleton} aria-hidden="true"><span/><span/><span/></div></main>;
 }
 
-function Actions({org,role,hasAccounts}: {org:string;role:Role;hasAccounts:boolean}) {
+/** Keep the first native figure in reach on a phone; retain every real route and role boundary. */
+function Actions({org,role,mode}: {org:string;role:Role;mode:'empty'|'primary'|'secondary'}) {
   const edit = role === 'owner' || role === 'editor';
   const root = '/o/' + org;
-  return <nav className={styles.actions} aria-label="Dashboard quick actions">
-    {edit && (hasAccounts ?
-      <><Link className="btn btn-primary" href={root + '/transactions/new'}><Plus size={16} aria-hidden/>Record transaction</Link>
-        <Link className="btn btn-secondary" href={root + '/imports/new'}><Upload size={16} aria-hidden/>Import statement</Link></> :
-      <Link className="btn btn-primary" href={root + '/accounts/new'}><Plus size={16} aria-hidden/>Add first account</Link>)}
-    {edit && hasAccounts && <Link className="btn btn-secondary" href={root + '/accounts/new'}><Landmark size={16} aria-hidden/>Add account</Link>}
-    <Link className={styles.link} href={root + '/accounts'}>View financial accounts</Link>
+  if(mode === 'primary') return <nav className={styles.primary} aria-label="Primary dashboard action">
+    {edit ? <Link className="btn btn-primary" href={root + '/transactions/new'}><Plus size={16} aria-hidden/>Record transaction</Link> :
+      <Link className={styles.link} href={root + '/accounts'}>View financial accounts</Link>}
+  </nav>;
+  return <nav className={mode === 'empty' ? styles.actions : styles.tools} aria-label="Dashboard quick actions">
+    {edit && (mode === 'empty' ?
+      <Link className="btn btn-primary" href={root + '/accounts/new'}><Plus size={16} aria-hidden/>Add first account</Link> :
+      <><Link className="btn btn-secondary" href={root + '/imports/new'}><Upload size={16} aria-hidden/>Import statement</Link>
+        <Link className="btn btn-secondary" href={root + '/accounts/new'}><Landmark size={16} aria-hidden/>Add account</Link></>)}
+    {(edit || mode === 'empty') && <Link className={styles.link} href={root + '/accounts'}>View financial accounts</Link>}
     <Link className={styles.link} href={root + '/obligations'}>View obligations</Link>
     <Link className={styles.link} href={root + '/reconciliation'}>Reconciliation</Link>
     <Link className={styles.link} href={root + '/exchange-rates'}>Exchange rates</Link>
@@ -89,7 +93,7 @@ function Hero({doc,role,org,first}: {doc:ReportDocument;role:Role;org:string;fir
         {doc.scope.end_exclusive}</time> exclusive.</p>
       <p>Known at <time dateTime={doc.scope.known_at}>{doc.scope.known_at}</time> · Revision {doc.scope.data_revision} · {doc.scope.policy}</p>
     </details>}
-    <Actions org={org} role={role} hasAccounts={doc.scope.account_ids.length > 0 || doc.scope.account_options.length > 0}/>
+    <Actions org={org} role={role} mode={first ? 'empty' : 'primary'}/>
   </header>;
 }
 
@@ -133,6 +137,7 @@ export function Dashboard({org}: {org:string}) {
       {data.issues.includes('NO_APPLICABLE_ACCOUNT') && <p className={styles.notice} role="status">No selected account had opened in this period. Change the dates or account filter. This is not a zero cash balance.</p>}
       {noMovements && <p className={styles.notice}>No posted movements in this period. Opening stock, observations and source coverage are separate.</p>}
       <NativeCash doc={data} org={org}/>
+      <Actions org={org} role={access.role} mode="secondary"/>
       <div className={styles.two}><BaseMovement doc={data}/><Operating doc={data} org={org}/></div>
       <Quality doc={data} org={org}/>
       {data.scope.comparison === 'previous' && <Comparison doc={data}/>}

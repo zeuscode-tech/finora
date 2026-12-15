@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type {AccountRow, ReportDocument} from '@/lib/report-wire';
 import {issueInfo, reportMoney} from '@/lib/report-display';
-import {localInstant} from '@/lib/dashboard-present';
+import {coverageReason, localInstant} from '@/lib/dashboard-present';
 import styles from './overview.module.css';
 
 function Review({row, org, zone}: {row: AccountRow; org: string; zone: string}) {
@@ -34,6 +34,11 @@ function Review({row, org, zone}: {row: AccountRow; org: string; zone: string}) 
           {row.coverage_detail.gaps?.length && row.coverage_detail.gap_count > row.coverage_detail.gaps.length
             ? ' (showing first ' + row.coverage_detail.gaps.length + ')' : ''}.
         </p> : <p>Gap count unknown; no saved coverage assessment.</p>}
+        {row.coverage_detail.reason_codes.length > 0 && <ul aria-label="Recorded coverage reasons">{row.coverage_detail.reason_codes.map(code => {
+          const [label,target] = coverageReason(code);
+          return <li key={code}>{target ? <Link className={styles.link} href={target === 'check' ? url : '/o/' + org + '/imports'}>{label}</Link> : label}
+            {' '}<code className={styles.issueCode}>{code}</code></li>;
+        })}</ul>}
         {!!row.coverage_detail.gaps?.length && <ul>{row.coverage_detail.gaps.map(gap =>
           <li key={gap.period_start + gap.period_end}>
             <time dateTime={gap.period_start} title={gap.period_start}>{localInstant(gap.period_start, zone)}</time>

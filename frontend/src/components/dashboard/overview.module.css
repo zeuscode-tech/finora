@@ -18,7 +18,12 @@
 .exact p{margin:4px 0}
 .actions {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;border-top:1px solid var(--finora-border);padding-top:12px;margin-top:16px}
 .link {font-weight:600;color:#075950;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;gap:3px}
-.actions .link {min-height:40px}
+.actions .link, .tools .link, .primary .link {min-height:40px}
+.primary {margin-top:8px}
+.tools {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:8px 16px;background:var(--finora-surface);border:1px solid var(--finora-border);border-radius:12px}
+/* The SVG chart measures on the next ResizeObserver tick. Keep its old outer
+   viewport inside this plot on rotation; the exact values table scrolls separately. */
+.page :global(.r-chart) {overflow:clip}
 .good,.warn,.currency {display:inline-flex;align-items:center;gap:6px;max-width:100%;font-weight:650;font-size:12px;border-radius:999px;padding:3px 10px}
 .good,.currency {background:var(--finora-brand-soft);color:#075950}
 .warn {background:#fffaeb;color:#92400e}
