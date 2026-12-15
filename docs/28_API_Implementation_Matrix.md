@@ -7,6 +7,10 @@ OpenAPI v1.0.12 covers 111 paths and 140 operations (139 implemented). Stage 09 
 | `GET /billing/plans` | Implemented Stage 09, preliminary | Authenticated illustrative plan catalog; no live offer. |
 | `GET /organizations/{orgId}/billing` | Implemented Stage 09, preliminary | Membership-scoped state and owner-only simulated invoice history. |
 | `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, preliminary | Owner-only scheduled change/resumption with password reauthentication and expected revision; no payment activation. |
+| `POST /organizations/{orgId}/billing/checkout/preview` | Implemented Stage 09, local test only | Owner-only local quote; confirms plan version and interval without taking payment. |
+| `POST /organizations/{orgId}/billing/checkout` | Implemented Stage 09, local test only | Owner-only confirmation creates a pending local intent; no external provider or paid activation. |
+| `GET /organizations/{orgId}/billing/checkout/{intentId}` | Implemented Stage 09, local test only | Reads checkout status for the authorized owner in the same organization. |
+| `POST /billing/webhooks/local-test` | Implemented Stage 09, local test only | Disabled outside the local test adapter; signed synthetic evidence enters the durable worker queue. |
 | `GET /auth/csrf` | Implemented, contract sample tested | Session bootstrap for authenticated browser actions. |
 | `POST /auth/verify-email/resend` | Implemented, contract sample tested | Non-enumerating verification response. |
 | `GET /auth/me` | Implemented, deprecated | Alias of GET /me. |
