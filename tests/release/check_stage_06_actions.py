@@ -52,6 +52,13 @@ CRITICAL_STEPS = {
                           "Check named journeys and four-width matrix against the exact checkout"},
     "reporting-migration": {"Build exact populated 05.7 fixture, then migrate Stage 06"},
 }
+# Only known runner-generated post-action housekeeping may be conditionally
+# skipped. Never apply this exemption to tests, setup, artifacts, or teardown.
+POST_HOUSEKEEPING = {
+    "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+    "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+    "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+}
 MAX_ARCHIVE = 384 * 1024**2
 MAX_PNG = 16 * 1024**2
 MAX_RASTER = 96 * 1024**2
@@ -117,6 +124,13 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
          "wrong workflow or event")
     need(run["head_branch"] == ("main" if event == "push" else pull["head"]["ref"]),
          "run branch does not match requested release")
+    # Historical REST responses can return an empty PR list even for merged same-repo
+    # PR runs. In that case the feature head, branch, test-merge parent, reviewed tree
+    # and actual release merge provide the remaining provenance checks.
+    if event == "pull_request" and run.get("pull_requests"):
+        need(any(p["number"] == pull["number"] and p["head"]["sha"] == sha
+                 and p["base"]["ref"] == "main" for p in run["pull_requests"]),
+             "workflow is associated with a different pull request")
     need((run["status"], run["conclusion"]) == ("completed", "success"), "run not successful")
     rid, attempt = run["id"], run["run_attempt"]
     need(positive(rid) and positive(attempt), "invalid Actions run or attempt")
@@ -134,7 +148,8 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
             s["status"] == "completed" and s["conclusion"] == "success"
             and s["name"] not in {"Set up job", "Complete job"}
             and not s["name"].startswith("Post ") for s in steps), "job has no executed steps")
-        need(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps),
+        need(all(s["status"] == "completed" and (s["conclusion"] == "success" or
+                 (s["conclusion"] == "skipped" and s["name"] in POST_HOUSEKEEPING)) for s in steps),
              "required CI job contains unexecuted, skipped or unsuccessful step: " + j["name"])
         need(CRITICAL_STEPS.get(j["name"], set()) <= {s["name"] for s in steps},
              "missing named release step in " + j["name"])
@@ -260,7 +275,11 @@ def check_run(directory, pull, sha, event):
     run, jobs, artifacts, head, tested = [read_json(directory / (n + ".json"))
                                          for n in ("run", "jobs", "artifacts", "head", "checkout")]
     art = inspect_run(run, jobs, artifacts, pull, sha, event)
-    return check_archive(directory / "archive.zip", art, run, head, tested)
+    result = check_archive(directory / "archive.zip", art, run, head, tested)
+    result["permitted_skipped_housekeeping"] = [
+        {"job": j["name"], "step": s["name"]} for j in jobs["jobs"] for s in j["steps"]
+        if s["conclusion"] == "skipped"]
+    return result
 
 
 def verify_release(directory, pr_sha, main_sha=None):

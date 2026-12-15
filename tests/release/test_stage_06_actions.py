@@ -159,6 +159,18 @@ class ReleaseEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "skipped"):
             self.inspect()
 
+    def test_skips_apply_only_to_actual_post_action_housekeeping(self):
+        frontend = next(x for x in self.jobs["jobs"] if x["name"] == "frontend")
+        post = dict(name=sorted(v.POST_HOUSEKEEPING)[0], status="completed", conclusion="skipped")
+        frontend["steps"].append(post)
+        self.inspect()
+        post["name"] = "Run npm lint and tests"
+        with self.assertRaisesRegex(ValueError, "skipped"):
+            self.inspect()
+        post.update(name=sorted(v.POST_HOUSEKEEPING)[0], conclusion="failure")
+        with self.assertRaisesRegex(ValueError, "unsuccessful step"):
+            self.inspect()
+
     def test_deleted_benchmark_cannot_be_reported_as_a_green_job(self):
         backend = next(x for x in self.jobs["jobs"] if x["name"] == "backend")
         backend["steps"].pop()
