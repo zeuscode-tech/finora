@@ -37,3 +37,17 @@ the original deadlines. On the disposable target it runs the retention
 sweeper twice, at a controlled service clock, to ensure the original and
 raw row are purged without altering the posted ledger. This does not
 establish elapsed-time scheduling, key escrow, or real customer deletion.
+
+**Third hosted result:** [restore checkpoint](https://github.com/zeuscode-tech/finora/actions/runs/49566034217/artifacts/16892919735)
+at `3c79bcdd71f1b0e95905e00e50ec4be708742726` verifies statement import
+lineage, ciphertext, and repeatable retention with the fixture clock
+on the restored target with actual PostgreSQL/MinIO/Celery. The
+test still does not assert that a full retention interval elapsed.
+
+The next candidate adds a private restored-browser proof to the target
+only. Its headless browser uses a temporary per-run TLS trust root;
+the reverse proxy publishes no host port. It rejects a stale session,
+signs in through the product UI, checks the retained account and captured
+cash-flow report, opens the report evidence and downloads the original
+CSV with unchanged bytes. A green hosted result is required before that
+browser proof can be reported as verified.

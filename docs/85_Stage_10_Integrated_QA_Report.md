@@ -67,3 +67,26 @@ widths found transient loading screens, including dashboard at all four
 widths. These are diagnostics, not responsive acceptance. The next
 capture must wait for settled content, and it still needs explicit
 critical negative-state coverage and accessibility review.
+
+## Third hosted checkpoint (2026-12-15)
+
+[PR run 49566034217](https://github.com/zeuscode-tech/finora/actions/runs/49566034217)
+tested exact revision `3c79bcdd71f1b0e95905e00e50ec4be708742726`. All 19
+inherited jobs and release restore/hardening passed. Nine integrated
+browser probes reached their partial assertions without an unexpected
+exception, but the integrated browser job correctly remained incomplete.
+The disabled-mode check still covered six distinct browser behaviors,
+not a fully production-shaped fault exercise.
+
+The [96 original PNGs](https://github.com/zeuscode-tech/finora/actions/runs/49566034217/artifacts/16893481875)
+matched GitHub's ZIP size and SHA-256, and all image bytes, dimensions
+and SHA-256 values matched the exact-checkout manifest. Visual review of
+the contact sheets found the dashboard and other principal surfaces in
+settled states at all four widths; this is still the nominal route matrix,
+not evidence for all required negative states or a conformance assessment.
+
+Real PostgreSQL, private MinIO and Redis/Celery confirmed statement
+archive recovery and target-side retention under the fixture clock.
+Real prefork workers recovered the deterministic assistant and report
+jobs with two claims and one publication each; the assistant test
+recorded no external calls.

@@ -15,9 +15,11 @@ from financial_flows import account
 from foundation_support import BASE, PASSWORD, accept, company, invite, register
 from import_flows import confirm, ledger, poll, preview, stopped_worker, upload
 from relationship_flows import acct, api, matching, record
-from reporting_fixture import DATE, attest, capture, get
+from reporting_fixture import DATE, capture, get
 from reporting_flows import download, route, queue
 from transaction_flows import button, loc
+from stage10_onboarding import reconcile_and_export
+from stage10_scope import delayed_account_switch
 import assistant_flows as assistant
 import banking_flows as bank
 import billing_flows as billing
@@ -177,25 +179,7 @@ def first_journey(p, org):
     p.get_by_label("Reason for classification").fill("Release independent synthetic review")
     button(p, "Save classification").click()
     expect(p.get_by_role("heading", name="Revision 2", exact=True)).to_be_visible()
-    attest(p, org, a, "1200")
-    route(p, org, "dashboard")
-    dashboard = get(p, org, "dashboard", DATE)
-    assert dashboard["native"]["USD"]["closing"] == "1200.00"
-    assert dashboard["status"] == "complete"
-    route(p, org, "cash-flow")
-    for fmt in ("csv", "pdf"):
-        if fmt != "csv":
-            route(p, org, "cash-flow")
-        data, _ = download(p, org, queue(p, fmt), fmt)
-        if fmt == "pdf":
-            assert data.startswith(b"%PDF-")
-            extracted = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data,
-                                       capture_output=True, check=True, timeout=30).stdout.decode()
-            assert re.search(r"(?<![0-9])(?:1,?200|200)\.00(?![0-9])", extracted)
-        else:
-            import csv
-            rows = list(csv.reader(data.decode("utf-8-sig").splitlines()))
-            assert any("1200.00" in row or "200.00" in row for row in rows)
+    reconcile_and_export(p, org, a, matches[0]["id"], statement_batch=batch)
     return a
 
 
@@ -379,7 +363,7 @@ def run():
                 RESULTS[PHASE] = f"failed:{safe_failure(exc)}"
                 print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             else:
-                RESULTS[PHASE] = "partial-observation-review-api-not-ui"
+                RESULTS[PHASE] = "passed"
             PHASE = "responsive-route-inventory"
             try:
                 evidence(owner, org)
@@ -404,7 +388,7 @@ def run():
                 a = acct(owner, org, "Synthetic fallback demo account", opening="1000")
                 record(owner, org, a, "200", "Synthetic fallback receipt", "operating_revenue")
             checks = (
-                (2, "partial-no-delayed-request", lambda: scope_switch(owner, org)),
+                (2, "partial-delayed-account-list-only", lambda: (scope_switch(owner, org), delayed_account_switch(owner))),
                 (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
                 (4, "partial-second-override-not-yet-verified", lambda: fx_history(owner)),
                 (5, "partial-transfer-only", lambda: relationships(owner)),

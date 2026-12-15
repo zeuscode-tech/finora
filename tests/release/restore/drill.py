@@ -13,6 +13,7 @@ import time
 import zipfile
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from browser_gate import run_browser
 
 ROOT = Path(__file__).resolve().parents[3]
 AAD = b"Finora Stage 10 isolated backup envelope v1"
@@ -80,16 +81,19 @@ def main():
         object_key = AESGCM.generate_key(bit_length=256)
         backup_key = AESGCM.generate_key(bit_length=256)
         stacks = []
+        browser_tls = d / "browser-tls"
         for name in ("source", "target"):
             env_path = d / (name + ".env")
             config(env_path, object_key, passphrase)
             env = dict(os.environ, RELEASE_REVISION=revision, RELEASE_ENV_FILE=str(env_path),
                        RELEASE_DB_ENV_FILE=str(env_path.with_suffix(".db.env")),
-                       RELEASE_STORAGE_ENV_FILE=str(env_path.with_suffix(".storage.env")))
+                       RELEASE_STORAGE_ENV_FILE=str(env_path.with_suffix(".storage.env")),
+                       RELEASE_BROWSER_TLS_DIR=str(browser_tls))
             project = "finora-drill-" + suffix + "-" + name
-            def compose(*args, data=None, capture=False, _env=env, _project=project):
+            def compose(*args, data=None, capture=False, overlay=False, _env=env, _project=project):
+                extra = ("-f", "tests/release/restore/browser.compose.yaml") if overlay else ()
                 return run("docker","compose","-f","infrastructure/release/compose.yaml",
-                           "-p",_project,*args,data=data,capture=capture,env=_env)
+                           *extra, "-p",_project,*args,data=data,capture=capture,env=_env)
             stacks.append(compose)
         src,tgt = stacks
         fixture_bytes = (ROOT / "tests/release/restore/fixture.py").read_bytes()
@@ -152,7 +156,9 @@ def main():
             fixture(tgt,"verify",json.dumps(oracle).encode())
             tgt("up","-d","--no-build","--wait","api","frontend","worker","beat")
             recovered_pdf = json.loads(fixture(tgt,"recover",json.dumps(oracle["report_proof"]).encode()))
+            browser_proof = run_browser(tgt, browser_tls, oracle, passphrase)
             proof = {
+                **browser_proof,
                 **recovered_pdf,
                 **oracle["statement_proof"],
                 "restored_statement_retention_at_fixture_clock": True,
@@ -179,7 +185,7 @@ def main():
                 "historical_allocations": oracle["historical_allocations"],
                 "simulated_billing_invoice_minor_units": oracle["simulated_billing_invoice_minor_units"],
                 "limitations": ["fixture does not span all domains", "no PITR or production KMS",
-                                "no restored-browser workflow, deliberately killed worker, or restore-side tombstone proof"],
+                                "browser covered retained account/CSV only; no deliberately killed worker or full restore-side tombstone proof"],
             }
             fd = os.open(OUTPUT, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd,"w") as f:

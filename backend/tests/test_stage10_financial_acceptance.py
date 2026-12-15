@@ -100,3 +100,63 @@ class Stage10FinancialAcceptance(ReportInputs, TransactionTestCase):
             [json.loads(row["details_json"]) for row in rows if row["section"] == "evidence"],
             [{key: value for key, value in row.items() if key != "position"} for row in page_rows],
         )
+
+    def test_mixed_currency_corrections_preserve_authorized_export_lineage(self):
+        from apps.fx import services as fx
+        from tests import test_fx
+
+        self.enterContext(patch("apps.ingestion.storage.client",
+                                return_value=test_report_export_domain.PrivateTransport()))
+        self.enterContext(patch.object(tasks, "dispatch"))
+        self.enterContext(self.settings(FX_FIXTURE_MODE=True))
+
+        eur = self.create(name="Euro release account", currency="EUR", opening_balance="0")
+        fx.ingest(test_fx.quote())
+        domestic = self.movement("30", "operating_revenue")
+        quoted = self.movement("100", "operating_revenue", eur)
+        unresolved = self.movement("20", "operating_revenue", eur, day="02")
+        scope = [self.a["id"], eur["id"]]
+        states = [
+            ("140", 1, {domestic["id"]: "30", quoted["id"]: "110", unresolved["id"]: None}),
+            ("164", 0, {domestic["id"]: "30", quoted["id"]: "110", unresolved["id"]: "24"}),
+            ("166", 0, {domestic["id"]: "30", quoted["id"]: "112", unresolved["id"]: "24"}),
+        ]
+        snapshots = []
+        for i, (net, missing, amounts) in enumerate(states):
+            if i == 1:
+                self.must(self.changefx(unresolved, "1.20"))
+            elif i == 2:
+                self.must(self.changefx(quoted, "1.12"))
+            live = self.read(ids=scope)
+            self.assertNotIn("closing", live["base_flow"])
+            self.assertEqual(Decimal(live["native"]["EUR"]["closing"]), Decimal("120"))
+            self.assertEqual(Decimal(live["native"]["USD"]["closing"]), Decimal("1030"))
+            self.assertEqual(Decimal(live["base_flow"]["net"]), Decimal(net))
+            self.assertEqual(live["base_flow"]["missing_count"], missing)
+            snap = self.capture(live)
+            job = self.export(snap, "csv")
+            data = self.download(job)
+            rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"))))
+            fields = {r["path"]: r["value"] for r in rows if r["section"] == "projection"}
+            self.assertEqual(Decimal(fields["base_flow.net"]), Decimal(net))
+            self.assertNotIn("base_flow.closing", fields)
+            evidence = [json.loads(r["details_json"]) for r in rows if r["section"] == "evidence"]
+            postings = {r["transaction_id"]: r for r in evidence if r["type"] == "posting"}
+            self.assertEqual(set(postings), set(amounts))
+            for tx_id, expected in amounts.items():
+                actual = postings[tx_id]["base_amount"]
+                if expected is None:
+                    self.assertIsNone(actual)
+                    self.assertEqual(postings[tx_id]["valuation"]["kind"], "missing")
+                else:
+                    self.assertEqual(Decimal(actual), Decimal(expected))
+            lineage = {tx_id: row["source_id"] for tx_id, row in postings.items()}
+            self.assertTrue(all(lineage.values()))
+            if snapshots:
+                self.assertEqual(lineage, snapshots[0][3])
+            snapshots.append((snap, job, data, lineage))
+
+        self.assertEqual(len({s[0]["fingerprint"] for s in snapshots}), 3)
+        for snap, job, data, _ in snapshots:
+            self.assertEqual(self.download(job), data)
+            self.assertEqual(self.frozen(snap)["fingerprint"], snap["fingerprint"])
