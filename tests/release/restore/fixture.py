@@ -18,6 +18,9 @@ from django.test import Client
 from django.utils import timezone
 from apps.accounts.models import FinancialAccount
 from apps.accounts.services import create
+from apps.billing.models import BillingInvoice, BillingProviderEvent, Plan, Subscription, SubscriptionEvent
+from apps.finance.relationship_models import Transfer
+from apps.finance.models import TransactionClassification
 from apps.reporting import services as reports
 from apps.reporting.models import ReportArtifact, ReportExportJob
 from apps.organizations.services import mutate_member
@@ -43,8 +46,9 @@ def login(email):
     return c
 
 
-def post(client, path, body, status):
-    response = client.post(path, body, content_type="application/json", secure=True,
+def post(client, path, body, status, revision=None):
+    headers = {"HTTP_IF_MATCH": f'"{revision}"'} if revision is not None else {}
+    response = client.post(path, body, **headers, content_type="application/json", secure=True,
                            HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
                            HTTP_ORIGIN="https://staging.finora.test",
                            HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
@@ -91,8 +95,8 @@ def inspect_report(client, root, snap_id, csv_id):
     assert result.status_code == 200, result.status_code
     snapshot = result.json()
     native = snapshot["projection"]["native"]["USD"]
-    assert Decimal(native["closing"]) == Decimal("1000.00")
-    assert Decimal(native["net"]) == Decimal("0.00")
+    assert Decimal(native["closing"]) == Decimal("1290.00")
+    assert Decimal(native["net"]) == Decimal("40.00")
     res = client.get(root + f"exports/{csv_id}/download", secure=True)
     assert res.status_code == 200, res.status_code
     data = b"".join(res.streaming_content)
@@ -107,18 +111,110 @@ def reports_prefix():
     return org, f"/api/v1/organizations/{org.id}/reports/"
 
 
+def seed_linkage(org, owner):
+    client = login(OWNER)
+    prefix = f"/api/v1/organizations/{org.pk}"
+    prior = FinancialAccount.objects.get(organization=org)
+    second = post(client, prefix + "/accounts", {
+        "name": "Till", "type": "cash", "currency": "USD", "opening_balance": "250.00",
+        "opening_on": "2024-04-01",
+    }, 201)
+    def movement(account, amount, kind):
+        root = prefix + "/transactions"
+        row = post(client, root, {"account_id": str(account), "currency": "USD", "amount": amount,
+                                  "effective_at": "2024-04-02T00:00:00Z",
+                                  "description": "Synthetic restore evidence"}, 201)
+        post(client, root + f"/{row['id']}/classifications", {
+            "expected_revision": row["current_revision"],
+            "allocations": [{"component_no": 1, "amount": amount, "kind": kind}],
+            "reason": "Stage 10 synthetic restore oracle",
+        }, 201, revision=row["revision"])
+        return row["id"]
+    out = movement(prior.pk, "-100.00", "transfer")
+    incoming = movement(second["id"], "100.00", "transfer")
+    movement(prior.pk, "40.00", "operating_revenue")
+    post(client, prefix + "/transfers", {"from_transaction_id": out, "to_transaction_id": incoming}, 201)
+
+    # Seed historical billing records only; production-shaped provider adapters,
+    # custom endpoints, provider credentials and payment decisions stay disabled.
+    plan = Plan.objects.filter(code="starter", active=True, catalog_digest__gt="").order_by("-version").first()
+    assert plan is not None
+    at = timezone.now().replace(microsecond=0) - timedelta(days=1)
+    sub = Subscription.objects.create(organization=org, plan=plan, source_mode="legacy",
+                                      status="active", revision=1)
+    event_id = str(uuid.uuid4())
+    BillingProviderEvent.objects.create(organization=org, provider="local_test",
+        environment="local_test", merchant_namespace="restore-fixture", event_id=event_id,
+        payload_digest=hashlib.sha256(event_id.encode()).hexdigest(), event_type="invoice.paid",
+        occurred_at=at, status="applied")
+    SubscriptionEvent.objects.create(organization=org, subscription=sub, request_identity=event_id,
+        revision=1, before_digest="0" * 64, after_digest="1" * 64,
+        source_evidence=event_id, reason="synthetic_restore_fixture", effective_at=at, actor=owner)
+    BillingInvoice.objects.create(organization=org, subscription=sub, provider="local_test",
+        external_invoice_id=str(uuid.uuid4()), currency="USD", subtotal_cents=2900, tax_cents=0,
+        total_cents=2900, paid_cents=2900, status="simulated_paid", period_start=at,
+        period_end=at + timedelta(days=30))
+
+
+def inspect_domains(owner_client, other_client, org):
+    from apps.ingestion.models import Transaction
+    txs = Transaction.objects.filter(organization=org).order_by("id")
+    assert sorted(t.amount for t in txs) == [Decimal("-100.00"), Decimal("40.00"), Decimal("100.00")]
+    link = Transfer.objects.get(organization=org)
+    assert link.state == "matched"
+    assert link.from_transaction.amount == -link.to_transaction.amount == Decimal("-100.00")
+    txn_payload = [(str(t.pk), str(t.source_id), t.amount.to_eng_string()) for t in txs]
+    assert len({x[1] for x in txn_payload}) == 3
+    allocations = TransactionClassification.objects.filter(organization=org).order_by(
+        "transaction_id", "revision", "component_no"
+    )
+    assert allocations.count() == 6
+    assert sorted(row.kind for row in allocations if row.revision == 2) == [
+        "operating_revenue", "transfer", "transfer",
+    ]
+    allocation_payload = [(str(row.pk), str(row.transaction_id), row.revision,
+                           row.component_no, row.kind, row.amount.to_eng_string()) for row in allocations]
+    linkage_digest = hashlib.sha256(json.dumps([
+        str(link.pk), str(link.from_transaction_id), str(link.to_transaction_id), txn_payload, allocation_payload,
+    ], separators=(",", ":")).encode()).hexdigest()
+    prefix = f"/api/v1/organizations/{org.pk}"
+    result = owner_client.get(prefix + "/billing", secure=True)
+    assert result.status_code == 200
+    billing = result.json()
+    assert billing["mode"] == "legacy_unmetered"
+    assert billing["subscription"]["revision"] == 1
+    assert len(billing["invoices"]) == 1
+    inv = billing["invoices"][0]
+    assert inv["simulated"] is True and inv["paid_cents"] == inv["total_cents"] == 2900
+    eve = BillingProviderEvent.objects.get(organization=org)
+    change = SubscriptionEvent.objects.get(organization=org)
+    assert change.source_evidence == eve.event_id and change.revision == 1
+    billing_digest = hashlib.sha256(json.dumps([
+        inv, eve.payload_digest, change.before_digest, change.after_digest,
+    ], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert other_client.get(prefix + "/billing", secure=True).status_code in {403, 404}
+    return {"immutable_transfer_and_source_digest": linkage_digest,
+            "billing_history_and_invoice_digest": billing_digest,
+            "linked_movements": 3, "historical_allocations": 6, "simulated_billing_invoice_minor_units": 2900}
+
+
 def inspect():
     owner = User.objects.get(email=OWNER)
     org = Organization.objects.get(name="Stage 10 restore alpha")
-    account = FinancialAccount.objects.get(organization=org)
+    account = FinancialAccount.objects.get(organization=org, name="Cash")
     owner_client = login(OWNER)
     uri = f"/api/v1/organizations/{org.id}/accounts/{account.id}"
     response = owner_client.get(uri, secure=True)
     assert response.status_code == 200
     dto = response.json()
     assert Decimal(dto["opening_balance"]["amount"]) == Decimal("1000.00")
-    assert Decimal(dto["ledger_balance"]["amount"]) == Decimal("1000.00")
+    assert Decimal(dto["ledger_balance"]["amount"]) == Decimal("940.00")
     assert login(OTHER).get(uri, secure=True).status_code in {403, 404}
+    other_client = login(OTHER)
+    till = FinancialAccount.objects.get(organization=org, name="Till")
+    till_read = owner_client.get(f"/api/v1/organizations/{org.id}/accounts/{till.id}", secure=True)
+    assert till_read.status_code == 200 and Decimal(till_read.json()["ledger_balance"]["amount"]) == Decimal("350.00")
+    domain_proof = inspect_domains(owner_client, other_client, org)
     assert OrganizationMembership.objects.filter(user=owner, organization=org, role="owner", state="active").exists()
     assert storage.get(KEY) == PAYLOAD
     raw = storage.client().get_object(Bucket=storage.BUCKET, Key=KEY)["Body"].read()
@@ -130,8 +226,8 @@ def inspect():
             pass
         else:
             raise AssertionError("Invalid object key accepted")
-    return {"account_id": str(account.id), "organization_id": str(org.id),
-            "organization_count": Organization.objects.count(), "known_balance": "1000.00",
+    return {**domain_proof, "account_id": str(account.id), "organization_id": str(org.id),
+            "organization_count": Organization.objects.count(), "known_balance": "940.00",
             "private_object_sha256": hashlib.sha256(raw).hexdigest(),
             "session_cookie": owner_client.cookies["sessionid"].value}
 
@@ -150,6 +246,8 @@ if ACTION == "seed":
         create(user, org.id, {"name": "Cash", "type": "cash", "currency": "USD",
                              "opening_on": "2024-04-01", "opening_balance": "1000.00"},
                "restore-seed-" + name[-4:], uuid.uuid4())
+    org, _ = reports_prefix()
+    seed_linkage(org, User.objects.get(email=OWNER))
     storage.client().create_bucket(Bucket=storage.BUCKET)
     storage.put(KEY, PAYLOAD)
     output({**inspect(), "last_fixture_commit_at": timezone.now().isoformat()})

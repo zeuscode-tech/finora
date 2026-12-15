@@ -78,3 +78,12 @@ PostgreSQL 16.2, Redis 6.2.14, real Celery prefork workers and a disposable HTTP
 S3 transport stand-in. The application used its actual encryption and artifact
 checks on both attempts. That transport does not verify provider authentication
 or MinIO deployment; rerun the same test with real private MinIO in hosted CI.
+
+### Controlled Redis connectivity loss
+
+The release-hardening job also runs `tests.test_stage10_redis_outage` against
+the disposable CI services. It stops a private loopback transport, not the
+Redis server or a shared proxy. An observed local run checked safe 503s on
+login and password reset, no new session/token/email on failure, unchanged
+read access for an existing session, and successful recovery of both
+operations after reconnect. This does not measure Redis restart durability.

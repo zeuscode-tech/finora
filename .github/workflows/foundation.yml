@@ -1039,8 +1039,35 @@ jobs:
             tests/e2e/stage10-evidence/release-*.png
           if-no-files-found: error
           retention-days: 7
-      - if: always()
+      - name: Remove enabled disposable fixture stack
+        id: release_fixture_cleanup
+        if: always()
         run: docker compose down -v
+      - name: Check browser fallbacks in a separate all-disabled stack
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' && steps.release_fixture_cleanup.outcome == 'success' }}
+        env:
+          COMPOSE_FILE: compose.yaml
+          COMPOSE_PROJECT_NAME: finora-stage10-disabled
+          FINORA_STAGE10_DISABLED_DISPOSABLE: '1'
+        run: |
+          set -euo pipefail
+          trap 'docker compose down -v' EXIT
+          cp .env.example .env
+          sed -i -E '/^FINORA_(BANK|BILLING|ASSISTANT)_MODE=/d' .env
+          printf '\nFINORA_BANK_MODE=disabled\nFINORA_BILLING_MODE=disabled\nFINORA_ASSISTANT_MODE=disabled\n' >> .env
+          docker compose config --quiet
+          docker compose up -d --build --wait
+          docker compose exec -T api python manage.py migrate --noinput
+          docker compose exec -T api python manage.py seed_currencies
+          python3 tests/e2e/stage10_disabled.py
+      - name: Keep disabled-mode checkpoint separate from release evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: finora-release-disabled-checkpoint
+          path: stage10-disabled-checkpoint.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   release-restore:
     runs-on: ubuntu-latest
@@ -1106,7 +1133,7 @@ jobs:
           FINORA_STAGE10_REDIS_DRILL: '1'
         working-directory: backend
         run: |
-          python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability --noinput
+          python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability tests.test_stage10_redis_outage --noinput
       - name: Verify report worker fails closed and recovers against private MinIO
         timeout-minutes: 12
         env:

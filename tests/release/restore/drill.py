@@ -169,6 +169,11 @@ def main():
                 "wrong_object_key_denied": True, "wrong_backup_key_denied": True,
                 "corrupt_backup_denied": True, "missing_backup_denied": True,
                 "known_balance_decimal": oracle["known_balance"],
+                "immutable_transfer_and_source_digest": oracle["immutable_transfer_and_source_digest"],
+                "billing_history_and_invoice_digest": oracle["billing_history_and_invoice_digest"],
+                "linked_movements": oracle["linked_movements"],
+                "historical_allocations": oracle["historical_allocations"],
+                "simulated_billing_invoice_minor_units": oracle["simulated_billing_invoice_minor_units"],
                 "limitations": ["fixture does not span all domains", "no PITR or production KMS",
                                 "no restored-browser workflow, deliberately killed worker, or restore-side tombstone proof"],
             }
