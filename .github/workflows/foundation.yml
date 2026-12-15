@@ -994,6 +994,7 @@ jobs:
         run: |
           docker compose exec -T api python manage.py migrate --noinput
           docker compose exec -T api python manage.py seed_currencies
+          docker compose exec -T api python manage.py seed_demo_fx 2024-04-01 EUR USD 1.10 --revision stage10-release-fixture
           docker compose exec -T api python -m apps.ingestion.storage_smoke
           docker compose exec -T api python -m apps.reporting.storage_smoke
       - name: Install pinned real Chromium

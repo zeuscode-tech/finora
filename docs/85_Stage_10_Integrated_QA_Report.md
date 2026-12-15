@@ -120,3 +120,17 @@ remained passed. All 96 nominal screenshots were captured and the new
 four-width mobile audit assertions executed. The integrated release job
 still reports partial or missing cross-feature gates; the successful
 restore checkpoint is not general release acceptance.
+
+## Sixth hosted checkpoint (2026-12-15)
+
+[PR run 49582266978](https://github.com/zeuscode-tech/finora/actions/runs/49582266978)
+tested `49fa9f850785582af359bed3c0a3427001dac70c`. Twenty-one of 22
+jobs passed, including release hardening and isolated restore. The
+[original browser checkpoint](https://github.com/zeuscode-tech/finora/actions/runs/49582266978/artifacts/16902476916)
+records one complete journey (onboarding through captured exports), 96
+passing nominal route/width checks, and both scoped report-evidence keyboard
+checks. It records three new assertion failures: live member-row visibility
+after role demotion, the pre-adjustment net in the historical FX
+fixture, and the export worker checkpoint before the kill. None of
+these three journeys qualifies as a pass. The exact-SHA release gate
+remains blocked. No merge or production deployment followed this run.

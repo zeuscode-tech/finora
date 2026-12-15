@@ -20,6 +20,7 @@ from reporting_flows import download, queue, route
 WORKER = """
 import sys, time
 from datetime import timedelta
+from pathlib import Path
 import django
 django.setup()
 from apps.reporting import tasks
@@ -31,7 +32,8 @@ if mode == "fault":
     finish = tasks.finish
     def checkpoint(org_id, job_id, *args, **kwargs):
         if str(job_id) == target and kwargs.get("sha") and kwargs.get("size"):
-            print("FINORA_CI_EXPORT_UPLOAD_VERIFIED", flush=True)
+            # Celery redirects stdout at WARNING, which an ERROR logger discards.
+            Path("/tmp/finora-e2e-export-upload-verified").touch()
             time.sleep(90)
         return finish(org_id, job_id, *args, **kwargs)
     tasks.finish = checkpoint
@@ -79,6 +81,11 @@ def worker(name, work_queue, job, phase):
         docker("rm", "--force", name, check=False)
 
 
+def succeeded(*args, timeout=10):
+    return subprocess.run(["docker", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          check=False, timeout=timeout).returncode == 0
+
+
 def until(predicate, seconds, label):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -119,8 +126,19 @@ def export_worker_recovery(page, org):
         fault_name = work_queue + "-fault"
         with worker(fault_name, work_queue, job, "fault"):
             docker("compose","exec","-T","api","python","-c",SEND,work_queue,org,job,"initial")
-            until(lambda: "FINORA_CI_EXPORT_UPLOAD_VERIFIED" in docker("logs",fault_name),
-                  35, "First worker never verified its actual uploaded object")
+            try:
+                until(lambda: succeeded("exec", fault_name, "test", "-f",
+                                        "/tmp/finora-e2e-export-upload-verified"),
+                      35, "First worker never verified its actual uploaded object")
+            except AssertionError:
+                # Only fixed categories and scoped counters, never logs or job identifiers.
+                state = docker("inspect", "--format={{.State.Status}}", fault_name, check=False)
+                safe_state = state if state in {"created", "running", "exited", "dead", "restarting"} else "unknown"
+                proof = backend_proof()
+                print(f"FINORA_BROWSER_EXPORT_RECOVERY checkpoint=missing worker_state={safe_state} "
+                      f"attempt={proof['attempt']} reservations={proof['reservations']} "
+                      f"has_publication={int(proof['has_publication'])}", flush=True)
+                raise
             expect(page.get_by_text(re.compile(r"^Processing the captured report\. Attempt 1\."))).to_be_visible()
             first = backend_proof()
             assert first == {"lease_due": False, "attempt": 1, "has_publication": False, "reservations": 1}

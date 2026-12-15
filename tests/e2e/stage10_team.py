@@ -11,7 +11,14 @@ from transaction_flows import button, loc
 
 def role_change(owner, org, email, value):
     loc(owner, org, "team")
-    row = owner.get_by_role("row").filter(has=owner.get_by_role("cell", name=email))
+    # The accepted invite remains in the separate Invitations table with its original role.
+    # Assert the current role on the member row, not the historical invite row.
+    members = owner.get_by_role("table").filter(
+        has=owner.get_by_role("columnheader", name="Member", exact=True)
+    )
+    row = members.get_by_role("row").filter(
+        has=owner.get_by_role("cell", name=email, exact=True)
+    )
     button(row, "Change role").click()
     dialog = owner.get_by_role("dialog", name="Change role")
     dialog.get_by_label("Role", exact=True).select_option(value)
