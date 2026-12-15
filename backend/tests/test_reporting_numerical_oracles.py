@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -365,16 +365,18 @@ class PublicReportNumericalOracles(ReportInputs, TransactionTestCase):
 
     def test_e_pending_does_not_hide_zero_or_generate_evidence(self):
         bank = FinancialAccount.objects.get(pk=self.a["id"])
-        source = TransactionSource.objects.create(
-            organization=self.org, account=bank, currency=bank.currency, original_amount=Decimal("7"),
-            event_id=uuid4(), fingerprint="c"*64, payload_digest="e"*64, author=self.owner,
-        )
-        pending = Transaction.objects.create(
-            organization=self.org, account=bank, currency=bank.currency, amount=7, source=source,
-            status="pending", effective_at=datetime(2024, 4, 1, tzinfo=UTC), description="Synthetic pending",
-        )
-        TransactionClassification.objects.create(organization=self.org, transaction=pending, amount=7,
-            revision=1, component_no=1, kind="unclassified", author=self.owner)
+        # Keep the pending posting and its mandatory complete allocation in one commit.
+        with transaction.atomic():
+            source = TransactionSource.objects.create(
+                organization=self.org, account=bank, currency=bank.currency, original_amount=Decimal("7"),
+                event_id=uuid4(), fingerprint="c"*64, payload_digest="e"*64, author=self.owner,
+            )
+            pending = Transaction.objects.create(
+                organization=self.org, account=bank, currency=bank.currency, amount=7, source=source,
+                status="pending", effective_at=datetime(2024, 4, 1, tzinfo=UTC), description="Synthetic pending",
+            )
+            TransactionClassification.objects.create(organization=self.org, transaction=pending, amount=7,
+                revision=1, component_no=1, kind="unclassified", author=self.owner)
         result = self.read()
         self.assertEqual(result["status"], "incomplete")
         self.assertEqual(result["native"]["USD"]["net"], "0.00")
