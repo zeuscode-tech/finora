@@ -7,7 +7,7 @@ from unittest.mock import patch
 from datetime import timedelta
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction, IntegrityError
-from django.test import TransactionTestCase, Client
+from django.test import TransactionTestCase, Client, override_settings
 from django.utils import timezone
 from jsonschema import Draft202012Validator, RefResolver
 from apps.ingestion.models import (
@@ -431,6 +431,33 @@ class StatementFlows(FinancialFixture, TransactionTestCase):
         self.assertEqual(refreshed["obligation_links_meta"]["total"],52)
         self.assertEqual(refreshed["settlement_components"][0]["available_native"],"148.00")
         self.assertEqual(self.balance()["amount"],"1150.00")
+
+    @override_settings(BILLING_ENFORCEMENT_ENABLED=True)
+    def test_billing_quota_rejects_whole_import_but_preserves_historical_read_and_rollback(self):
+        from apps.billing.models import Plan, Subscription, UsageEvent, UsageWindow
+
+        first = self.preview(b"Date,Description,Amount,ID\n2024-04-01,Initial,200,A")
+        org = first.organization
+        plan = Plan.objects.create(code="import_quota_fixture", version=1, limits={"postings": 2, "accounts": 3, "seats": 2})
+        sub = Subscription.objects.create(organization=org, plan=plan, status="trial", source_mode="local_test",
+                                          trial_started_at=timezone.now(), trial_ends_at=timezone.now()+timedelta(days=14))
+        prior = self.post_rows(first)
+        denied = self.preview(b"Date,Description,Amount,ID\n2024-04-02,Second,-80,B\n2024-04-03,Third,30,C")
+        self.assertEqual(denied.summary["ready"], 2)
+        self.call(denied, "confirm", self.approval(denied))
+        failed = self.worker(denied)
+        self.assertEqual((failed.phase, failed.error), ("failed", "quota_exceeded"))
+        self.assertEqual(T.objects.filter(organization=org).count(), 1)
+        self.assertEqual(UsageEvent.objects.filter(organization=org).count(), 1)
+        self.assertEqual(UsageWindow.objects.get(organization=org).consumed, 1)
+
+        Subscription.objects.filter(pk=sub.pk).update(trial_ends_at=timezone.now())
+        self.assertEqual(self.client.get(self.base + "/" + self.account["id"]).status_code, 200)
+        self.call(prior, "rollback", {"confirm": True, "reason": "Synthetic corrective rollback",
+                                         "password": "Synthetic fixture pass 05!"})
+        self.assertEqual(self.worker(prior).phase, "done")
+        self.assertEqual(T.objects.filter(organization=org, reverses__isnull=False).count(), 1)
+        self.assertEqual(UsageWindow.objects.get(organization=org).consumed, 1)
 
     def test_rollback_only_owned(self):
         b = self.post_rows(

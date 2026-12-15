@@ -22,10 +22,10 @@ from django.db import connection, transaction
 from django.test import TransactionTestCase, override_settings
 
 from apps.accounts.models import AccountBalanceSnapshot, FinancialAccount, OpeningBalance
-from apps.billing.models import BillingInvoice, BillingProviderEvent, CheckoutIntent, Plan, Subscription, SubscriptionEvent, UsageEvent, UsageWindow
+from apps.billing.models import BillingDelivery, BillingInvoice, BillingProviderEvent, CheckoutIntent, Plan, Subscription, SubscriptionEvent, UsageEvent, UsageWindow
 from apps.billing.provider import LocalTestProvider, canonical_payload
 from apps.billing.quota import QuotaExceeded, admit_original
-from apps.billing.webhook import accept_local_event
+from apps.billing.delivery import enqueue, process_one
 from apps.billing.service import effective_state
 from apps.finance.models import TransactionClassification
 from apps.ingestion.models import Transaction, TransactionSource
@@ -56,6 +56,7 @@ def timed(items, operation):
         operation(item)
         samples.append(time.perf_counter() - start)
     return {
+        "count":len(samples),
         "first_after_seed_ms": round(samples[0] * 1000, 3),
         "median_ms": round(median(samples) * 1000, 3),
         "max_ms": round(max(samples) * 1000, 3),
@@ -112,17 +113,28 @@ class BillingWorkload(Base, TransactionTestCase):
         provider = LocalTestProvider(SECRET)
         stamped = int(AT.timestamp())
 
-        def provider_event(n, expected):
+        def provider_event(n, replay=False):
             start = stamped if n == 0 else stamped + 30 * 86400
             fields = asdict(provider.event(intent_id=str(UUID(int=n + 1)),
                 outcome="paid" if n == 0 else "failed", occurred_at=stamped,
                 period_start=start, period_end=start + 30 * 86400))
             fields.pop("environment")
-            _, applied = accept_local_event(canonical_payload(fields), timestamp=stamped,
-                signature=provider.sign(fields, stamped), secret=SECRET, now=stamped)
-            self.assertIs(applied, expected)
+            job = enqueue(canonical_payload(fields), timestamp=str(stamped),
+                signature=provider.sign(fields, stamped), secret=SECRET,
+                now=AT + timedelta(microseconds=n))
+            self.assertEqual((job.status, job.attempts), ("processed", 1) if replay else ("pending", 0))
 
-        results["provider_write"] = timed(range(COUNT), lambda n: provider_event(n, True))
+        results["provider_enqueue"] = timed(range(COUNT), provider_event)
+        self.assertEqual(BillingDelivery.objects.filter(status="pending", attempts=0).count(), COUNT)
+        self.assertFalse(BillingProviderEvent.objects.exists())
+        processing_now = AT + timedelta(seconds=1)
+
+        def process(_):
+            self.assertTrue(process_one(secret=SECRET, now=processing_now))
+
+        results["provider_process"] = timed(range(COUNT), process)
+        self.assertFalse(process_one(secret=SECRET, now=processing_now))
+        self.assertEqual(BillingDelivery.objects.filter(status="processed", attempts=1).count(), COUNT)
         subscription = Subscription.objects.get(organization=self.org)
         self.assertEqual(subscription.paid_through_at, AT + timedelta(days=30))
         self.assertEqual(subscription.grace_ends_at, AT + timedelta(days=37))
@@ -130,7 +142,9 @@ class BillingWorkload(Base, TransactionTestCase):
         self.assertEqual(effective_state(subscription, AT + timedelta(days=30)), "grace")
         self.assertEqual(effective_state(subscription, AT + timedelta(days=37)), "restricted")
         checkpoint = subscription.revision
-        results["provider_replay"] = timed(range(COUNT), lambda n: provider_event(n, False))
+        results["provider_replay"] = timed(range(COUNT), lambda n: provider_event(n, replay=True))
+        self.assertEqual(BillingDelivery.objects.count(), COUNT)
+        self.assertFalse(process_one(secret=SECRET, now=processing_now))
         self.assertEqual(Subscription.objects.get(organization=self.org).revision, checkpoint)
         self.assertEqual(SubscriptionEvent.objects.filter(organization=self.org).count(), COUNT)
         self.assertEqual(BillingInvoice.objects.filter(organization=self.org).count(), 1)
@@ -154,7 +168,7 @@ class BillingWorkload(Base, TransactionTestCase):
         self.assertEqual(pages, COUNT // 50)
         self.assertEqual(financial_snapshot(), before)
         self.assertEqual(self.balance()["amount"], "1019.30")
-        results.update({"provider_count": len(seen), "provider_db_pages": pages, "max_page_json_bytes": max_bytes,
+        results.update({"provider_count": len(seen), "provider_queue_processed_once": COUNT, "provider_db_pages": pages, "max_page_json_bytes": max_bytes,
                         "usage_count_primary_month": COUNT, "financial_fixtures": before,
                         "max_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
         print("FINORA_BILLING_WORKLOAD", json.dumps(results, sort_keys=True), flush=True)

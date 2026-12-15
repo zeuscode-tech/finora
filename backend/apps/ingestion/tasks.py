@@ -398,6 +398,10 @@ def execute(org_id, job_id):
                 )
             )
         )
+        # A managed plan's expected denial is neither infrastructure nor a stale preview.
+        from apps.billing.quota import AccessExpired, QuotaExceeded
+        if isinstance(exc, (QuotaExceeded, AccessExpired)):
+            public = exc.default_code
         blocked = isinstance(exc, deps.SettlementDependency)
         if blocked:
             public = exc.default_code

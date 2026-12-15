@@ -64,5 +64,42 @@ assert Plan.objects.filter(code='scale', monthly_price_cents=11900).exists()
 print('Stage 09 populated legacy migration preserved organization, membership, plan and subscription')
 '''
         run(sys.executable, 'backend/manage.py', 'shell', '-c', verify)
+        # No Stage 09 usage/evidence exists in this legacy-only fixture. The
+        # seed must reverse safely without losing the pinned legacy plan.
+        run(sys.executable, 'backend/manage.py', 'migrate', 'billing', '0002', '--noinput')
+        legacy_plan = subprocess.run([
+            sys.executable, '-c',
+            "import os,psycopg; "
+            "c=psycopg.connect(host=os.environ['POSTGRES_HOST'],port=os.environ.get('POSTGRES_PORT') or 5432, "
+            "dbname=os.environ['POSTGRES_DB'],user=os.environ['POSTGRES_USER'],password=os.environ['POSTGRES_PASSWORD']); "
+            "assert c.execute('SELECT code,version,limits FROM billing_plan').fetchall()==[('starter',1,{'seats':2})]",
+        ], cwd=ROOT, check=True)
+        run(sys.executable, 'backend/manage.py', 'migrate', '--noinput')
+        run(sys.executable, 'backend/manage.py', 'shell', '-c', verify)
+        owned = f"""
+from django.db import DatabaseError, connection
+from django.db.migrations.executor import MigrationExecutor
+from apps.billing.models import Subscription
+row=Subscription.objects.get(organization_id='{org_id}')
+row.source_mode='local_test'
+row.save(update_fields=['source_mode'])
+def state():
+    with connection.cursor() as c:
+        c.execute("SELECT name FROM django_migrations WHERE app='billing' ORDER BY name")
+        applied=c.fetchall()
+        c.execute("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname='billing_checkout_fixed_terms'")
+        return applied,c.fetchone(),Subscription.objects.get(pk=row.pk).source_mode
+before=state()
+try:
+    MigrationExecutor(connection).migrate([('billing','0002_initial')])
+except DatabaseError as exc:
+    assert 'Billing downgrade refused' in str(exc), str(exc)
+else:
+    raise AssertionError("Populated Stage 09 reversal must refuse before changing any guard or billing row")
+assert state()==before
+print("Stage 09 empty reversal/reapply and populated refusal preserve pinned legacy plan, guards and data")
+"""
+        run(sys.executable, 'backend/manage.py', 'shell', '-c', owned)
+
     finally:
         run('git', 'worktree', 'remove', '--force', str(old))

@@ -124,6 +124,8 @@ class BillingDelivery(models.Model):
     payload = models.JSONField()
     status = models.CharField(max_length=16, default="pending")
     attempts = models.PositiveSmallIntegerField(default=0)
+    lease_token = models.UUIDField(null=True, editable=False)
+    lease_until = models.DateTimeField(null=True)
     available_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 

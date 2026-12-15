@@ -8,7 +8,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from apps.organizations.models import Organization
+from apps.organizations.models import Organization, OrganizationMembership
 
 from .models import BillingProviderEvent, CheckoutIntent, Subscription, SubscriptionEvent, BillingInvoice
 from .provider import LocalTestProvider, ProviderError, canonical_payload
@@ -49,8 +49,6 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
             if existing.payload_digest != digest or existing.organization_id != intent.organization_id:
                 raise ProviderError("Conflicting provider event replay")
             return existing, False
-        if intent.status != 'pending':
-            raise ProviderError('Provider intent has already reached a terminal state')
         current = timezone.now() if now is None else datetime.fromtimestamp(now, tz=dt_timezone.utc)
         if not int(intent.created_at.timestamp()) <= evidence.occurred_at < intent.expires_at.timestamp():
             raise ProviderError("Event outside checkout intent lifetime")
@@ -59,26 +57,43 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
         start = datetime.fromtimestamp(evidence.period_start, tz=dt_timezone.utc)
         end = datetime.fromtimestamp(evidence.period_end, tz=dt_timezone.utc)
         sub = Subscription.objects.select_for_update().filter(organization=intent.organization).first()
-        if sub is None or sub.source_mode != "local_test" or intent.plan_id != renewal_plan(sub, start).pk:
+        if (sub is None or sub.source_mode != "local_test"
+                or (intent.status == "pending" and intent.plan_id != renewal_plan(sub, start).pk)):
             raise ProviderError("Subscription or quoted plan mismatch")
         if intent.currency != intent.plan.currency or intent.quoted_cents != intent.plan.monthly_price_cents:
             raise ProviderError("Quoted plan mismatch")
-        if evidence.outcome == "paid" and (sub.scheduled_cancel or start > current or end <= current
+        if evidence.outcome == "paid" and intent.status == "pending" and (sub.scheduled_cancel or start > current or end <= current
                 or (sub.paid_through_at and start < sub.paid_through_at)):
             raise ProviderError("Expired or stale coverage")
-        older_failure = (evidence.outcome == 'failed' and sub.period_start is not None
-                         and start < (sub.paid_through_at or sub.period_start))
+        unresolved = ""
+        terminal = intent.status != "pending"
+        coverage = sub.paid_through_at
+        older_failure = evidence.outcome == "failed" and coverage and start < coverage
+        if terminal:
+            unresolved = "intent_already_terminal"
+        elif evidence.outcome == "paid" and not OrganizationMembership.objects.filter(
+            organization=intent.organization, user_id=intent.actor_id, role="owner", state="active",
+            user__verified_at__isnull=False,
+        ).exists():
+            unresolved = "checkout_owner_not_current"
+        elif evidence.outcome == "failed" and (not coverage or start > coverage):
+            unresolved = "no_verified_renewal_boundary"
+        elif evidence.outcome == "canceled":
+            unresolved = "checkout_cancellation_not_contract_cancellation"
         event = BillingProviderEvent.objects.create(
             provider="local_test", environment="local_test", merchant_namespace="local",
             event_id=evidence.event_id, payload_digest=digest,
             event_type=evidence.outcome, organization=intent.organization,
             occurred_at=datetime.fromtimestamp(evidence.occurred_at, tz=dt_timezone.utc),
-            status="stale" if older_failure else "processed",
+            status="unresolved" if unresolved else "stale" if older_failure else "processed",
+            safe_reason=unresolved or ("older_than_verified_coverage" if older_failure else ""),
             external_customer_id="", external_subscription_id="",
         )
-        if older_failure:
-            intent.status = 'failed'
-            intent.save(update_fields=['status'])
+        if terminal or older_failure or unresolved:
+            if not terminal:
+                if older_failure or evidence.outcome != "paid":
+                    intent.status = evidence.outcome
+                    intent.save(update_fields=["status"])
             return event, True
         before = hashlib.sha256(canonical_payload([sub.revision, sub.status, str(sub.paid_through_at)])).hexdigest()
         if evidence.outcome == "paid":
@@ -100,8 +115,6 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
         elif evidence.outcome == "failed" and sub.paid_through_at:
             sub.provider_state = "renewal_failed"
             sub.grace_ends_at = sub.paid_through_at + timedelta(days=7)
-        else:
-            sub.provider_state = "unresolved"
         sub.revision += 1
         sub.save(update_fields=["status", "provider_state", "period_start", "period_end",
                                 "paid_through_at", "grace_ends_at", "revision", "plan", "scheduled_plan"])

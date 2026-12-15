@@ -78,3 +78,69 @@ class QuotaAdmissions(TransactionTestCase):
         self.assertCountEqual(results,['admitted','denied'])
         self.assertEqual(UsageWindow.objects.get(organization=self.org).consumed,2)
         self.assertEqual(UsageEvent.objects.filter(organization=self.org).count(),2)
+
+    def _race_growth(self, mutate):
+        self.assertEqual(connection.vendor, "postgresql")
+        barrier = threading.Barrier(2)
+
+        def worker(index):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                mutate(index)
+                return "admitted"
+            except QuotaExceeded:
+                return "denied"
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(list(pool.map(worker, range(2))), ["admitted", "denied"])
+
+    def test_concurrent_last_seat_is_reserved_once_by_invite_service(self):
+        from apps.organizations.models import Invitation
+        from apps.organizations.services import invite
+
+        self._race_growth(lambda i: invite(self.user, self.org.pk, f"candidate-{i}@example.test", "viewer", uuid.uuid4()))
+        self.assertEqual(Invitation.objects.filter(organization=self.org, revoked_at__isnull=True).count(), 1)
+
+    def _create_account(self, name, actor=None):
+        from apps.accounts.services import create
+
+        return create(actor or self.user, self.org.pk, {
+            "name": name, "type": "bank", "currency": "USD",
+            "opening_on": "2026-01-01", "opening_balance": "0.00",
+        }, str(uuid.uuid4()), uuid.uuid4())
+
+    def test_concurrent_last_account_slot_is_consumed_once_by_create_service(self):
+        from apps.accounts.models import FinancialAccount
+
+        self._create_account("Existing account A")
+        self._create_account("Existing account B")
+        self._race_growth(lambda i: self._create_account(f"Racing account {i}"))
+        self.assertEqual(FinancialAccount.objects.filter(organization=self.org, state="active").count(), 3)
+
+    def test_above_downgrade_limit_retains_rows_and_rejects_growth(self):
+        from apps.accounts.models import FinancialAccount
+
+        self._create_account("Retained account A")
+        self._create_account("Retained account B")
+        lower = Plan.objects.create(code="lower_fixture", version=1, limits={"accounts": 1, "postings": 1, "seats": 1})
+        # Lifecycle projection verification is covered separately; exercise growth after the new plan is effective.
+        Subscription.objects.filter(organization=self.org).update(plan=lower)
+        with self.assertRaises(QuotaExceeded):
+            self._create_account("Rejected new account")
+        self.assertQuerySetEqual(FinancialAccount.objects.filter(organization=self.org).order_by("name"),
+                                 ["Retained account A", "Retained account B"], transform=lambda a: a.name)
+
+    def test_revoked_tenant_editor_cannot_consume_capacity(self):
+        from apps.accounts.models import FinancialAccount
+        from apps.organizations.models import OrganizationMembership
+
+        editor = get_user_model().objects.create_user("revoked-quota@example.test", verified_at=django_timezone.now())
+        OrganizationMembership.objects.create(organization=self.org, user=editor, role="editor", state="revoked",
+                                              revoked_at=django_timezone.now())
+        with self.assertRaises(APIException) as ctx:
+            self._create_account("Unauthorized new account", actor=editor)
+        self.assertIn(ctx.exception.status_code, (403, 404))
+        self.assertFalse(FinancialAccount.objects.filter(organization=self.org).exists())

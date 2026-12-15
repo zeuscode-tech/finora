@@ -48,6 +48,7 @@ GROWTH_ACTIONS = {
     'bank.rule.author': frozenset({'team', 'scale'}),
     'bank.connection.create': frozenset({'team', 'scale'}),
     'bank.sync': frozenset({'team', 'scale'}),
+    'bank.schedule.enable': frozenset({'team', 'scale'}),
 }
 
 

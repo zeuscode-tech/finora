@@ -20,7 +20,7 @@ class GrowthPolicyTests(SimpleTestCase):
 
     def test_starter_cannot_author_or_sync_but_can_create_obligation(self):
         with patch("apps.billing.quota.effective", return_value=SimpleNamespace(code="starter")):
-            for action in ("bank.rule.author", "bank.sync", "bank.connection.create"):
+            for action in ("bank.rule.author", "bank.sync", "bank.connection.create", "bank.schedule.enable"):
                 with self.subTest(action=action), self.assertRaises(FeatureNotIncluded) as exc:
                     require_growth(object(), action)
                 self.assertEqual(exc.exception.get_codes()["reason"], "plan_denied")

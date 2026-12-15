@@ -7,7 +7,8 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import OperationalError, transaction
+from django.db import OperationalError, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import BillingDelivery, CheckoutIntent
@@ -67,17 +68,49 @@ def enqueue(raw, *, timestamp, signature, secret, now=None):
     return delivery
 
 
-def process_one(*, secret, now=None):
-    """Lock is held through application; death releases lock and rolls back all changes."""
-    now = now or timezone.now()
+LEASE_DURATION = timedelta(seconds=30)
+MAX_ATTEMPTS = 6
+
+
+def claim_one(*, now):
+    """Commit a fenced claim before entering the application transaction."""
+    with transaction.atomic():
+        job = BillingDelivery.objects.select_for_update(skip_locked=True).filter(
+            Q(status="pending", available_at__lte=now)
+            | Q(status="leased", lease_until__lte=now)
+        ).order_by("available_at", "id").first()
+        if job is None:
+            return None, None
+        if job.attempts >= MAX_ATTEMPTS:
+            job.status = "dead_letter"
+            job.lease_token = job.lease_until = None
+        else:
+            job.status = "leased"
+            job.lease_token = uuid.uuid4()
+            job.lease_until = now + LEASE_DURATION
+            job.attempts += 1
+        job.save(update_fields=("status", "lease_token", "lease_until", "attempts"))
+        return job.pk, job.lease_token
+
+
+class ExpiredDeliveryLease(Exception):
+    """A stale worker cannot finalize a projection after its deadline."""
+
+
+def apply_claim(job_id, token, *, secret, now=None, _clock=None):
+    clock = _clock or timezone.now
+    now = now or clock()
     try:
         with transaction.atomic():
-            job = BillingDelivery.objects.select_for_update(skip_locked=True).filter(
-                status="pending", available_at__lte=now,
-            ).order_by("available_at", "id").first()
+            if connection.vendor == "postgresql":
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL statement_timeout TO '10s'")
+                    cursor.execute("SET LOCAL idle_in_transaction_session_timeout TO '20s'")
+            job = BillingDelivery.objects.select_for_update().filter(
+                pk=job_id, status="leased", lease_token=token, lease_until__gt=now,
+            ).first()
             if job is None:
                 return False
-            job.attempts += 1
             try:
                 with transaction.atomic():
                     stamp = int(now.timestamp())
@@ -89,12 +122,28 @@ def process_one(*, secret, now=None):
             except ProviderError:
                 job.status = "rejected"
             except OperationalError:
-                job.status = "dead_letter" if job.attempts >= 6 else "pending"
-                job.available_at = now + timedelta(seconds=30 * 2 ** (job.attempts - 1))
+                job.status = "dead_letter" if job.attempts >= MAX_ATTEMPTS else "pending"
+                # Stable per-delivery jitter avoids synchronized retries and is reproducible.
+                jitter = (job.pk % 5) * .1
+                job.available_at = now + timedelta(seconds=30 * 2 ** (job.attempts - 1) + jitter)
             else:
                 job.status = "processed"
-            job.save(update_fields=("status", "attempts", "available_at"))
+            if clock() >= job.lease_until:
+                raise ExpiredDeliveryLease
+            job.lease_token = job.lease_until = None
+            job.save(update_fields=("status", "available_at", "lease_token", "lease_until"))
             return True
-    except OperationalError:
-        # Outer transaction died; database rollback keeps the original delivery eligible.
-        raise
+    except ExpiredDeliveryLease:
+        return False
+
+
+def process_one(*, secret, now=None):
+    clock = timezone.now if now is None else lambda: now
+    now = clock()
+    job_id, token = claim_one(now=now)
+    if job_id is None:
+        return False
+    # Dead-lettering an expired final claim is itself queue progress.
+    if token is not None:
+        apply_claim(job_id, token, secret=secret, now=now, _clock=clock)
+    return True
