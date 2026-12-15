@@ -18,7 +18,8 @@ from apps.ingestion.models import TransactionSource
 from apps.billing.views import BillingDashboard, BillingChanges, PlanCatalog
 
 
-@override_settings(BILLING_MODE='local_test', BILLING_ENFORCEMENT_ENABLED=True)
+@override_settings(BILLING_MODE='local_test', BILLING_ENFORCEMENT_ENABLED=True,
+                   CACHES={"default":{"BACKEND":"django.core.cache.backends.locmem.LocMemCache"}})
 class BillingHTTPTests(TestCase):
     def setUp(self):
         Currency.objects.create(code='USD', name='US Dollar', minor_units=2)
@@ -72,13 +73,13 @@ class BillingHTTPTests(TestCase):
         body = {'plan_code': 'team', 'expected_revision': 0}
         self.assertEqual(self.call(BillingChanges, self.viewer, data=body).status_code, 403)
         self.assertEqual(self.call(BillingChanges, self.owner,
-            data={'cancel': True, 'expected_revision': 1}).status_code, 400)
+            data={'cancel': True, 'expected_revision': 1, 'password':'A long synthetic passphrase #87'}).status_code, 400)
         self.sub.refresh_from_db()
         self.assertEqual(self.sub.revision, 0)
 
     def test_owner_schedule_is_audit_recorded_and_does_not_bill(self):
         response = self.call(BillingChanges, self.owner,
-            data={'cancel': True, 'expected_revision': 0})
+            data={'cancel': True, 'expected_revision': 0, 'password':'A long synthetic passphrase #87'})
         self.assertEqual(response.status_code, 200)
         self.sub.refresh_from_db()
         self.assertTrue(self.sub.scheduled_cancel)

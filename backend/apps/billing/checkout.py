@@ -17,6 +17,7 @@ from apps.audit.services import append
 from apps.organizations.services import locked_org, membership
 
 from .models import CheckoutIntent, Subscription
+from .service import renewal_plan
 
 _QUOTE_LIFETIME = 300
 _INTENT_LIFETIME = timedelta(minutes=15)
@@ -58,8 +59,8 @@ def _signer():
     return Signer(salt="finora.billing.local-checkout.v1")
 
 
-def _terms(sub, org_id, user_id):
-    plan = sub.plan
+def _terms(sub, org_id, user_id, now):
+    plan = renewal_plan(sub, now)
     return {
         "organization": str(org_id), "actor": str(user_id),
         "plan_id": str(plan.pk), "plan": plan.code, "plan_version": plan.version,
@@ -70,13 +71,16 @@ def _terms(sub, org_id, user_id):
 
 
 def _subscription(org_id, now):
-    sub = Subscription.objects.select_related("plan").filter(organization_id=org_id, source_mode="local_test").first()
-    if (sub is None or not sub.plan.active or not sub.plan.catalog_digest
-            or sub.plan.interval != "month" or sub.plan.currency != "USD"
-            or sub.plan.monthly_price_cents <= 0):
+    sub = Subscription.objects.select_related("plan", "scheduled_plan").filter(organization_id=org_id, source_mode="local_test").first()
+    plan = renewal_plan(sub, now) if sub else None
+    if (plan is None or not plan.active or not plan.catalog_digest
+            or plan.interval != "month" or plan.currency != "USD"
+            or plan.monthly_price_cents <= 0):
         raise Conflict("No eligible synthetic plan is pinned to this organization.")
     if sub.paid_through_at and now < sub.paid_through_at:
         raise Conflict("An existing verified period is still covered.")
+    if sub.scheduled_cancel:
+        raise Conflict("An explicitly scheduled cancellation blocks checkout.")
     return sub
 
 
@@ -97,7 +101,7 @@ class CheckoutPreview(APIView):
             raise ValidationError("Do not supply prices or other checkout fields.")
         now = timezone.now()
         sub = _subscription(org_id, now)
-        terms = _terms(sub, org_id, request.user.pk)
+        terms = _terms(sub, org_id, request.user.pk, now)
         quote = _signer().sign_object({**terms, "expires": int(now.timestamp()) + _QUOTE_LIFETIME,
                                        "review_id": uuid.uuid4().hex})
         return _response({**{k: v for k, v in terms.items() if k not in {"organization", "actor", "plan_id"}},
@@ -142,23 +146,24 @@ class CheckoutConfirm(APIView):
             if int(now.timestamp()) >= review["expires"]:
                 raise StaleQuote("Review expired; request a new preview.")
             sub = _subscription(org_id, now)
-            if any(review.get(k) != v for k, v in _terms(sub, org_id, request.user.pk).items()):
+            if any(review.get(k) != v for k, v in _terms(sub, org_id, request.user.pk, now).items()):
                 raise StaleQuote("Subscription or price changed; review again.")
             if intents.filter(nonce=nonce).exists():
                 raise Conflict("This review has already been used.")
             if intents.filter(status="pending", expires_at__gt=now).exists():
                 raise Conflict("This organization already has an open synthetic checkout.")
             # Keep expired rows unchanged: signed evidence may already be durably queued.
+            plan = renewal_plan(sub, now)
             intent = CheckoutIntent.objects.create(
-                organization=org, actor=request.user, plan=sub.plan,
+                organization=org, actor=request.user, plan=plan,
                 nonce=nonce, idempotency_key=key,
-                quoted_cents=sub.plan.monthly_price_cents, currency=sub.plan.currency,
+                quoted_cents=plan.monthly_price_cents, currency=plan.currency,
                 expires_at=now + _INTENT_LIFETIME,
             )
             append(organization=org, actor=request.user, action="billing.local_checkout_prepared",
                    subject_type="checkout_intent", subject_id=intent.pk,
                    request_id=getattr(request, "request_id", key),
-                   after={"mode": "local_test", "plan_version": sub.plan.version, "state": "pending"})
+                   after={"mode": "local_test", "plan_version": plan.version, "state": "pending"})
         return _response(_intent_data(intent, now), status=201)
 
 

@@ -11,7 +11,7 @@ from django.utils import timezone as django_timezone
 from apps.organizations.models import Organization, OrganizationMembership
 from apps.organizations.services import locked_org
 from apps.billing.models import Plan, CheckoutIntent, Subscription
-from apps.billing.service import start_test_trial
+from apps.billing.service import renewal_plan, start_test_trial
 from apps.billing.provider import LocalTestProvider, canonical_payload, ProviderError
 from apps.billing.delivery import enqueue, local_secret
 
@@ -66,11 +66,11 @@ class Command(BaseCommand):
                 raise CommandError('Existing isolated local_test subscription required')
             if options['action'] == 'pay' and sub.scheduled_cancel:
                 raise CommandError('Scheduled cancellation requires explicit review')
-            if sub.plan_id != plan.id:
-                raise CommandError('Plan does not match existing subscription')
             if options['action'] == 'pay' and sub.paid_through_at and sub.paid_through_at > now:
                 raise CommandError('Schedule this simulation at or after the verified renewal boundary')
             start = max(now, sub.paid_through_at or now)
+            if renewal_plan(sub, start).pk != plan.pk:
+                raise CommandError("Plan does not match the applicable catalog version at the coverage boundary")
             end = start + timedelta(days=30)
             if options['intent']:
                 intent = CheckoutIntent.objects.filter(pk=options['intent'], organization=org,

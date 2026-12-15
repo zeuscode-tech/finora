@@ -1,6 +1,7 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from .checkout import _ConfirmationThrottle
 from apps.organizations.services import membership
 from .models import Plan
 
@@ -25,17 +26,28 @@ class BillingDashboard(APIView):
 
 
 class BillingChanges(APIView):
+    throttle_classes = [_ConfirmationThrottle]
+
     def post(self, request, org_id):
         member = membership(request.user, org_id, owner=True)
         from .service import request_change
-        allowed = {"plan_code", "cancel", "expected_revision"}
+        allowed = {"plan_code", "cancel", "resume", "expected_revision", "password"}
         if not isinstance(request.data, dict) or set(request.data) - allowed:
             raise ValidationError("Unexpected billing fields.")
-        if type(request.data.get("cancel", False)) is not bool:
-            raise ValidationError({"cancel": "Expected a boolean."})
+        for flag in ("cancel", "resume"):
+            if type(request.data.get(flag, False)) is not bool:
+                raise ValidationError({flag: "Expected a boolean."})
+        if not request.user.verified_at:
+            raise PermissionDenied("Email verification required.")
+        password = request.data.get("password")
+        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+            raise ValidationError({"password": "Expected your account password."})
+        if not request.user.check_password(password):
+            raise PermissionDenied("Password verification failed.")
         try:
             result = request_change(member.organization, request.user,
                 plan_code=request.data.get("plan_code"), cancel=request.data.get("cancel", False),
+                resume=request.data.get("resume", False),
                 expected_revision=request.data.get("expected_revision"))
         except (ValueError, Plan.DoesNotExist) as exc:
             raise ValidationError({"billing": str(exc)}) from exc

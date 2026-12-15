@@ -4993,11 +4993,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [expected_revision]
+              required: [expected_revision, password]
               properties:
                 expected_revision: {type: integer, minimum: 0}
                 plan_code: {type: string, enum: [starter, team, scale]}
                 cancel: {type: boolean}
+                resume: {type: boolean}
+                password: {type: string, format: password, writeOnly: true, minLength: 1, maxLength: 1024}
       responses:
         '200': {description: Updated authorized billing snapshot}
         '400': {description: Invalid or stale review}

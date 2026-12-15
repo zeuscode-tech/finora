@@ -62,3 +62,10 @@ class BillingStateTests(TestCase):
                            provider_state='verified')
         self.assertEqual(effective_state(sub, NOW), 'restricted')
         self.assertEqual(effective_state(sub, start), 'active')
+
+    def test_scheduled_cancellation_does_not_add_renewal_grace(self):
+        paid = NOW + timedelta(days=1)
+        sub = subscription(paid_through_at=paid, grace_ends_at=paid + timedelta(days=7),
+                           provider_state='renewal_failed', scheduled_cancel=True)
+        self.assertEqual(effective_state(sub, NOW), 'scheduled_cancel')
+        self.assertEqual(effective_state(sub, paid), 'restricted')

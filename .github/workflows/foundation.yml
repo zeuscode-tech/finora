@@ -890,7 +890,8 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
-          printf '\nFINORA_ASSISTANT_MODE=deterministic\nFINORA_BANK_MODE=disabled\n' >> .env
+          local_secret=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+          printf '\nFINORA_ASSISTANT_MODE=deterministic\nFINORA_BANK_MODE=disabled\nFINORA_BILLING_MODE=local_test\nFINORA_BILLING_ISOLATED_TEST=1\nFINORA_BILLING_LOCAL_WEBHOOK_SECRET=%s\n' "$local_secret" >> .env
           docker compose config --quiet
           docker compose up -d --build --wait
       - name: Migrate and verify private MinIO roundtrip and unsigned denial
@@ -904,7 +905,7 @@ jobs:
           python3 -m pip install playwright==1.65.3
           python3 -m playwright install --with-deps chromium
       - name: Exercise synthetic billing UI
-        run: python3 tests/e2e/billing_flows.py
+        run: FINORA_BILLING_BROWSER_SYNTHETIC=1 python3 tests/e2e/billing_flows.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

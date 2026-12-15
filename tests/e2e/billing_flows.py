@@ -1,8 +1,10 @@
 """Real Compose/Chromium billing journeys; no intercepted APIs or payment network."""
 from contextlib import closing
+import os
+import subprocess
 
 from playwright.sync_api import expect, sync_playwright
-from foundation_support import BASE, accept, capture, company, invite, register
+from foundation_support import BASE, PASSWORD, accept, capture, company, invite, register
 
 PRICE = {'starter': 2900, 'team': 5900, 'scale': 11900}
 
@@ -41,11 +43,88 @@ def public_summary_without_auth(browser, org):
     print('BILLING FLOW passed: anonymous request cannot read tenant billing', flush=True)
 
 
+def local_operator(*args):
+    subprocess.run(['docker', 'compose', 'exec', '-T', 'api', 'python', 'manage.py', *args], check=True)
+
+
+def managed_checkout(page, org, email):
+    local_operator('billing_test', 'trial', '--organization', org, '--owner', email, '--plan', 'team')
+    billing_screen(page, org)
+    subscription = page.get_by_role('region', name='Subscription status')
+    expect(subscription).to_contain_text('Trial ends')
+    expect(subscription).to_contain_text('Current plan: team')
+    print('BILLING FLOW passed: existing synthetic owner starts a labeled no-card trial', flush=True)
+
+    checkout = page.get_by_role('region', name='Local test checkout')
+    review = checkout.get_by_role('form', name='Confirm local checkout')
+    checkout.get_by_role('button', name='Review local checkout').click()
+    expect(review).to_contain_text('USD 59.00')
+    review.get_by_role('button', name='Back without confirming').click()
+    expect(review).to_have_count(0)
+    expect(checkout.get_by_text('Pending synthetic evidence')).to_have_count(0)
+    print('BILLING FLOW passed: abandon an exact plan quote without creating checkout', flush=True)
+
+    checkout.get_by_role('button', name='Review local checkout').click()
+    review.get_by_label('Confirm with your account password').fill('incorrect synthetic password')
+    review.get_by_role('button', name='Confirm local test intent').click()
+    expect(checkout.get_by_role('alert')).to_contain_text('Password verification failed')
+    expect(checkout.get_by_text('Pending synthetic evidence')).to_have_count(0)
+    print('BILLING FLOW passed: password rejection does not create a checkout', flush=True)
+
+    review.get_by_label('Confirm with your account password').fill(PASSWORD)
+    with page.expect_response(lambda r: r.url.endswith('/billing/checkout') and r.request.method == 'POST') as confirmation:
+        review.get_by_role('button', name='Confirm local test intent').click()
+    response = confirmation.value
+    assert response.status == 201, response.status
+    intent = response.json()['id']
+    expect(checkout.get_by_role('status')).to_contain_text('Pending synthetic evidence')
+    assert dashboard(page, org).json()['subscription']['state'] == 'trial'
+    capture(page, 'billing-owner-pending')
+    print('BILLING FLOW passed: confirmed pending local checkout does not grant paid access', flush=True)
+
+    local_operator('billing_test', 'pay', '--organization', org, '--owner', email,
+                   '--plan', 'team', '--intent', intent)
+    local_operator('shell', '-c', 'from apps.billing.tasks import drain_local_billing_deliveries; drain_local_billing_deliveries()')
+    checkout.get_by_role('button', name='Refresh test status').click()
+    expect(checkout.get_by_role('status')).to_contain_text('Simulated payment verified')
+    page.reload()
+    expect(subscription).to_contain_text('active')
+    expect(page.get_by_role('row').filter(has_text='simulated_paid')).to_contain_text('USD 59.00')
+    capture(page, 'billing-owner-active')
+    print('BILLING FLOW passed: worker applied signed evidence and verified invoice survives reload', flush=True)
+
+    changes = page.get_by_role('form', name='Confirm billing change')
+    page.get_by_role('button', name='Review cancellation').click()
+    changes.get_by_label('Confirm billing change with your account password').fill(PASSWORD)
+    changes.get_by_role('button', name='Confirm simulated change').click()
+    expect(subscription).to_contain_text('Cancellation is scheduled')
+    expect(page.get_by_role('row').filter(has_text='simulated_paid')).to_have_count(1)
+    capture(page, 'billing-owner-cancel')
+    print('BILLING FLOW passed: cancellation schedules the boundary without removing verified history', flush=True)
+
+    page.get_by_role('button', name='Review resumption').click()
+    changes.get_by_label('Confirm billing change with your account password').fill(PASSWORD)
+    changes.get_by_role('button', name='Confirm simulated change').click()
+    expect(subscription.get_by_text('Cancellation is scheduled', exact=False)).to_have_count(0)
+    expect(subscription).to_contain_text('active')
+    expect(page.get_by_role('row').filter(has_text='simulated_paid')).to_have_count(1)
+    print('BILLING FLOW passed: resume cancels the future cutoff without charging again', flush=True)
+
+    page.get_by_role('button', name='Review starter').click()
+    changes.get_by_label('Confirm billing change with your account password').fill(PASSWORD)
+    changes.get_by_role('button', name='Confirm simulated change').click()
+    expect(subscription).to_contain_text('Scheduled plan: starter')
+    expect(subscription).to_contain_text('Current plan: team')
+    capture(page, 'billing-owner-downgrade')
+    print('BILLING FLOW passed: downgrade does not retroactively change the active plan', flush=True)
+
+
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         try:
-            with closing(register(browser, 'billing-ci')[0]) as context:
+            owner_context, _, owner_email = register(browser, 'billing-ci')
+            with closing(owner_context) as context:
                 page = context.pages[0]
                 org = company(page, 'Synthetic billing CI')
                 overview = page.url
@@ -121,6 +200,8 @@ def run():
                     assert rp.status == 200 and 'invoices' not in rp.json()
                     assert_forbidden_mutation(editor, org)
                     print('BILLING FLOW passed: editor cannot mutate billing or obtain restricted invoice history', flush=True)
+                if os.environ.get('FINORA_BILLING_BROWSER_SYNTHETIC') == '1':
+                    managed_checkout(page, org, owner_email)
         finally:
             browser.close()
 

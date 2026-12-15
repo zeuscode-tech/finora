@@ -12,6 +12,7 @@ from apps.organizations.models import Organization
 
 from .models import BillingProviderEvent, CheckoutIntent, Subscription, SubscriptionEvent, BillingInvoice
 from .provider import LocalTestProvider, ProviderError, canonical_payload
+from .service import renewal_plan
 
 
 MAX_EVENT_BYTES = 16 * 1024
@@ -58,11 +59,12 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
         start = datetime.fromtimestamp(evidence.period_start, tz=dt_timezone.utc)
         end = datetime.fromtimestamp(evidence.period_end, tz=dt_timezone.utc)
         sub = Subscription.objects.select_for_update().filter(organization=intent.organization).first()
-        if sub is None or sub.source_mode != "local_test" or intent.plan_id != sub.plan_id:
+        if sub is None or sub.source_mode != "local_test" or intent.plan_id != renewal_plan(sub, start).pk:
             raise ProviderError("Subscription or quoted plan mismatch")
         if intent.currency != intent.plan.currency or intent.quoted_cents != intent.plan.monthly_price_cents:
             raise ProviderError("Quoted plan mismatch")
-        if evidence.outcome == "paid" and (start > current or end <= current or (sub.paid_through_at and end <= sub.paid_through_at)):
+        if evidence.outcome == "paid" and (sub.scheduled_cancel or start > current or end <= current
+                or (sub.paid_through_at and start < sub.paid_through_at)):
             raise ProviderError("Expired or stale coverage")
         older_failure = (evidence.outcome == 'failed' and sub.period_start is not None
                          and start < (sub.paid_through_at or sub.period_start))
@@ -80,6 +82,9 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
             return event, True
         before = hashlib.sha256(canonical_payload([sub.revision, sub.status, str(sub.paid_through_at)])).hexdigest()
         if evidence.outcome == "paid":
+            if sub.plan_id != intent.plan_id:
+                sub.plan_id = intent.plan_id
+                sub.scheduled_plan = None
             sub.status = "active"
             sub.provider_state = "verified"
             sub.period_start = start
@@ -99,7 +104,7 @@ def accept_local_event(raw_body, *, timestamp, signature, secret, now=None):
             sub.provider_state = "unresolved"
         sub.revision += 1
         sub.save(update_fields=["status", "provider_state", "period_start", "period_end",
-                                "paid_through_at", "grace_ends_at", "revision"])
+                                "paid_through_at", "grace_ends_at", "revision", "plan", "scheduled_plan"])
         after = hashlib.sha256(canonical_payload([sub.revision, sub.status, str(sub.paid_through_at)])).hexdigest()
         SubscriptionEvent.objects.create(organization=intent.organization, subscription=sub,
             request_identity=evidence.event_id, revision=sub.revision, before_digest=before,

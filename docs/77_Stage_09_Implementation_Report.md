@@ -13,4 +13,4 @@ API operations added: authenticated catalog `GET /billing/plans`; tenant members
 
 The isolated local webhook now queues exact signed deliveries and the bounded worker applies them transactionally. The Owner can preview the pinned plan, reauthenticate, create one pending synthetic intent, and refresh its server-provided status. Checkout does not activate access, charge a card or write to the workspace financial ledger. The Stripe adapter has an injected transport and mock-only tests; no Stripe network use is authorized.
 
-The broader Stage 09 gate remains open: verified scheduled plan transitions/resumption and full lifecycle/operator reconciliation and deployment-grade worker recovery, all required new browser journeys and exact-SHA release evidence are not yet established. No merge or commercial readiness is implied.
+The broader Stage 09 gate remains open: the remaining lifecycle variants, operator reconciliation and deployment-grade worker recovery, all required new browser journeys and exact-SHA release evidence are not yet established. No merge or commercial readiness is implied.

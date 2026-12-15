@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from apps.organizations.models import OrganizationMembership, Invitation
+from apps.organizations.services import locked_org, membership
 from apps.accounts.models import FinancialAccount
 from .models import Plan, Subscription, SubscriptionEvent, BillingInvoice, UsageWindow
 
@@ -49,9 +50,17 @@ def effective_state(subscription, now=None):
         return 'scheduled_cancel' if subscription.scheduled_cancel else 'active'
     if (subscription.paid_through_at and subscription.grace_ends_at and
             subscription.paid_through_at <= now < subscription.grace_ends_at and
-            subscription.provider_state == 'renewal_failed'):
+            subscription.provider_state == 'renewal_failed' and not subscription.scheduled_cancel):
         return 'grace'
     return 'restricted'
+
+
+def renewal_plan(subscription, effective_at):
+    """The scheduled catalog version is eligible only after the current boundary."""
+    boundary = subscription.period_end or subscription.trial_ends_at
+    if subscription.scheduled_plan_id and boundary and effective_at >= boundary:
+        return subscription.scheduled_plan
+    return subscription.plan
 
 
 def start_test_trial(organization, plan, *, now=None):
@@ -60,6 +69,7 @@ def start_test_trial(organization, plan, *, now=None):
         raise ValueError('Isolated synthetic billing is disabled')
     now = now or timezone.now()
     with transaction.atomic():
+        organization = locked_org(organization.pk)
         existing = Subscription.objects.select_for_update().filter(organization=organization).first()
         if existing:
             raise ValueError('trial already assigned to organization')
@@ -96,6 +106,7 @@ def snapshot(organization, actor, now=None):
             'state': state, 'plan': subscription.plan.code, 'version': subscription.plan.version,
             'revision': subscription.revision, 'trial_ends_at': subscription.trial_ends_at,
             'paid_through_at': subscription.paid_through_at, 'grace_ends_at': subscription.grace_ends_at,
+            'period_end': subscription.period_end,
             'scheduled_cancel': subscription.scheduled_cancel,
             'scheduled_plan': subscription.scheduled_plan.code if subscription.scheduled_plan else None,
         },
@@ -111,12 +122,12 @@ def snapshot(organization, actor, now=None):
     }
 
 
-def request_change(organization, actor, *, plan_code=None, cancel=False, expected_revision=None):
+def request_change(organization, actor, *, plan_code=None, cancel=False, resume=False, expected_revision=None):
     if settings.BILLING_MODE != 'local_test' or not settings.BILLING_ENFORCEMENT_ENABLED:
         raise ValueError('Synthetic billing changes are disabled')
-    if not OrganizationMembership.objects.filter(organization=organization, user=actor, state='active', role='owner').exists():
-        raise PermissionError('owner required')
     with transaction.atomic():
+        organization = locked_org(organization.pk)
+        membership(actor, organization.pk, owner=True)
         sub = Subscription.objects.select_for_update().select_related('plan').filter(organization=organization).first()
         if sub is None:
             raise ValueError('No managed subscription exists')
@@ -130,8 +141,19 @@ def request_change(organization, actor, *, plan_code=None, cancel=False, expecte
                                      catalog_digest__gt='').order_by('-version').first() if plan_code else None
         if plan_code and target is None:
             raise ValueError('Published plan unavailable')
-        if bool(target) == bool(cancel):
+        if int(bool(target)) + int(cancel) + int(resume) != 1:
             raise ValueError('choose one change')
+        now = timezone.now()
+        if resume and (not sub.scheduled_cancel or not sub.paid_through_at
+                       or now >= sub.paid_through_at
+                       or sub.provider_state not in {'verified', 'renewal_failed'}):
+            raise ValueError('Only a scheduled cancellation in a verified covered period can be resumed')
+        if target and sub.scheduled_cancel:
+            raise ValueError('Resume the scheduled cancellation before changing plans')
+        if target and not (sub.period_end or sub.trial_ends_at):
+            raise ValueError('A reviewed future subscription boundary is required')
+        if target and target.pk == sub.plan_id:
+            raise ValueError('This is the current plan version')
         before = hashlib.sha256(f'{sub.revision}:{sub.scheduled_cancel}:{sub.scheduled_plan_id}'.encode()).hexdigest()
         sub.scheduled_cancel = cancel
         sub.scheduled_plan = target
@@ -141,6 +163,6 @@ def request_change(organization, actor, *, plan_code=None, cancel=False, expecte
         SubscriptionEvent.objects.create(organization=organization, subscription=sub,
             actor=actor, request_identity=f'change:{sub.revision}', revision=sub.revision,
             before_digest=before, after_digest=after, source_evidence='owner_action',
-            reason='cancel_at_period_end' if cancel else 'plan_at_period_end',
-            effective_at=sub.period_end or sub.trial_ends_at or timezone.now())
+            reason='resume_paid_period' if resume else 'cancel_at_period_end' if cancel else 'plan_at_period_end',
+            effective_at=now if resume else sub.period_end or sub.trial_ends_at or now)
     return snapshot(organization, actor)

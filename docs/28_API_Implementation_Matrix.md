@@ -6,7 +6,7 @@ OpenAPI v1.0.12 covers 111 paths and 140 operations (139 implemented). Stage 09 
 |---|---|---|
 | `GET /billing/plans` | Implemented Stage 09, preliminary | Authenticated illustrative plan catalog; no live offer. |
 | `GET /organizations/{orgId}/billing` | Implemented Stage 09, preliminary | Membership-scoped state and owner-only simulated invoice history. |
-| `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, preliminary | Owner-only scheduled change with expected revision; no payment activation. |
+| `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, preliminary | Owner-only scheduled change/resumption with password reauthentication and expected revision; no payment activation. |
 | `GET /auth/csrf` | Implemented, contract sample tested | Session bootstrap for authenticated browser actions. |
 | `POST /auth/verify-email/resend` | Implemented, contract sample tested | Non-enumerating verification response. |
 | `GET /auth/me` | Implemented, deprecated | Alias of GET /me. |
