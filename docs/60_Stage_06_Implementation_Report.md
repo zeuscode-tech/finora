@@ -1,6 +1,6 @@
 # 60. Stage 06 implementation report
 
-**Review status: in development, not released.** This record deliberately distinguishes the accepted ledger from the new reporting implementation. The current implementation candidate, its exact CI result and any exceptions belong in [the test report](61_Stage_06_Test_Report.md). A link to a design frame, public HTTP schema, private draft or successful 05.7 job is not a Stage 06 acceptance result.
+**Status at the time this candidate report was prepared: implementation under review; final release not verified here.** This record deliberately distinguishes the accepted ledger from the new reporting implementation. The current implementation candidate, its exact CI result and any exceptions belong in [the test report](61_Stage_06_Test_Report.md). A link to a design frame, public HTTP schema, private draft or successful 05.7 job is not a Stage 06 acceptance result.
 
 ## Starting point
 
@@ -22,6 +22,8 @@
 5. End the session normally. Do not expose the local store, publish report data or apply a fixture/downgrade to a live database. Production KMS, restores and retention/legal policy are separate.
 
 The 11 dashboard/report operations are four current reads, three snapshot operations (capture, read, filtered evidence), and four export operations (own list, queue, own status, authorized binary download). Their exact paths and schema are in the matrix, not a second API contract.
+
+For final acceptance, the [release record in PR #10](https://github.com/zeuscode-tech/finora/pull/10) must name the exact reviewed head, tested tree, actual merged main commit and two independent Actions runs. These identities arise during and after release: a source commit cannot contain its own Git SHA. A PR link whose checks are still queued is not confirmation. The [offline procedure](61_Stage_06_Test_Report.md#independently-verify-the-ci-evidence) verifies each pair against the original archives.
 
 ## Where to look
 
