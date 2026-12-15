@@ -4,10 +4,14 @@
 
 ## Starting point
 
-- Repository: [zeuscode-tech/finora](https://github.com/zeuscode-tech/finora). Public, default branch `main`. Starting tree: [`e50ec282c76513e3081a5f4eb22b9e3b18c036f5`](https://github.com/zeuscode-tech/finora/commit/e50ec282c76513e3081a5f4eb22b9e3b18c036f5).
+- Repository: [zeuscode-tech/finora](https://github.com/zeuscode-tech/finora). Public, default branch `main`. Starting commit: [`e50ec282c76513e3081a5f4eb22b9e3b18c036f5`](https://github.com/zeuscode-tech/finora/commit/e50ec282c76513e3081a5f4eb22b9e3b18c036f5).
 - [Stage 05.7 PR #9](https://github.com/zeuscode-tech/finora/pull/9) and [its separate main run](https://github.com/zeuscode-tech/finora/actions/runs/49231375347) established the [accepted core](58_Stage_05_Financial_Core_Final_QA.md). They did not test Stage 06.
 - Six new user-facing capabilities: workspace dashboard, cash-flow report, cash-basis operating-result report, obligations report, report export request and export status. All share current organization authorization. Snapshots support drilldown/export; authenticated download is intentionally separate from export status.
 - No production deployment, external provider or banking connection is part of this stage. Full regulatory compliance, professional accounting sign-off, paid product eligibility and production operational readiness are not supplied by the test suite.
+
+## Integrated candidate, not a release
+
+[Draft PR #10](https://github.com/zeuscode-tech/finora/pull/10) first combined the reporting lanes at [`aa3ab0db`](https://github.com/zeuscode-tech/finora/commit/aa3ab0db43033ed55459c6d000075227c3c6b17e). The local results are useful engineering evidence, not an exact final PR/main check or deployment. The overview calls the shared financial projection; the three report routes, stable snapshot/evidence endpoints and private export worker form one workflow. The API implementation matrix controls the current operation count.
 
 ## Where to look
 

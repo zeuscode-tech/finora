@@ -17,6 +17,22 @@ Use synthetic organizations only. Do not reuse ordinary workspaces for the fixtu
 5. **Commitments:** face 120; actual +40 and +50 post cash. Outstanding 30, cash 1,090 from 1,000 opening; a subsequent +30 makes it 0 / 1,120. Attachment/release changes outstanding, not cash. Verify shared payable 60/40 against one −100; cancelled face distinct from paid. Check due today, 1/30/31/60/61/90/91 days late and no due date by native group.
 6. **Time and scope:** two adjacent dates, at-start/at-end postings; 23/25-hour days, archive, pre-opening, stock introduced during period, pending, original and later compensation, partial current day, observed zero vs missing, prior/comparison zero denominator, incompatible historical pins and evidence beyond page one.
 
+## Preliminary engineering results (not hosted acceptance)
+
+These are separately attributed local runs. They are **not additive counts**, and some worktree overlays did not correspond to a single published commit. [Draft PR #10](https://github.com/zeuscode-tech/finora/pull/10) initially integrated at [`aa3ab0db`](https://github.com/zeuscode-tech/finora/commit/aa3ab0db43033ed55459c6d000075227c3c6b17e); it is not necessarily the final PR revision.
+
+| Local check | Observed result | Limit of evidence |
+|---|---|---|
+| Root regression/migration | 296/296 inherited backend tests; populated 05.7 fixture upgraded and destructive reverse refused; integrated focused PostgreSQL group 34/34. | Baseline count and focused group are separate. Fresh CI counts and migration logs are still required. |
+| Combined frontend | 42/42 unit tests plus lint, typecheck and Next production webpack build at the integration checkpoint. | Not a four-width browser or a later head's build. |
+| Independent A–E financial tests | 12/12 passed, 0 skipped, 13.638 s, PostgreSQL 16.16. Literal fixture/test source [`d1820064`](https://github.com/zeuscode-tech/finora/commit/d1820064d0bfec5d784f6aa8cea57199fe3858d6). | Engine, API and exports were an isolated local overlay, not a single attested CI checkout. |
+| Dashboard browser/design | Synthetic owner scenarios reached real API with authenticated Chromium. Eight lane checks; eight viewport PNGs covering empty and missing-FX at all four widths. Local dashboard head [`28cfc834`](https://github.com/zeuscode-tech/finora/commit/28cfc83498c2ac306fa6b598ce0c1300fc3b30d5) with shared report components. EUR 32 and USD 1,020 recorded closing were **separate** groups. | Local smoke, not 18 final Stage 06 journeys, final PR artifacts or Figma pixel comparison. No private fixture files published. |
+| Accessibility fixes | The decorative Recharts SVG had a keyboard stop inside an `aria-hidden` subtree. [C2](https://github.com/zeuscode-tech/finora/commit/1650e6ca05bedb3e44755609008350b106e48949) suppresses that stop and retains the exact table. Dashboard secondary actions were moved below the first native cash figure; at 390×844 its first amount ends at y=745 in the revised local render. | Targeted observations, not full WCAG/assistive-technology coverage. |
+
+### Local scale measurements
+
+Disposable PostgreSQL **16.16**, Python **3.12.16**. Exactly **20,000** synthetic postings, **21,000** allocations, **20,033** pinned evidence positions; **401** pages at size 50. Cold read ~9.86 s; warmed read p50 **9.687 s**, observed max **9.773 s**. Snapshot capture **17.716 s** end to end; measured organization lock acknowledgement-to-return interval **412 ms** (distinct from full capture and not proof of all lock wait under contention). Keyset pages of size 1, 20 and 50 used **13 SQL statements** each and did not rescan financial-source tables. Generation from the same preserved scope: parsed CSV **27,649,286 bytes / 3.116 s** and parsed summary PDF **50,710 bytes / 155 ms**. These observed local runner measurements are not a production SLA; a roughly 10-second uncached report is material for interactive use. Do not hide that latency behind a fabricated loading percentage or silently omit evidence. Final exact CI, its PostgreSQL/runtime versions, memory/size metrics and any cold/warm differences remain separate.
+
 ## Release evidence checklist
 
 | Gate | Evidence required on combined tree |
