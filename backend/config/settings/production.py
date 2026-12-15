@@ -9,3 +9,6 @@ if BANK_MODE != "disabled":
 
 if ASSISTANT_MODE in {"synthetic", "external"}:
     raise ImproperlyConfigured("Synthetic and external assistant modes are unavailable in production.")
+
+if BILLING_MODE != "disabled" or BILLING_LOCAL_WEBHOOK_SECRET:
+    raise ImproperlyConfigured("Test billing is unavailable in production.")

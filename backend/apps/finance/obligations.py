@@ -292,6 +292,8 @@ def create(user, org_id, data, key, request_id):
     digest = tx.digest(payload)
 
     def perform():
+        from apps.billing.quota import require_growth
+        require_growth(org, "obligation.create")
         now = timezone.now()
         day = _day(now, org.timezone)
         if not c.enabled or (issue and issue > day):

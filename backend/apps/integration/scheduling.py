@@ -113,6 +113,8 @@ def configure(user, org_id, connection_id, data, etag, key, rid, *, expected_aut
         policy.last_key_hash, policy.last_command_digest = key_hash(key), digest
         now = timezone.now()
         if policy.enabled:
+            from apps.billing.quota import require_growth
+            require_growth(org, "bank.schedule.enable", now=now)
             if _ineligible(org, conn, policy, now):
                 raise base.Conflict("An active mapped connection with current authorization is required.")
             policy.next_due_at = _next(policy, now)

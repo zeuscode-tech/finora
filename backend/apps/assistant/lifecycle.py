@@ -188,6 +188,8 @@ def create_thread(*,user,org_id,title=None,idempotency_key):
     receipt,kwargs=_receipt(scope,"create",idempotency_key,{"title":title})
     if receipt:return _thread_dto(_thread(scope,receipt.target)),True
     org,actor,m,ep=scope
+    from apps.billing.quota import require_growth
+    require_growth(org, "assistant.thread.create")
     # Bound idle dialog creation separately from the inference quota.
     today=timezone.now().astimezone(dtz.utc).replace(hour=0,minute=0,second=0,microsecond=0)
     if (Thread.objects.filter(organization=org,actor=actor,generation=ep,state="active",expires_at__gt=timezone.now()).count()>=50 or
@@ -311,6 +313,8 @@ def submit_turn(*,user,org_id,thread_id,body,idempotency_key,expected_version=No
     _selectors(org,data["scope"])
     parent=_turn(scope,t,data["parent_id"]) if data["parent_id"] else None
     expiry=min(t.expires_at,_request_deadline(scope,data));now=timezone.now()
+    from apps.billing.quota import require_growth
+    require_growth(org, "assistant.question.submit", now=now)
     _quota(scope,t,now)
     if actual=="external":
         # Trusted synthetic workspace + explicit local guided picker only. No original prompt

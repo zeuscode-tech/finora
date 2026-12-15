@@ -360,6 +360,8 @@ def create(user, org_id, data, key, request_id):
     }
 
     def perform():
+        from apps.billing.quota import check_growth
+        check_growth(org, "active_accounts", Account.objects.filter(organization=org, state="active").count())
         acc = Account.objects.create(
             organization=org,
             name=name,
