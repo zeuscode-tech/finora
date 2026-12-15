@@ -30,3 +30,9 @@ Backups, old replicas, downloaded bytes and external services are separate from 
 ## Added defensive tests
 
 The Django HTTP test module tests missing CSRF before authentication, fail-closed login when its rate-limit store fails, a hashed cache key and safe public failure body, and no registered destructive organization-deletion route. It is not a live Redis outage, deployment-proxy test or substitute for PostgreSQL and multi-feature end-to-end acceptance.
+
+Two focused negative HTTP tests additionally checked that fake login
+credentials and private-report query values stay out of Django request
+logs and that anonymous report requests cannot open storage. The local
+privacy suites passed five tests in total. These tests do not validate
+proxy, worker or valid-owner logging in a deployed system.

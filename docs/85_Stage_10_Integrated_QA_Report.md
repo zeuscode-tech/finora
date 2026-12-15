@@ -90,3 +90,22 @@ archive recovery and target-side retention under the fixture clock.
 Real prefork workers recovered the deterministic assistant and report
 jobs with two claims and one publication each; the assistant test
 recorded no external calls.
+
+## Fourth hosted checkpoint (2026-12-15)
+
+[PR run 49571642426](https://github.com/zeuscode-tech/finora/actions/runs/49571642426)
+checked `4f3a53ea4c63d487a316f45d260534ecb8b3fcd1`. The new full
+onboarding/import/reconciliation/captured-export scenario passed,
+including an exact USD 1,200 closing balance and real CSV and PDF.
+The delayed authentic account response test passed its partial scope;
+it does not cover invoices, chat and private snapshot state during
+navigation. The focused hardening job passed. The restored stack
+test stopped before starting Chromium: Playwright's bundled Node
+required `libatomic.so.1` in the slim test image. It was a test-image
+bootstrap failure, not a failed product sign-in. The next candidate
+installs `libatomic1` before invoking Playwright.
+
+Full-sized review at 390 px also showed the audit Subject column cut
+off in the horizontal table. The follow-up uses labeled cards at
+390 and 768 px and keeps the desktop table at 1280 and 1440 px; its
+actual hosted visual recheck is still required.

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from urllib.request import urlopen
 from uuid import UUID
 
@@ -118,5 +119,8 @@ if __name__ == "__main__":
         print(json.dumps(proof(json.load(sys.stdin))))
     except Exception as exc:
         # No private IDs, cookies, credential values, browser trace or response bytes in public evidence.
-        print("Restored browser gate failed: " + type(exc).__name__, file=sys.stderr)
+        frame = next((f for f in reversed(traceback.extract_tb(exc.__traceback__))
+                      if f.filename == __file__), None)
+        location = f" at browser.py:{frame.lineno}" if frame else ""
+        print("Restored browser gate failed: " + type(exc).__name__ + location, file=sys.stderr)
         raise SystemExit(1)

@@ -83,7 +83,7 @@ ROUTE_JOURNEY = {
 }
 
 
-def ready_for_capture(page, state):
+def ready_for_capture(page, state, width):
     main = page.get_by_role("main")
     expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
     if state == "dashboard":
@@ -99,6 +99,20 @@ def ready_for_capture(page, state):
     expect(main.get_by_role("progressbar").first).to_be_hidden()
     expect(main.get_by_role("alert").first).to_be_hidden()
     page.evaluate("document.fonts.ready")
+    if state == "audit":
+        audit_table = main.get_by_role("table", name="Audit events")
+        audit_cards = main.get_by_role("list", name="Audit events")
+        if width <= 900:
+            expect(audit_table).to_have_count(0)
+            first = audit_cards.get_by_role("listitem").first
+            expect(first).to_be_visible()
+            for label in ("Time", "Action", "Subject", "Request"):
+                expect(first.get_by_text(label, exact=True)).to_be_visible()
+            assert first.locator("dd").count() == 4
+            assert first.evaluate("card => card.scrollWidth <= card.clientWidth")
+        else:
+            expect(audit_cards).to_have_count(0)
+            expect(audit_table.get_by_role("columnheader", name="Subject")).to_be_visible()
 
 
 def evidence(page, org):
@@ -112,13 +126,13 @@ def evidence(page, org):
                     if width == WIDTHS[0] or RESPONSIVE.get(f"{state}-{WIDTHS[0]}") != "passed":
                         loc(page, org, path)
                     expect(page).to_have_url(re.compile(f"/o/{org}/{re.escape(path)}(?:[?#].*)?$"))
-                    ready_for_capture(page, state)
+                    ready_for_capture(page, state, width)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (state, width)
                     image = f"release-{state}-{width}.png"
                     data = page.screenshot(animations="disabled", full_page=True)
                     actual_width, height = struct.unpack(">II", data[16:24])
                     assert actual_width == width
-                    ready_for_capture(page, state)
+                    ready_for_capture(page, state, width)
                     (DEST / image).write_bytes(data)
                     PNG.append(dict(state=state, route=path, width=width, height=height, file=image,
                                     bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
