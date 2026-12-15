@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Validate locally downloaded Stage 06 Actions evidence. Does not log in or mutate anything.
+
+Collect the specified GitHub REST JSON and original Actions ZIP over a trusted channel
+(see docs/61_Stage_06_Test_Report.md). This binds bytes to a reviewed commit; it does
+not establish that a screenshot is beautiful, an oracle is right, or a service is safe.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+import struct
+import zipfile
+import zlib
+
+REPO = "zeuscode-tech/finora"
+WORKFLOW = ".github/workflows/foundation.yml"
+ARTIFACT = "finora-reporting-evidence"
+STATUS_FILE = "reporting-ci-status.json"
+WIDTHS = {390, 768, 1280, 1440}
+STATES = {
+    "empty", "dashboard", "incomplete", "variance", "cash-chart", "cash-table",
+    "drilldown", "operating", "foreign", "obligations", "queue", "ready", "expired",
+    "denied", "mobile-filters",
+}
+JOURNEYS = {
+    "empty-workspace", "reviewed-dashboard", "incomplete-known-only", "variance-and-stale",
+    "cash-scope-filters", "chart-table-paged-evidence", "operating-refunds-comparison",
+    "foreign-resolution-pinned-history", "obligation-aging", "viewer-permissions",
+    "csv-reviewed-download", "pdf-reviewed-download", "stale-export-review",
+    "worker-recovery-expiry", "two-workspace-switch", "revoked-requester", "mobile-keyboard",
+    "no-applicable-retry",
+}
+JOBS = {
+    "backend", "frontend", "security", "compose-smoke", "transaction-browser", "financial-browser",
+    "relationship-browser", "fx-browser", "import-browser", "obligation-browser",
+    "reconciliation-browser", "reporting-browser", "reporting-migration",
+}
+STEPS = {"stack", "migrate", "storage", "browser", "reporting", "evidence"}
+MAX_ARCHIVE = 384 * 1024**2
+MAX_PNG = 24 * 1024**2
+MAX_RASTER = 96 * 1024**2
+MAX_META = 2 * 1024**2
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def commit_id(value):
+    need(isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value), "expected full Git SHA")
+    return value
+
+
+def positive(value):
+    return type(value) is int and value > 0
+
+
+def strict_json(raw):
+    def pairs(items):
+        obj = dict(items)
+        need(len(obj) == len(items), "duplicate JSON key")
+        return obj
+
+    need(len(raw) <= MAX_META, "oversize JSON metadata")
+    return json.loads(raw, object_pairs_hook=pairs)
+
+
+def read_json(path):
+    need(path.stat().st_size <= MAX_META, "oversize JSON file")
+    return strict_json(path.read_bytes())
+
+
+def git_record(record, expected):
+    need(record["sha"] == commit_id(expected), "commit object identity mismatch")
+    return commit_id(record["tree"]["sha"]), [commit_id(x["sha"]) for x in record["parents"]]
+
+
+def check_pull(pull, expected_head, expected_main=None):
+    need(positive(pull["number"]), "missing PR number")
+    need(pull["head"]["repo"]["full_name"] == pull["base"]["repo"]["full_name"] == REPO,
+         "expected same-repository pull request")
+    need(pull["base"]["ref"] == "main" and pull["head"]["ref"] != "main", "wrong PR branches")
+    need(pull["head"]["sha"] == commit_id(expected_head), "PR head is not the intended revision")
+    if expected_main:
+        need(pull["merged"] is True and pull["state"] == "closed", "PR not merged")
+        need(pull["merge_commit_sha"] == commit_id(expected_main) != expected_head,
+             "PR merge does not identify distinct expected main")
+
+
+def page(data, name):
+    rows = data[name]
+    need(isinstance(rows, list) and type(data["total_count"]) is int
+         and data["total_count"] == len(rows), "truncated or invalid " + name + " page")
+    return rows
+
+
+def inspect_run(run, jobs, artifacts, pull, sha, event):
+    need(run["repository"]["full_name"] == REPO and run["head_sha"] == commit_id(sha), "wrong run source")
+    need(run["path"] in {WORKFLOW, WORKFLOW + "@refs/heads/main"} and run["event"] == event,
+         "wrong workflow or event")
+    need(run["head_branch"] == ("main" if event == "push" else pull["head"]["ref"]),
+         "run branch does not match requested release")
+    need((run["status"], run["conclusion"]) == ("completed", "success"), "run not successful")
+    rid, attempt = run["id"], run["run_attempt"]
+    need(positive(rid) and positive(attempt), "invalid Actions run or attempt")
+    rows = page(jobs, "jobs")
+    need(len(rows) == len(JOBS) and {j["name"] for j in rows} == JOBS, "wrong set of named CI jobs")
+    need(len({j["id"] for j in rows}) == len(JOBS), "duplicate job ID")
+    for j in rows:
+        need(positive(j["id"]) and (j["run_id"], j["run_attempt"], j["head_sha"]) == (rid, attempt, sha),
+             "job identity or attempt mismatch: " + j["name"])
+        need((j["status"], j["conclusion"]) == ("completed", "success"), "job not successful: " + j["name"])
+        # Success-only workflow jobs must contain actual non-runner work. The reviewer
+        # must still inspect step logs (e.g. benchmark samples, counts, MinIO 403).
+        steps = j["steps"]
+        need(isinstance(steps, list) and any(
+            s["status"] == "completed" and s["conclusion"] == "success"
+            and s["name"] not in {"Set up job", "Complete job"}
+            and not s["name"].startswith("Post ") for s in steps), "job has no executed steps")
+        if j["name"] in {"reporting-browser", "reporting-migration"}:
+            need(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps),
+                 "required reporting job contains unexecuted, skipped or unsuccessful step")
+    arts = [a for a in page(artifacts, "artifacts") if a["name"] == ARTIFACT]
+    need(len(arts) == 1, "missing or ambiguous reporting artifact")
+    art = arts[0]
+    need(positive(art["id"]) and art["expired"] is False, "artifact expired or lacks identity")
+    source = art["workflow_run"]
+    need((source["id"], source["head_sha"], source["head_branch"]) == (rid, sha, run["head_branch"]),
+         "artifact identity mismatch")
+    need(source["repository_id"] == source["head_repository_id"] == pull["base"]["repo"]["id"],
+         "artifact from a different repository")
+    return art
+
+
+def png_dimensions(data):
+    need(data.startswith(b"\x89PNG\r\n\x1a\n"), "invalid PNG signature")
+    pos, width, height, channels, pieces, ended = 8, None, None, None, [], False
+    while pos < len(data):
+        need(pos + 12 <= len(data), "incomplete PNG chunk")
+        size, tag = struct.unpack_from(">I4s", data, pos)
+        end = pos + 12 + size
+        need(end <= len(data), "PNG chunk exceeds file")
+        body = memoryview(data)[pos + 8:end - 4]
+        need(zlib.crc32(body, zlib.crc32(tag)) == struct.unpack_from(">I", data, end - 4)[0],
+             "PNG chunk checksum mismatch")
+        if width is None:
+            need(tag == b"IHDR" and size == 13, "missing leading PNG image header")
+            width, height, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", body)
+            # Chromium screenshots, not arbitrary PNG imports. For deliberate format
+            # changes, update this independent verifier and retain corresponding tests.
+            need(width in WIDTHS and 240 <= height <= 24000, "unexpected screenshot dimensions")
+            need(depth == 8 and color in (2, 6) and (comp, filt, interlace) == (0, 0, 0),
+                 "unexpected Chromium screenshot encoding")
+            channels = {2: 3, 6: 4}[color]
+        elif tag == b"IHDR":
+            raise ValueError("duplicate PNG image header")
+        elif tag == b"IDAT":
+            pieces.append(body)
+        elif tag == b"IEND":
+            need(size == 0 and end == len(data) and pieces, "invalid PNG terminator")
+            ended = True
+        elif tag[0] & 32 == 0:
+            need(tag == b"PLTE", "unrecognized critical PNG chunk")
+        pos = end
+    need(ended, "missing PNG terminator")
+    stride = 1 + width * channels
+    size = height * stride
+    need(size <= MAX_RASTER, "oversize screenshot raster")
+    decoder = zlib.decompressobj()
+    raster = decoder.decompress(b"".join(pieces), size + 1)
+    need(len(raster) == size and decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail,
+         "invalid or oversized compressed PNG raster")
+    need(all(raster[i] <= 4 for i in range(0, size, stride)), "invalid PNG row filter")
+    return width, height
+
+
+def check_archive(path, art, run, head_git, tested_git):
+    need(0 < path.stat().st_size == art["size_in_bytes"] <= MAX_ARCHIVE, "archive size mismatch")
+    with path.open("rb") as fp:
+        digest = hashlib.file_digest(fp, "sha256").hexdigest()
+    need(art["digest"] == "sha256:" + digest, "archive differs from GitHub's published digest")
+    expected = {f"reporting-{s}-{w}.png": (s, w) for s in STATES for w in WIDTHS}
+    head_sha = run["head_sha"]
+    head_tree, _ = git_record(head_git, head_sha)
+    with zipfile.ZipFile(path) as z:
+        entries = z.infolist()
+        names = [i.filename for i in entries]
+        need(len(names) == len(set(names)) and set(names) == set(expected) | {STATUS_FILE},
+             "missing, duplicate, extra, nested or diagnostic artifact member")
+        need(sum(i.file_size for i in entries) <= MAX_ARCHIVE, "oversize artifact contents")
+        for i in entries:
+            kind = stat.S_IFMT(i.external_attr >> 16)
+            need(kind in (0, stat.S_IFREG) and not i.flag_bits & 1
+                 and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                 and 0 < i.file_size <= (MAX_META if i.filename == STATUS_FILE else MAX_PNG),
+                 "invalid artifact member type or size")
+        m = strict_json(z.read(STATUS_FILE))
+        tested = commit_id(m["tested_checkout_sha"])
+        tree, parents = git_record(tested_git, tested)
+        need(m["job"] == "reporting-browser" and m["event"] == run["event"] and m["head_sha"] == head_sha
+             and m["tree_sha"] == tree == head_tree, "manifest source or tested tree mismatch")
+        need(str(run["id"]) == str(m["run_id"]) and str(run["run_attempt"]) == str(m["attempt"]),
+             "manifest run or attempt mismatch")
+        if run["event"] == "push":
+            need(tested == head_sha, "main checkout did not test the pushed SHA")
+        else:
+            need(tested == head_sha or (len(parents) == 2 and parents[1] == head_sha),
+                 "PR checkout is not the feature head or its GitHub test merge")
+        need(m["steps"] == dict.fromkeys(STEPS, "success"), "not all release evidence steps passed")
+        journeys = m["journeys"]
+        need(isinstance(journeys, list) and len(journeys) == len(JOURNEYS)
+             and set(journeys) == JOURNEYS, "incomplete or duplicated named journeys")
+        rows = m["screenshots"]
+        need(isinstance(rows, list) and len(rows) == len(expected)
+             and {r["file"] for r in rows} == set(expected), "incorrect screenshot matrix")
+        seen = set()
+        for row in rows:
+            filename = row["file"]
+            state, width = expected[filename]
+            data = z.read(filename)
+            w, h = png_dimensions(data)
+            sha = hashlib.sha256(data).hexdigest()
+            need((w, h) == (width, row["height"])
+                 and (row["state"], row["width"], row["bytes"], row["sha256"]) == (state, width, len(data), sha),
+                 "screenshot contents or identity mismatch: " + filename)
+            need(sha not in seen, "duplicate image bytes for distinct states or widths")
+            seen.add(sha)
+    return dict(run_id=run["id"], attempt=run["run_attempt"], event=run["event"], head_sha=head_sha,
+                tested_checkout_sha=tested, tree_sha=tree, artifact_id=art["id"], artifact_sha256=digest,
+                jobs=len(JOBS), journeys=len(JOURNEYS), screenshots=len(expected))
+
+
+def check_run(directory, pull, sha, event):
+    run, jobs, artifacts, head, tested = [read_json(directory / (n + ".json"))
+                                         for n in ("run", "jobs", "artifacts", "head", "checkout")]
+    art = inspect_run(run, jobs, artifacts, pull, sha, event)
+    return check_archive(directory / "archive.zip", art, run, head, tested)
+
+
+def verify_release(directory, pr_sha, main_sha=None):
+    pull = read_json(directory / "pull.json")
+    check_pull(pull, pr_sha, main_sha)
+    pr = check_run(directory / "pr", pull, pr_sha, "pull_request")
+    output = {"pr": pr}
+    if main_sha:
+        main = check_run(directory / "main", pull, main_sha, "push")
+        _, parents = git_record(read_json(directory / "main/head.json"), main_sha)
+        need(len(parents) == 2 and parents[1] == pr_sha, "final main is not the reviewed PR merge commit")
+        need(main["run_id"] != pr["run_id"] and main["artifact_id"] != pr["artifact_id"]
+             and main["tree_sha"] == pr["tree_sha"], "main is not an independently tested identical tree")
+        output["main"] = main
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path, help="private evidence directory, with PR and optional main subdirs")
+    parser.add_argument("--pr-sha", required=True, help="full independently expected feature head SHA")
+    parser.add_argument("--main-sha", help="also verify the PR merge and separate actual main push run")
+    args = parser.parse_args()
+    try:
+        result = verify_release(args.directory, args.pr_sha, args.main_sha)
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error, struct.error) as e:
+        parser.exit(1, f"Stage 06 acceptance not verified: {e}\n")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

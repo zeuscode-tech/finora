@@ -29,3 +29,35 @@ Use synthetic organizations only. Do not reuse ordinary workspaces for the fixtu
 | Exact release | Final feature SHA and its PR run, actual tested checkout/tree, separate merged main SHA and main push run, same reviewed tree, inspected named job steps and independent downloaded artifact verification. No release on missing, skipped or indeterminate gates. |
 
 Tests, diagnostics, downloadable screenshots and public workflow artifacts must contain **only** the allowed synthetic evidence. Do not include raw reports, original statements, report or signed auth tokens, HTML dumps, browser traces, customer files or SQL/bind values. Source coverage, release evidence and production professional review remain distinct obligations.
+
+## Independently verify the CI evidence
+
+The [offline gate](../tests/release/check_stage_06_actions.py) checks GitHub run, attempt, commit and artifact metadata **and the original ZIP bytes**. It expects 13 named jobs: the 11 baseline jobs plus `reporting-browser` and `reporting-migration`. Inspect logs separately for actual test counts, genuine MinIO and unsigned 403, populated upgrade, scale/oracle results and skipped tests. Visual meaning, accessibility and accounting correctness are not established by checksum verification.
+
+For a candidate PR and then its distinct actual main push, retain evidence **privately** in this layout (do not add the downloads to Git):
+
+```text
+proof/pull.json
+proof/pr/{run.json,jobs.json,artifacts.json,head.json,checkout.json,archive.zip}
+proof/main/{run.json,jobs.json,artifacts.json,head.json,checkout.json,archive.zip}
+```
+
+Download from the GitHub API for `repos/zeuscode-tech/finora` with your usual authorized client. Keep the archive unmodified; do not unzip and re-zip it.
+
+| Local name | Source relative to the repository API path |
+|---|---|
+| `pull.json` | `pulls/{number}`; refresh after the authorized merge. Confirm branch, expected feature head and merged SHA independently. |
+| `run.json`, `jobs.json` | `actions/runs/{run_id}` and `actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100`. A rerun of only selected jobs is not a full fresh attempt. |
+| `artifacts.json`, `archive.zip` | `actions/runs/{run_id}/artifacts?per_page=100` and original binary `actions/artifacts/{id}/zip` for **finora-reporting-evidence**. If expired or unavailable, do not substitute a local archive. |
+| `head.json`, `checkout.json` | Git Database `git/commits/{sha}` for the known head and for the checkout SHA reported in the ZIP's `reporting-ci-status.json`. Do not manufacture commit metadata from the manifest. Save the PR test-merge object while reachable. |
+
+```sh
+python -m unittest discover -s tests/release -p test_stage_06_actions.py -v
+python tests/release/check_stage_06_actions.py proof --pr-sha "$FINAL_PR_SHA"
+# Only after merge AND the separate completed main push run:
+python tests/release/check_stage_06_actions.py proof --pr-sha "$FINAL_PR_SHA" --main-sha "$MERGED_MAIN_SHA"
+```
+
+A PR's Actions checkout may be a synthetic merge. The script checks that it is either the reviewed feature head or its test merge, its **tree** equals the reviewed head's tree, and the final main tree matches both. Never count the synthetic merge as the actual merged main SHA. The verifier expects the merge-commit workflow; a different merge strategy needs explicit provenance review, not a relaxed hash check. An expired/absent artifact remains unverified.
+
+The offline gate also checks the successful manifest, all named journeys, the four widths and genuine distinct PNG files (size, decoded dimensions, checksums). Its own synthetic unit fixtures are not Finora product screenshots. **Local verifier self-check: 10/10 tests passed** on this workstream; no final Stage 06 run or archive is asserted by that result.
