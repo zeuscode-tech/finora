@@ -1,0 +1,32 @@
+# Stage 10 integrated QA report
+
+**Current verdict: STAGE 10 NOT COMPLETE — ENGINEERING ACCEPTANCE BLOCKED.**
+
+The reviewed Stage 09 [baseline](78_Stage_09_Test_Report.md) is not evidence for
+the new release. This draft adds dedicated browser, encrypted restore and
+hardening jobs to the 19 inherited job families. The job output and original
+artifacts on the exact draft head are the authoritative observed outcomes.
+A successful narrow checkpoint does not complete the corresponding release
+gate; the independent verifier requires 12 genuine cross-feature journeys,
+at least 24 verified responsive states at four widths, full restore and
+hardening records, and a separate identical reviewed main-tree run.
+
+## What to run
+
+- `python tests/release/test_stage_10_actions.py` and the unmodified Stage 09
+  self-tests verify that incomplete or wrong-SHA evidence is not accepted.
+- The focused PostgreSQL suites in `backend/tests/test_stage10_*.py` exercise
+  literal finance expectations, preserved export bytes, privacy defaults,
+  PostgreSQL/Redis-backed billing recovery and concurrent workspace reads.
+  See the focused workflow logs for executed counts and failures.
+- `tests/e2e/stage10_release.py` uses real browser sessions and services and
+  fails closed on remaining journeys. The initial checkout does not certify
+  keyboard/accessibility, fault recovery or restored browser workflow.
+- `bash tests/release/restore/drill.sh` uses two disposable stacks and writes
+  only a narrowly scoped sanitized checkpoint; full encrypted lineage,
+  original export expiry and key custody gates remain separate.
+
+See [implementation](84_Stage_10_Implementation_Report.md),
+[security and privacy](86_Release_Security_And_Privacy_Assessment.md),
+[restore](88_Backup_Restore_And_Disaster_Recovery_Report.md) and
+[commercial gates](92_Final_Release_Readiness_And_Commercial_Gates.md).

@@ -1,0 +1,310 @@
+"""Stage 10 cross-feature evidence. Incomplete collection exits nonzero."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+from uuid import UUID
+
+from playwright.sync_api import expect, sync_playwright
+from financial_flows import account
+from foundation_support import BASE, PASSWORD, accept, company, invite, register
+from import_flows import confirm, ledger, poll, preview, stopped_worker, upload
+from relationship_flows import acct, api, matching, record
+from reporting_fixture import DATE, attest, capture, get
+from reporting_flows import download, route, queue
+from transaction_flows import button, loc
+import assistant_flows as assistant
+import banking_flows as bank
+import billing_flows as billing
+import fx_flows as fx
+from decimal import Decimal
+
+DEST = Path(__file__).parent / "stage10-evidence"
+WIDTHS = (390, 768, 1280, 1440)
+CASES = (
+    "onboarding-import-export", "team-grant-revoke", "workspace-switch",
+    "import-overlap-rollback", "fx-history", "financial-relationships",
+    "bank-replay-revoke", "assistant-evidence", "billing-lifecycle",
+    "worker-recovery", "restored-workspace", "disabled-degraded-mode",
+)
+# Lookup driven by the actual application routes, not static rendered mocks.
+ROUTES = (
+    ("accounts", "accounts"), ("accounts-create", "accounts/new"),
+    ("transactions", "transactions"), ("transaction-create", "transactions/new"),
+    ("imports", "imports"), ("imports-upload", "imports/new"),
+    ("classification-categories", "categories"), ("transfers", "transfers"),
+    ("refunds", "refunds"), ("loans", "loans"), ("obligations", "obligations"),
+    ("obligations-create", "obligations/new"), ("reconciliation", "reconciliation"),
+    ("dashboard", "overview"), ("report-cash-flow", "reports/cash-flow"),
+    ("report-operating", "reports/operating-result"), ("report-obligations", "reports/obligations"),
+    ("exchange-rates", "exchange-rates"), ("team", "team"), ("settings", "settings"),
+    ("audit", "audit"), ("banking", "integrations"), ("assistant", "assistant"), ("billing", "billing"),
+)
+PHASE = "setup"
+RESULTS = {x: "not-executed" for x in CASES}
+PNG = []
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def evidence(page, org):
+    original = page.viewport_size
+    for state, path in ROUTES:
+        for width in WIDTHS:
+            page.set_viewport_size({"width": width, "height": 844 if width == 390 else 900})
+            loc(page, org, path)
+            expect(page).to_have_url(re.compile(f"/o/{org}/{re.escape(path)}(?:[?#].*)?$"))
+            main = page.get_by_role("main")
+            expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
+            expect(main.get_by_role("progressbar")).to_have_count(0)
+            page.evaluate("document.fonts.ready")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (state, width)
+            image = f"release-{state}-{width}.png"
+            data = page.screenshot(path=DEST / image, animations="disabled", full_page=True)
+            actual_width, height = struct.unpack(">II", data[16:24])
+            assert actual_width == width
+            PNG.append(dict(state=state, route=path, width=width, height=height, file=image,
+                            bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                            context="authenticated-synthetic-local", journey="onboarding-import-export", assertion="route heading and no page overflow"))
+    page.set_viewport_size(original)
+
+
+def first_journey(p, org):
+    aid = account(p, org, "Release Cash Bank", "USD", "1000").rsplit("/", 1)[1]
+    UUID(aid)
+    a = {"id": aid}
+    statement = b"Date,Description,Amount,ID\n2024-04-01,Release synthetic revenue,200,S10-1\n"
+    batch = upload(p, org, a, statement)
+    assert preview(p, org, batch)["counts"]["ready"] == 1
+    posted = confirm(p, org, batch)
+    assert posted["counts"]["posted"] == 1 and ledger(p, org, a) == "1200.00"
+    loc(p, org, "transactions")
+    p.get_by_role("link", name="Release synthetic revenue", exact=True).click()
+    button(p, "Edit classification").click()
+    p.get_by_label("Kind 1", exact=True).select_option("operating_revenue")
+    p.get_by_label("Reason for classification").fill("Release independent synthetic review")
+    button(p, "Save classification").click()
+    expect(p.get_by_role("heading", name="Revision 2", exact=True)).to_be_visible()
+    attest(p, org, a, "1200")
+    route(p, org, "dashboard")
+    dashboard = get(p, org, "dashboard", DATE)
+    assert dashboard["native"]["USD"]["closing"] == "1200.00"
+    assert dashboard["status"] == "complete"
+    route(p, org, "cash-flow")
+    for fmt in ("csv", "pdf"):
+        if fmt != "csv":
+            route(p, org, "cash-flow")
+        data, _ = download(p, org, queue(p, fmt), fmt)
+        if fmt == "pdf":
+            assert data.startswith(b"%PDF-")
+            extracted = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data,
+                                       capture_output=True, check=True, timeout=30).stdout.decode()
+            assert re.search(r"(?<![0-9])(?:1,?200|200)\.00(?![0-9])", extracted)
+        else:
+            import csv
+            rows = list(csv.reader(data.decode("utf-8-sig").splitlines()))
+            assert any("1200.00" in row or "200.00" in row for row in rows)
+    return a
+
+
+def queued_revoke(browser, owner, org):
+    _, editor, email = register(browser, "stage10-editor")
+    accept(editor, invite(owner, org, email, "editor"))
+    _, viewer, viewer_email = register(browser, "stage10-viewer")
+    accept(viewer, invite(owner, org, viewer_email, "viewer"))
+    route(viewer, org, "cash-flow")
+    assert viewer.request.get(f"{BASE}/api/v1/organizations/{org}/memberships").status in (403, 404)
+    route(editor, org, "cash-flow")
+    with stopped_worker():
+        job = queue(editor, "csv")
+        loc(owner, org, "team")
+        row = owner.get_by_role("row").filter(has=owner.get_by_role("cell", name=email))
+        button(row, "Revoke").click()
+        button(owner, "Confirm").click()
+        expect(row.get_by_role("cell", name="revoked")).to_be_visible()
+        assert editor.request.get(f"{BASE}/api/v1/organizations/{org}/reports/exports/{job['id']}").status in (403, 404)
+    loc(editor, org, "overview")
+    editor.wait_for_url("**/organizations")
+
+
+def scope_switch(p, first):
+    second = company(p, "Stage 10 Independent Workspace")
+    account(p, second, "Separate Cash", "USD", "777")
+    loc(p, first, "accounts")
+    expect(p.get_by_role("link", name="Release Cash Bank", exact=True)).to_be_visible()
+    loc(p, second, "accounts")
+    expect(p.get_by_role("link", name="Separate Cash", exact=True)).to_be_visible()
+    expect(p.get_by_role("link", name="Release Cash Bank", exact=True)).to_have_count(0)
+    p.go_back()
+    expect(p.get_by_role("link", name="Release Cash Bank", exact=True)).to_be_visible()
+    outsider = p.context.browser.new_context()
+    try:
+        assert outsider.request.get(f"{BASE}/api/v1/organizations/{first}/accounts").status in (401, 403, 404)
+    finally:
+        outsider.close()
+
+
+def overlap_recovery(p):
+    o = company(p, "Stage 10 Reimport and Correction")
+    a = acct(p, o, "Release import account", opening="1000")
+    statement = b"Date,Description,Amount,ID\n2024-04-01,Release receipt,200,REL-1\n"
+    i = upload(p, o, a, statement)
+    preview(p, o, i)
+    confirm(p, o, i)
+    replay = upload(p, o, a, statement)
+    assert preview(p, o, replay)["counts"]["duplicate"] == 1
+    independent = record(p, o, a, "30", "Independent cash entry")
+    assert ledger(p, o, a) == "1230.00"
+    loc(p, o, f"imports/{i}")
+    button(p, "Review rollback").click()
+    dlg = p.get_by_role("dialog")
+    dlg.get_by_label("Rollback reason").fill("Release fixture correction")
+    dlg.get_by_label("Current password").fill(PASSWORD)
+    button(dlg, "Confirm rollback").click()
+    poll(p, o, i, "rolled_back", "rollback")
+    assert ledger(p, o, a) == "1030.00"
+    assert api(p, o, "transactions/"+independent["id"])["amount"] == "30.00"
+
+
+def fx_history(p):
+    o = company(p, "Stage 10 Historical FX")
+    a = acct(p, o, "Independent FX EUR", ccy="EUR")
+    t = record(p, o, a, "20", "Unvalued synthetic receipt", "operating_revenue", day="02")
+    old = capture(p, o, get(p, o, "cash-flow", DATE | {"display": "base_flow"}))
+    before = api(p, o, "reports/snapshots/"+old["id"])["projection"]
+    fx.open_tx(p, o, t)
+    expect(p.locator(".fx-panel").get_by_text("Unavailable", exact=True)).to_be_visible()
+    dlg = fx.edit(p, "1.20", "Synthetic historical valuation acceptance")
+    button(dlg, "Confirm valuation").click()
+    expect(p.locator(".fx-panel").get_by_text("USD 24.00", exact=True)).to_be_visible()
+    assert ledger(p, o, a) == "20.00"
+    assert api(p, o, "reports/snapshots/"+old["id"])["projection"] == before
+
+
+def relationships(p):
+    o = company(p, "Stage 10 Native Transfer")
+    a = acct(p, o, "Transfer out bank", opening="1000")
+    b = acct(p, o, "Transfer in drawer", kind="cash")
+    debit = record(p, o, a, "-100", "Independent outgoing")
+    credit = record(p, o, b, "100", "Independent incoming")
+    matching(p, o, debit, credit)
+    assert (ledger(p, o, a), ledger(p, o, b)) == ("900.00", "100.00")
+    data = get(p, o, "cash-flow", DATE | {"display": "base_flow"})
+    assert data["native"]["USD"]["closing"] == "1000.00"
+    assert data["base_flow"]["external_known"]["net"] == "0.00"
+
+
+def banking(p):
+    bank.check_config()
+    o = company(p, "Stage 10 Banking Evidence")
+    a = bank.account(p, o, "USD", "1000")
+    bank.landing(p, o)
+    d = bank.opened_consent(p)
+    bank.issue(d, p)
+    c = bank.confirm(d, p)
+    bank.conn(p, o, c)
+    bank.map_ui(p, o, c, a)
+    old = bank.report(p, o, a)
+    bank.private_fixture(o, c, "pending")
+    bank.sync(p, o, c)
+    assert bank.balance(p, o, a) == Decimal("1000.00")
+    row = bank.row(p, o, c, "Synthetic receipt")
+    assert bank.decision(p, o, c, row, "approve")["movement_id"]
+    assert bank.balance(p, o, a) == Decimal("1100.00")
+    bank.conn(p, o, c)
+    assert bank.sync(p, o, c)["new_facts"] == 0
+    assert old["native"]["USD"]["closing"] == "1000.00"
+    assert bank.report(p, o, a)["native"]["USD"]["closing"] == "1100.00"
+
+
+def assistant_evidence(p, o, a):
+    before = ledger(p, o, a)
+    answer = assistant.ask(p, o, "Show my cash balances.")
+    assert answer["answer"]["facts"]
+    denied = assistant.ask(p, o, "Approve all bank transactions.")
+    assert denied["answer"]["outcome"] == "unsupported"
+    assert ledger(p, o, a) == before
+
+
+def billing_lifecycle(p, o, email, a):
+    before = ledger(p, o, a)
+    billing.managed_checkout(p, o, email)
+    assert ledger(p, o, a) == before
+
+
+def run():
+    global PHASE
+    checkout = git("rev-parse", "HEAD")
+    head = os.getenv("FINORA_EVIDENCE_HEAD_SHA", checkout)
+    if checkout != head:
+        raise RuntimeError("release scenarios require the exact intended checkout")
+    DEST.mkdir(exist_ok=False)
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, executable_path=os.getenv("FINORA_TEST_CHROMIUM") or None)
+            context, owner, email = register(browser, "stage10-owner")
+            org = company(owner, "Stage 10 Synthetic Workspace")
+            PHASE = CASES[0]
+            a = None
+            try:
+                a = first_journey(owner, org)
+            except Exception as exc:
+                RESULTS[PHASE] = f"failed:{type(exc).__name__}"
+                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+            else:
+                RESULTS[PHASE] = "partial-observation-review-api-not-ui"
+            PHASE = "responsive-route-inventory"
+            try:
+                evidence(owner, org)
+            except Exception as exc:
+                print(f"Stage 10 responsive inventory: {type(exc).__name__}", flush=True)
+            PHASE = CASES[1]
+            try:
+                queued_revoke(browser, owner, org)
+            except Exception as exc:
+                RESULTS[PHASE] = f"failed:{type(exc).__name__}"
+                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+            else:
+                RESULTS[PHASE] = "partial-export-only-no-role-change"
+            checks = (
+                (2, "partial-no-delayed-request", lambda: scope_switch(owner, org)),
+                (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
+                (4, "partial-second-override-not-yet-verified", lambda: fx_history(owner)),
+                (5, "partial-transfer-only", lambda: relationships(owner)),
+                (6, "partial-consent-replay-without-revocation", lambda: banking(owner)),
+                (7, "partial-citations-no-revocation", lambda: assistant_evidence(owner, org, a)),
+                (8, "partial-no-new-over-cap-period-check", lambda: billing_lifecycle(owner, org, email, a)),
+            )
+            for index, limitation, callback in checks:
+                PHASE = CASES[index]
+                if a is None and index in (7, 8):
+                    RESULTS[PHASE] = "blocked-first-journey-fixture"
+                    continue
+                try:
+                    callback()
+                except Exception as exc:
+                    RESULTS[PHASE] = f"failed:{type(exc).__name__}"
+                    print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+                else:
+                    RESULTS[PHASE] = limitation
+            browser.close()
+    finally:
+        complete = all(x == "passed" for x in RESULTS.values()) and len(PNG) == 96
+        (DEST / "stage10-release.json").write_text(json.dumps({
+            "status": "passed" if complete else "incomplete", "failed_or_last_phase": PHASE,
+            "head_sha": head, "tested_checkout_sha": checkout, "tree_sha": git("rev-parse", "HEAD^{tree}"),
+            "event": os.getenv("GITHUB_EVENT_NAME", "local"),
+            "run_id": int(os.getenv("GITHUB_RUN_ID", "0")), "attempt": int(os.getenv("GITHUB_RUN_ATTEMPT", "0")),
+            "journeys": [k for k, v in RESULTS.items() if v == "passed"], "journey_results": RESULTS,
+            "accessibility": "not-certified", "screenshots": PNG,
+        }, indent=2) + "\n")
+    assert complete, "Stage 10 browser gates incomplete; consult release-browser.json"
+
+
+if __name__ == "__main__":
+    run()
