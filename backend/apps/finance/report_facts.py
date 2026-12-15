@@ -13,6 +13,7 @@ from . import financial_engine as engine
 from .financial_engine_metrics import Flows, ZERO
 
 MAX_EVIDENCE = 100_000
+MAX_EVENT_BYTES = 256 * 1024
 MAX_MANIFEST_BYTES = 96 * 1024 * 1024
 MAX_CATEGORIES = 2048
 MAX_BUCKET_CELLS = 4096
@@ -28,8 +29,13 @@ class Evidence:
 
     def write(self, row):
         data = engine._canonical(row)
+        # _canonical appends a framing newline; the per-record storage limit is
+        # measured on canonical JSON bytes, without framing.
+        event_bytes = len(data) - 1
+        if event_bytes > MAX_EVENT_BYTES:
+            raise ValidationError("A source record exceeds the 256 KiB report evidence limit.")
         self.count += 1
-        self.size += len(data)
+        self.size += event_bytes
         if self.count > MAX_EVIDENCE or self.size > MAX_MANIFEST_BYTES:
             raise ValidationError(
                 "Report evidence limit exceeded. Select fewer accounts or a shorter interval."
@@ -57,17 +63,27 @@ def _summary(flow, complete):
 
 def _metric_ids(component, internal):
     kind, nature = component["kind"], component["nature"]
-    ids = {nature}
+    # Aliased nature names preserve the simple list used by earlier clients;
+    # prefixed names are unambiguous when used as metric selectors.
+    ids = {nature, "nature." + nature, "valuation"}
     if nature == "unresolved":
         ids.add("unresolved")
     elif nature == "transfer" and internal:
-        ids.add("internal_net")
+        ids.update(("internal_net", "translation_effect"))
     else:
-        ids.add("external_known")
+        ids.update(
+            (
+                "external_known",
+                "external_inflows"
+                if Decimal(component["native_amount"]) > 0
+                else "external_outflows",
+            )
+        )
         if nature == "operating":
             ids.update(
                 (
                     "surplus",
+                    "margin_percent",
                     "revenue" if kind in ("operating_revenue", "refund_revenue") else "expense",
                 )
             )
@@ -85,11 +101,25 @@ class Trace:
         self.flows, self.categories, self.activity = {}, {}, []
 
     def add(self, row):
+        if row["type"] == "settlement":
+            # This links a real posting to a separate commitment. It is not a
+            # second contributor to inflows, revenue or stock.
+            i = self._position(row["effective_at"])
+            row = {
+                **row,
+                "currency": row["native_currency"],
+                "bucket": self.windows[i].left.isoformat(),
+                "metric_ids": ["settlements"],
+            }
         self.evidence.write({**row, "period": self.period})
 
-    def add_report_posting(self, row, parts):
-        position = bisect_right(self.starts, datetime.fromisoformat(row["effective_at"])) - 1
+    def _position(self, effective_at):
+        position = bisect_right(self.starts, datetime.fromisoformat(effective_at)) - 1
         assert 0 <= position < len(self.windows)
+        return position
+
+    def add_report_posting(self, row, parts):
+        position = self._position(row["effective_at"])
         bucket = self.windows[position].left.isoformat()
         currency = row["currency"]
         units = self.units[currency]

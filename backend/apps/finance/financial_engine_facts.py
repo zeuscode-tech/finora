@@ -133,7 +133,7 @@ def batches(account, start, end, pin, *, category_context=False):
         yield facts, parts, snapshots, transfers, refunds
 
 
-def settlements(account, ids, known):
+def settlements(account, ids, known, *, report_context=False):
     """Separate context only. Payment is in the selected economic interval.
 
     The 05.6 release restates attribution at its own knowledge instant, not a
@@ -158,6 +158,15 @@ def settlements(account, ids, known):
     for row in rows.iterator(chunk_size=256):
         yield {
             "type": "settlement",
+            # Only Stage 06 needs the bucket instant and additional source pins.
+            # Keep the accepted Stage 05.7 response/evidence digest unchanged.
+            **({
+                "effective_at": row.effective_at.isoformat(),
+                "source_id": str(row.source_id),
+                "classification_revision": row.classification_revision,
+                "component_no": row.component_no,
+                "valuation_revision": row.valuation_revision,
+            } if report_context else {}),
             "id": str(row.id),
             "account_id": str(account.pk),
             "transaction_id": str(row.transaction_id),

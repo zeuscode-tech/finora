@@ -48,15 +48,17 @@ def band(day, due):
     )
 
 
-def _evidence(org, ids, day, known, send):
+def _evidence(org, labels, day, known, send):
     """Release is a later knowledge event restating a captured allocation, not a cash event."""
     events = ObligationEvent.objects.filter(
-        organization=org, obligation_id__in=ids, recorded_at__lte=known
+        organization=org, obligation_id__in=labels.keys(), recorded_at__lte=known
     ).filter(Q(effective_on__lte=day) | Q(kind="released", settlement__business_date__lte=day))
     for e in events.order_by("obligation_id", "revision").iterator(chunk_size=256):
         send(
             {
                 "type": "obligation_event",
+                **labels[e.obligation_id],
+                "metric_ids": ["obligation_history"],
                 "id": str(e.pk),
                 "obligation_id": str(e.obligation_id),
                 **{
@@ -75,7 +77,7 @@ def _evidence(org, ids, day, known, send):
     settlements = (
         ObligationSettlement.objects.filter(
             organization=org,
-            obligation_id__in=ids,
+            obligation_id__in=labels.keys(),
             created_at__lte=known,
             business_date__lte=day,
         )
@@ -86,6 +88,8 @@ def _evidence(org, ids, day, known, send):
         send(
             {
                 "type": "obligation_settlement",
+                **labels[s.obligation_id],
+                "metric_ids": ["obligation_settlements"],
                 "id": str(s.pk),
                 "settlement_id": str(s.pk),
                 "obligation_id": str(s.obligation_id),
@@ -113,7 +117,9 @@ def _evidence(org, ids, day, known, send):
 def project(org, day, known, send):
     rows = register.registered(org, day, known).order_by("pk")
     groups, aged, counts, total, sample = {}, {}, defaultdict(int), 0, []
+    upcoming = []
     for batch in batched(rows.iterator(chunk_size=256), 256):
+        labels = {}
         for o in batch:
             key = (o.direction, o.currency_id, o.minor_units)
             if key not in groups:
@@ -124,24 +130,50 @@ def project(org, day, known, send):
             total += 1
             open_amount = o._remaining
             bucket = band(day, o._due) if open_amount and open_amount > 0 else None
-            acc["cancelled_face_amount" if o._cancelled else "face_amount"] += o.total_amount
+            face = "cancelled_face_amount" if o._cancelled else "face_amount"
+            metric_ids = {"obligation_count", face}
+            labels[o.pk] = {
+                "currency": o.currency_id,
+                "direction": o.direction,
+                "status": o._status,
+                "aging_band": bucket,
+            }
+            acc[face] += o.total_amount
             acc["settled_amount"] += o._settled
+            if o._settled:
+                metric_ids.add("settled_amount")
             if open_amount is not None:
+                metric_ids.add("outstanding_amount")
                 acc["outstanding_amount"] += open_amount
             if bucket:
+                metric_ids.add("aging." + bucket)
                 aged[key][bucket][0] += 1
                 aged[key][bucket][1] += open_amount
                 if o._overdue:
+                    metric_ids.add("overdue_amount")
                     acc["overdue_amount"] += open_amount
                 elif o._due is not None and o._due <= day + timedelta(days=30):
+                    metric_ids.add("upcoming_amount")
                     acc["upcoming_amount"] += open_amount
             minimal = {k: v for k, v in register.summary(o).items() if k not in OMIT}
             send(
-                {**minimal, "type": "obligation", "obligation_id": str(o.pk), "aging_band": bucket}
+                {
+                    **minimal,
+                    "type": "obligation",
+                    "obligation_id": str(o.pk),
+                    "aging_band": bucket,
+                    "metric_ids": sorted(metric_ids),
+                }
             )
+            if "upcoming_amount" in metric_ids:
+                # Small bounded nearest-due preview, independent of UUID ordering
+                # of the register sample; full date/amount populations remain exact.
+                upcoming.append(minimal)
+                upcoming.sort(key=lambda row: (row["due_on"], row["id"]))
+                del upcoming[10:]
             if len(sample) < 10:
                 sample.append(minimal)
-        _evidence(org, [o.pk for o in batch], day, known, send)
+        _evidence(org, labels, day, known, send)
     result = []
     for key in sorted(groups):
         direction, code, units = key
@@ -170,5 +202,6 @@ def project(org, day, known, send):
         "scope": "organization",
         "groups": result,
         "items": sample,
+        "upcoming": upcoming,
         "count": total,
     }

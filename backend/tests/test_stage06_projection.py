@@ -120,6 +120,16 @@ class CaptureEconomics(Reading, TestCase):
         self.assertEqual(snap["status"], "complete")
         self.assertEqual(snap["evidence_count"], len(events))
         self.assertEqual(len([x for x in events if x["type"] == "posting"]), 8)
+        for metric, expected in (("external_inflows", "510.00"), ("external_outflows", "-155.00")):
+            self.assertEqual(
+                sum(
+                    Decimal(part["native_amount"])
+                    for row in events
+                    for part in row.get("components", [])
+                    if metric in part["metric_ids"]
+                ),
+                Decimal(expected),
+            )
         self.assertEqual(len([x for x in events if x["type"] == "reconciliation_check"]), 2)
         n = snap["native"]["USD"]
         self.assertEqual(
@@ -289,6 +299,21 @@ class CaptureEconomics(Reading, TestCase):
         self.assertEqual({x["band"]: x["amount"] for x in g["aging"]}["days_1_30"], "30.00")
         self.assertEqual(d["native"]["USD"]["closing"], "1090.00")
         self.assertEqual(len([x for x in events if x["type"] == "obligation_settlement"]), 2)
+        linked = [r for r in events if "settlements" in r["metric_ids"]]
+        self.assertEqual(len(linked), 2)
+        self.assertTrue(all(r["currency"] == r["native_currency"] for r in linked))
+        self.assertTrue(
+            all(
+                (r["direction"], r["currency"], r["aging_band"])
+                == ("receivable", "USD", "days_1_30")
+                for r in events
+                if r["type"] in ("obligation_settlement", "obligation_event")
+            )
+        )
+        self.assertTrue(
+            all(r["bucket"] == "2024-04-01" and "net" not in r["metric_ids"] for r in linked)
+        )
+        self.assertEqual(len([r for r in events if "settled_amount" in r["metric_ids"]]), 1)
         self.assertEqual(self.cash_counts(), before)
         self.release_payment(obligation, a, s["settlement"])
         v = self.r("obligations", {"as_of": "2024-04-30"})
@@ -296,6 +321,122 @@ class CaptureEconomics(Reading, TestCase):
         self.assertEqual(d["obligations"]["groups"][0]["outstanding_amount"], "30.00")
         self.assertIsNone(v["base_flow"])
         self.assertEqual(v["scope"]["account_ids"], [])
+
+    def test_compare_only_compatible_base_flows_and_valid_denominators(self):
+        from apps.finance import rec_coverage, reconciliation
+
+        self.movement("-10", "operating_expense", day="01")
+        self.movement("100", "operating_revenue", day="02")
+        self.movement("200", "operating_revenue", day="03")
+        for day, closing in enumerate(("990", "1090", "1290", "1290", "1290"), start=1):
+            scope = {
+                "account_id": self.a["id"],
+                "period_start": f"2024-04-{day:02}T00:00:00Z",
+                "period_end": f"2024-04-{day + 1:02}T00:00:00Z",
+            }
+            cov = rec_coverage.coverage(self.owner, self.org.pk, scope)
+            rec_coverage.declare(
+                self.owner,
+                self.org.pk,
+                scope
+                | {
+                    "reason": "Reviewed synthetic day",
+                    "source_type": "manual",
+                    "source_reference": f"Day {day}",
+                },
+                str(uuid4()),
+                uuid4(),
+                '"' + cov["fingerprint"] + '"',
+            )
+            preview = reconciliation.preview(self.owner, self.org.pk, scope)
+            saved = reconciliation.create(
+                self.owner,
+                self.org.pk,
+                scope
+                | {
+                    "observed_closing": closing,
+                    "reason": "Independent synthetic observation",
+                    "boundary_claim": "before_exclusive_end",
+                },
+                str(uuid4()),
+                uuid4(),
+                etag='"' + preview["fingerprint"] + '"',
+            )
+            self.confirm(saved)
+
+        def comparison(day):
+            return self.r(
+                query={
+                    "from": f"2024-04-{day:02}",
+                    "to_exclusive": f"2024-04-{day + 1:02}",
+                    "comparison": "previous",
+                }
+            )["comparison"]
+
+        negative = comparison(2)
+        self.assertEqual(negative["status"], "complete")
+        self.assertEqual((negative["from"], negative["to_exclusive"]), ("2024-04-01", "2024-04-02"))
+        self.assertEqual(
+            negative["delta"]["net"],
+            {"amount": "110.00", "percent": None, "reason": "NONPOSITIVE_DENOMINATOR"},
+        )
+        self.assertEqual(
+            comparison(3)["delta"]["net"], {"amount": "100.00", "percent": "100.00", "reason": None}
+        )
+        self.assertEqual(
+            comparison(5)["delta"]["net"],
+            {"amount": "0.00", "percent": None, "reason": "NONPOSITIVE_DENOMINATOR"},
+        )
+
+    def test_full_population_not_preview_and_late_revision_evidence(self):
+        facts = [self.create_tx("1", effective_at=f"2024-04-01T00:00:{i:02}Z") for i in range(51)]
+        before_rows = []
+        before = self.r(emit=before_rows.append)
+        by_id = {r["transaction_id"]: r for r in before_rows if r["type"] == "posting"}
+        self.assertEqual(len(before["activity"]), 10)
+        self.assertEqual(set(by_id), {tx["id"] for tx in facts})
+        self.assertEqual(before["native"]["USD"]["net"], "51.00")
+        tail = facts[-1]
+        self.classify(self.tx_info(tail), [self.component(1, "1", "operating_revenue")])
+        now = []
+        after = self.r(emit=now.append)
+        self.assertNotEqual(before["fingerprint"], after["fingerprint"])
+        self.assertEqual(by_id[tail["id"]]["components"][0]["kind"], "unclassified")
+        self.assertIn(
+            "margin_percent",
+            next(
+                row
+                for row in now
+                if row["type"] == "posting" and row["transaction_id"] == tail["id"]
+            )["components"][0]["metric_ids"],
+        )
+        self.assertEqual(after["base_flow"]["net"], "51.00")
+        self.assertEqual(after["base_flow"]["operating_known"]["revenue"], "1.00")
+
+    def test_upcoming_preview_bounded_sorted_not_register_sample(self):
+        for day in range(13, 0, -1):
+            self.commitment("2", due_on=f"2024-05-{day:02}")
+        overdue = self.commitment("9", due_on="2024-04-29")
+        self.commitment("4", due_on="2024-06-01")
+        events = []
+        v = self.r("obligations", {"as_of": "2024-04-30"}, emit=events.append)["obligations"]
+        self.assertEqual(v["count"], 15)
+        self.assertEqual(v["groups"][0]["upcoming_amount"], "26.00")
+        self.assertEqual(
+            [r["due_on"] for r in v["upcoming"]], [f"2024-05-{i:02}" for i in range(1, 11)]
+        )
+        nearest = [r for r in events if "upcoming_amount" in r["metric_ids"]]
+        self.assertEqual(len(nearest), 13)
+        self.assertTrue(
+            all(
+                r["type"] == "obligation" and "aging.not_yet_due" in r["metric_ids"]
+                for r in nearest
+            )
+        )
+        self.assertEqual(
+            [r["obligation_id"] for r in events if "overdue_amount" in r["metric_ids"]],
+            [overdue["id"]],
+        )
 
     def test_checked_scope_and_unknown_history(self):
         with self.assertRaises(NotFound):
