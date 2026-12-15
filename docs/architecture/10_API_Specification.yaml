@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.11
+  version: 1.0.12
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -28,6 +28,7 @@ tags:
 - name: banking
 - name: automation
 - name: assistant
+- name: billing
 paths:
   /auth/csrf:
     get:
@@ -4962,6 +4963,45 @@ paths:
         '412': {"description": "Reviewed revision changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         '429': {"description": "Assistant quota or rate limit.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         '503': {"description": "Assistant disabled or temporarily unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+  /billing/plans:
+    get:
+      tags: [billing]
+      operationId: get_billing_plans
+      summary: Read illustrative synthetic plan catalog
+      responses:
+        '200': {description: Versioned synthetic plans and test price notice}
+        '401': {description: Authentication required}
+  /organizations/{orgId}/billing:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    get:
+      tags: [billing]
+      operationId: get_organization_billing
+      summary: Read effective subscription and usage; invoices are owner-only
+      responses:
+        '200': {description: Authorized billing snapshot}
+        '403': {description: Active membership required}
+  /organizations/{orgId}/billing/changes:
+    parameters: [{"$ref": "#/components/parameters/OrgId"}]
+    post:
+      tags: [billing]
+      operationId: post_organization_billing_change
+      summary: Schedule synthetic plan change or cancellation with expected revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_revision]
+              properties:
+                expected_revision: {type: integer, minimum: 0}
+                plan_code: {type: string, enum: [starter, team, scale]}
+                cancel: {type: boolean}
+      responses:
+        '200': {description: Updated authorized billing snapshot}
+        '400': {description: Invalid or stale review}
+        '403': {description: Owner role required}
   /organizations/{orgId}/assistant/attention:
     parameters: [{"$ref": "#/components/parameters/OrgId"}]
     get:

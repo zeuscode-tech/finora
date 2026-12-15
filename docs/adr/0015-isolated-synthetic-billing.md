@@ -1,0 +1,11 @@
+# ADR 0015 — Isolated synthetic billing foundation
+
+Status: proposed engineering decision, 15 December 2026.
+
+Finora sells access to an organization. Its subscription and simulated provider invoices are separate from the organization's cash, obligations, bank feeds, and accounting exports. No billing event posts a financial transaction. Existing organizations retain a visible legacy compatibility grant; no migration may infer a paid contract from a legacy trial status or null deadline. New synthetic organizations can opt into a no-card 14-day trial. Server UTC time governs all exact boundaries. A provider-signed, tenant-bound period or privileged synthetic operator grant is required for a paid-like test state. Checkout completion alone gives no access.
+
+Starter, Team, and Scale catalog versions carry server-owned integer USD cents and typed limits. A new version is required to change a published offer; existing commitments retain their pinned version. The $29/$59/$119 monthly prices and 2/7/20 seats, 3/10/30 accounts, and 1,000/5,000/20,000 originals are commercial hypotheses, not approved terms. No tax or proration is calculated. The local deterministic adapter is the default test mechanism; the Stripe Sandbox adapter requires a separate explicit configuration and authorization. Neither may activate live payment, banking, or external AI. Correctness, security, history, corrections, and authorized export are never paywalled.
+
+Usage admission must be atomic with a distinct original posting and its durable identity. Retries and corrections do not consume additional units. Existing users and resources cannot be deleted merely for an overage. Commercial enforcement is disabled for ordinary legacy development until an explicit isolated test mode is selected. Decisions remain the intersection of current membership, RBAC, tenant scope, provider evidence, entitlements, safety limits, and environment gates.
+
+Before changing these choices, decide legal entity and market, tax and disclosures, signed pricing, cancellation/refund policy, provider eligibility, retention/privacy, infrastructure costs, and user demand. Passing engineering tests does not authorize sale or deployment.

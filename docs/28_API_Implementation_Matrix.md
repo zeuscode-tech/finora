@@ -1,9 +1,12 @@
 # 28 — API implementation matrix
 
-OpenAPI v1.0.11 covers 104 paths and 133 operations (132 implemented). Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
+OpenAPI v1.0.12 covers 107 paths and 136 operations (135 implemented). Stage 09 adds three synthetic billing reads/change operations. The account deletion-request remains deferred.
 
 | Method / path | Status | Contract note |
 |---|---|---|
+| `GET /billing/plans` | Implemented Stage 09, preliminary | Authenticated illustrative plan catalog; no live offer. |
+| `GET /organizations/{orgId}/billing` | Implemented Stage 09, preliminary | Membership-scoped state and owner-only simulated invoice history. |
+| `POST /organizations/{orgId}/billing/changes` | Implemented Stage 09, preliminary | Owner-only scheduled change with expected revision; no payment activation. |
 | `GET /auth/csrf` | Implemented, contract sample tested | Session bootstrap for authenticated browser actions. |
 | `POST /auth/verify-email/resend` | Implemented, contract sample tested | Non-enumerating verification response. |
 | `GET /auth/me` | Implemented, deprecated | Alias of GET /me. |
@@ -158,3 +161,5 @@ a short-lived grant only in the current Finora Owner session. The provider
 webhook does not use session authentication; a verified webhook is a fetch hint,
 not a posting instruction. Exact path and method counts are validated against
 the live Django resolver tree by the inventory test.
+
+Stage 09 synthetic billing routes: `GET /billing/plans` lists illustrative versioned prices; `GET /organizations/{orgId}/billing` returns a membership-scoped snapshot with owner-only invoice records; `POST /organizations/{orgId}/billing/changes` accepts an owner-only expected-revision plan/cancel request. No public paid activation, webhook or real checkout endpoint is exposed. This is an incomplete Stage 09 implementation and does not certify the remaining billing acceptance gates.
