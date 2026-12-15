@@ -34,3 +34,16 @@ See [implementation](84_Stage_10_Implementation_Report.md),
 Local focused evidence: one composed financial scenario and three operations tests passed on disposable PostgreSQL 16.2 and Redis 6.2.14. Three standalone privacy assertions passed; the contract validates 111 paths, 140 operations, 139 implemented. The hosted run is separate.
 
 A separate report-export test also passed locally (13.134 s): PostgreSQL/Redis and two genuine prefork workers, a substitute S3 transport, a kill after upload, and two claims with exactly one publication. The hosted MinIO run remains required.
+
+## First hosted checkpoint (2026-12-15)
+
+[PR run 49553869700](https://github.com/zeuscode-tech/finora/actions/runs/49553869700)
+tested exact revision `b6b790bf0f2d08e0886c8dbfc3c9c54adb818b54`.
+Twenty-one of 22 jobs succeeded, including all 19 inherited jobs,
+hardening and isolated restore. The new browser job failed: onboarding
+and relationships timed out; import overlap and bank replay hit assertions.
+Several other journeys were partial or did not run. The original
+[checkpoint manifest](https://github.com/zeuscode-tech/finora/actions/runs/49553869700/artifacts/16886746413)
+records 96 passing route/width checks and successful report-evidence keyboard checks
+at 390 and 1440 pixels. It did not retain the original PNGs; their recorded hashes
+alone do not establish exact visual acceptance.

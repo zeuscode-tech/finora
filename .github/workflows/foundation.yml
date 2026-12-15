@@ -1002,6 +1002,7 @@ jobs:
           python3 -m pip install playwright==1.65.3
           python3 -m playwright install --with-deps chromium
       - name: Run cross-feature release browser suite
+        id: stage10_journeys
         env:
           FINORA_DISPOSABLE_BANKING_TEST: '1'
           FINORA_DISPOSABLE_ASSISTANT_E2E: '1'
@@ -1023,6 +1024,20 @@ jobs:
           name: finora-release-browser-checkpoint
           path: tests/e2e/stage10-evidence/stage10-release.json
           if-no-files-found: ignore
+          retention-days: 7
+      - name: Verify exact-attempt synthetic screenshot checkpoint
+        id: stage10_capture_checkpoint
+        if: failure() && steps.stage10_journeys.outcome == 'failure'
+        run: python3 tests/release/check_stage_10_screenshot_checkpoint.py tests/e2e/stage10-evidence
+      - name: Keep verified synthetic screenshots for visual review only
+        if: failure() && steps.stage10_capture_checkpoint.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: finora-release-screenshots-checkpoint
+          path: |
+            tests/e2e/stage10-evidence/stage10-release.json
+            tests/e2e/stage10-evidence/release-*.png
+          if-no-files-found: error
           retention-days: 7
       - if: always()
         run: docker compose down -v

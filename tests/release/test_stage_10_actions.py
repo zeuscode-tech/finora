@@ -1,10 +1,15 @@
 """Fail closed when new release evidence is absent or incomplete."""
+import hashlib
+import json
+import struct
+import zlib
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import check_stage_10_actions as s10
+import check_stage_10_screenshot_checkpoint as checkpoint
 from check_stage_09_actions import STAGE_09
 
 
@@ -19,6 +24,48 @@ class StageTenChecks(unittest.TestCase):
     def test_rejects_missing_responsive_inventory(self):
         with self.assertRaisesRegex(ValueError, "responsive matrix"):
             s10._screens(None, [], set())
+
+    def test_screenshot_checkpoint_is_not_release_evidence(self):
+        def chunk(tag, body):
+            return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            manifest = {"status": "incomplete", "head_sha": "head", "tested_checkout_sha": "head",
+                        "tree_sha": "tree", "event": "pull_request", "run_id": 1, "attempt": 2,
+                        "screenshots": []}
+            file = path / "stage10-release.json"
+            for state_id in range(24):
+                state = f"view-{state_id}"
+                for width in sorted(s10.WIDTHS):
+                    name = f"release-{state}-{width}.png"
+                    raster = (bytes([0]) + bytes([state_id, 0, 0]) * width) * 320
+                    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB",
+                            width, 320, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raster))
+                            + chunk(b"IEND", b""))
+                    (path / name).write_bytes(data)
+                    manifest["screenshots"].append({
+                        "state": state, "width": width, "height": 320, "file": name,
+                        "context": "authenticated-synthetic-local", "journey": "workspace-switch",
+                        "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+                    })
+            env = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "2"}
+            with patch.dict(checkpoint.os.environ, env), patch.object(
+                checkpoint.subprocess, "check_output", side_effect=lambda args, text: (
+                    "tree" if args[-1] == "HEAD^{tree}" else "head"
+                ),
+            ):
+                file.write_text(json.dumps(manifest))
+                self.assertEqual(checkpoint.verify_local(path), 96)
+                manifest["attempt"] = 1
+                file.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, "not bound"):
+                    checkpoint.verify_local(path)
+                manifest["attempt"] = 2
+                file.write_text(json.dumps(manifest))
+                (path / manifest["screenshots"][0]["file"]).unlink()
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    checkpoint.verify_local(path)
 
     def test_rejects_baseline_claim_without_release_artifacts(self):
         with tempfile.TemporaryDirectory() as d:

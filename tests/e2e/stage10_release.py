@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import traceback
 import subprocess
 from uuid import UUID
 
@@ -50,6 +51,14 @@ RESPONSIVE = {}
 ACCESSIBILITY = {}
 
 
+def safe_failure(exc):
+    frames = traceback.extract_tb(exc.__traceback__)
+    return type(exc).__name__ + ":" + ",".join(
+        f"{Path(frame.filename).name}:{frame.lineno}" for frame in frames
+        if "/tests/e2e/" in frame.filename
+    )
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
@@ -77,8 +86,8 @@ def evidence(page, org):
                                     bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
                                     context="authenticated-synthetic-local", journey="onboarding-import-export", assertion="route heading and no page overflow"))
                 except Exception as exc:
-                    RESPONSIVE[mark] = f"failed:{type(exc).__name__}"
-                    print(f"Stage 10 responsive {mark}: {type(exc).__name__}", flush=True)
+                    RESPONSIVE[mark] = f"failed:{safe_failure(exc)}"
+                    print(f"Stage 10 responsive {mark}: {safe_failure(exc)}", flush=True)
                 else:
                     RESPONSIVE[mark] = "passed"
     finally:
@@ -120,8 +129,11 @@ def first_journey(p, org):
     assert preview(p, org, batch)["counts"]["ready"] == 1
     posted = confirm(p, org, batch)
     assert posted["counts"]["posted"] == 1 and ledger(p, org, a) == "1200.00"
-    loc(p, org, "transactions")
-    p.get_by_role("link", name="Release synthetic revenue", exact=True).click()
+    txs = api(p, org, "transactions?from=2024-04-01&to_exclusive=2024-04-30")["items"]
+    matches = [row for row in txs if row["description"] == "Release synthetic revenue"]
+    assert len(matches) == 1, "expected exactly one persisted imported movement"
+    loc(p, org, "transactions/" + str(UUID(matches[0]["id"])))
+    expect(p.get_by_role("heading", name="Release synthetic revenue", exact=True)).to_be_visible()
     button(p, "Edit classification").click()
     p.get_by_label("Kind 1", exact=True).select_option("operating_revenue")
     p.get_by_label("Reason for classification").fill("Release independent synthetic review")
@@ -194,7 +206,10 @@ def overlap_recovery(p):
     preview(p, o, i)
     confirm(p, o, i)
     replay = upload(p, o, a, statement)
-    assert preview(p, o, replay)["counts"]["duplicate"] == 1
+    assert replay == i and ledger(p, o, a) == "1200.00", "exact file replay must resolve to original batch"
+    overlap = upload(p, o, a, statement + b"2024-04-02,New receipt,15,REL-2\n")
+    counts = preview(p, o, overlap)["counts"]
+    assert counts["duplicate"] == 1 and counts["ready"] == 1, "overlap requires distinct reviewed row outcomes"
     independent = record(p, o, a, "30", "Independent cash entry")
     assert ledger(p, o, a) == "1230.00"
     loc(p, o, f"imports/{i}")
@@ -227,8 +242,8 @@ def relationships(p):
     o = company(p, "Stage 10 Native Transfer")
     a = acct(p, o, "Transfer out bank", opening="1000")
     b = acct(p, o, "Transfer in drawer", kind="cash")
-    debit = record(p, o, a, "-100", "Independent outgoing")
-    credit = record(p, o, b, "100", "Independent incoming")
+    debit = record(p, o, a, "-100", "Independent outgoing", "transfer")
+    credit = record(p, o, b, "100", "Independent incoming", "transfer")
     matching(p, o, debit, credit)
     assert (ledger(p, o, a), ledger(p, o, b)) == ("900.00", "100.00")
     data = get(p, o, "cash-flow", DATE | {"display": "base_flow"})
@@ -248,7 +263,8 @@ def banking(p):
     bank.map_ui(p, o, c, a)
     old = bank.report(p, o, a)
     bank.private_fixture(o, c, "pending")
-    bank.sync(p, o, c)
+    sync = bank.sync(p, o, c)
+    assert sync["fetched"] >= 5, "worker must read the synthetic fixture"
     assert bank.balance(p, o, a) == Decimal("1000.00")
     row = bank.row(p, o, c, "Synthetic receipt")
     assert bank.decision(p, o, c, row, "approve")["movement_id"]
@@ -257,6 +273,18 @@ def banking(p):
     assert bank.sync(p, o, c)["new_facts"] == 0
     assert old["native"]["USD"]["closing"] == "1000.00"
     assert bank.report(p, o, a)["native"]["USD"]["closing"] == "1100.00"
+    bank.conn(p, o, c)
+    bank.btn(p, "Disconnect").click()
+    dialog = p.get_by_role("dialog", name="Disconnect this connection?")
+    dialog.get_by_label("Disconnect reason").fill("Synthetic release fixture disconnected")
+    dialog.get_by_label(re.compile("Current Finora password")).fill(PASSWORD)
+    with p.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/disconnect")) as reply:
+        bank.btn(dialog, "Confirm disconnect").click()
+    assert reply.value.status in (200, 202)
+    bank.conn(p, o, c)
+    expect(bank.btn(p, "Request sync")).to_have_count(0)
+    assert bank.http(p, o, "integrations/connections/"+c)["state"] == "revoked"
+    assert bank.balance(p, o, a) == Decimal("1100.00")
 
 
 def assistant_evidence(p, o, a):
@@ -291,48 +319,49 @@ def run():
             try:
                 a = first_journey(owner, org)
             except Exception as exc:
-                RESULTS[PHASE] = f"failed:{type(exc).__name__}"
-                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+                RESULTS[PHASE] = f"failed:{safe_failure(exc)}"
+                print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             else:
                 RESULTS[PHASE] = "partial-observation-review-api-not-ui"
             PHASE = "responsive-route-inventory"
             try:
                 evidence(owner, org)
             except Exception as exc:
-                print(f"Stage 10 responsive inventory: {type(exc).__name__}", flush=True)
+                print(f"Stage 10 responsive inventory: {safe_failure(exc)}", flush=True)
             PHASE = "keyboard-evidence-dialog"
             try:
                 keyboard_and_reflow(owner, org)
             except Exception as exc:
-                ACCESSIBILITY[PHASE] = f"failed:{type(exc).__name__}"
-                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+                ACCESSIBILITY[PHASE] = f"failed:{safe_failure(exc)}"
+                print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             PHASE = CASES[1]
             try:
                 queued_revoke(browser, owner, org)
             except Exception as exc:
-                RESULTS[PHASE] = f"failed:{type(exc).__name__}"
-                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+                RESULTS[PHASE] = f"failed:{safe_failure(exc)}"
+                print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
             else:
                 RESULTS[PHASE] = "partial-export-only-no-role-change"
+            if a is None:
+                # A failure in import/export must not mask assistant or billing UI findings.
+                a = acct(owner, org, "Synthetic fallback demo account", opening="1000")
+                record(owner, org, a, "200", "Synthetic fallback receipt", "operating_revenue")
             checks = (
                 (2, "partial-no-delayed-request", lambda: scope_switch(owner, org)),
                 (3, "partial-active-dependency-denial-not-yet-verified", lambda: overlap_recovery(owner)),
                 (4, "partial-second-override-not-yet-verified", lambda: fx_history(owner)),
                 (5, "partial-transfer-only", lambda: relationships(owner)),
-                (6, "partial-consent-replay-without-revocation", lambda: banking(owner)),
+                (6, "partial-no-compensation-or-remote-confirmation", lambda: banking(owner)),
                 (7, "partial-citations-no-revocation", lambda: assistant_evidence(owner, org, a)),
                 (8, "partial-no-new-over-cap-period-check", lambda: billing_lifecycle(owner, org, email, a)),
             )
             for index, limitation, callback in checks:
                 PHASE = CASES[index]
-                if a is None and index in (7, 8):
-                    RESULTS[PHASE] = "blocked-first-journey-fixture"
-                    continue
                 try:
                     callback()
                 except Exception as exc:
-                    RESULTS[PHASE] = f"failed:{type(exc).__name__}"
-                    print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
+                    RESULTS[PHASE] = f"failed:{safe_failure(exc)}"
+                    print(f"Stage 10 {PHASE}: {safe_failure(exc)}", flush=True)
                 else:
                     RESULTS[PHASE] = limitation
             browser.close()
