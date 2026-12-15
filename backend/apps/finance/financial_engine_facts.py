@@ -20,6 +20,11 @@ from .models import (
 )
 
 
+# A logical evidence block is part of the v1 digest. Physical lookup size isn't.
+EVIDENCE_BLOCK = 256
+REPORT_LOOKUP_BLOCK = 512
+
+
 @dataclass(frozen=True)
 class Fact:
     posting: Transaction
@@ -28,7 +33,7 @@ class Fact:
     links: tuple = ()
 
 
-def _population(account, start, end, pin):
+def _population(account, start, end, pin, *, report_context=False):
     """Scan posting IDs in bounded chunks. The historical path NEVER selects current revisions."""
     source = "source__import_record__preview"
     if pin:
@@ -71,11 +76,22 @@ def _population(account, start, end, pin):
             .select_related(source)
             .order_by("id")
         )
+        if report_context:
+            # These are immutable source pins, not the free text of a posting,
+            # source document or full import preview. Read only the required JSON
+            # key instead of materializing arbitrary normalized import metadata.
+            rows = rows.annotate(
+                report_precision=F("source__import_record__evidence__precision"),
+            ).only(
+                "account", "currency", "current_revision", "effective_at", "amount", "reverses",
+                "source__event_id", "source__source_type", "source__import_record__batch",
+                "source__import_record__preview__mapping",
+            )
         for row in rows.iterator(chunk_size=256):
             yield Fact(row, row.current_revision, row.snapshot_id)
 
 
-def _links(org_id, ids, facts, pinned):
+def _links(org_id, ids, facts, pinned, *, report_context=False):
     transfer = Transfer.objects.filter(organization_id=org_id)
     refund = Refund.objects.filter(organization_id=org_id)
     if pinned:
@@ -93,13 +109,20 @@ def _links(org_id, ids, facts, pinned):
             Q(from_transaction_id__in=ids) | Q(to_transaction_id__in=ids), state="matched"
         )
         refund = refund.filter(refund_transaction_id__in=ids, state="matched")
+    if report_context:
+        transfer = transfer.only(
+            "from_transaction__account__type", "from_transaction__currency",
+            "from_transaction__effective_at", "to_transaction__account__type",
+            "to_transaction__currency", "to_transaction__effective_at",
+        )
+        refund = refund.only("refund_transaction", "original_transaction", "original_allocation", "kind")
     transfers = {}
     for link in transfer.select_related("from_transaction__account", "to_transaction__account"):
         transfers[link.from_transaction_id] = transfers[link.to_transaction_id] = link
     return transfers, {link.refund_transaction_id: link for link in refund}
 
 
-def _parts(org_id, ids, facts, pinned):
+def _parts(org_id, ids, facts, pinned, *, category_context=False):
     rows = TransactionClassification.objects.filter(organization_id=org_id, transaction_id__in=ids)
     if pinned:
         revisions = defaultdict(list)
@@ -111,26 +134,47 @@ def _parts(org_id, ids, facts, pinned):
         rows = rows.filter(choices)
     else:
         rows = rows.filter(revision=F("transaction__current_revision"))
+    if category_context:
+        # Only a current reporting view may capture current category display metadata.
+        rows = rows.select_related("category").only(
+            "transaction", "component_no", "amount", "kind", "loan",
+            "category__name", "category__revision",
+        )
     components = defaultdict(list)
     for part in rows.order_by("transaction_id", "component_no"):
         components[part.transaction_id].append(part)
     return components
 
 
-def batches(account, start, end, pin):
+def batches(account, start, end, pin, *, category_context=False):
     """The working set is bounded independently of the number of ledger movements."""
     org_id = account.organization_id
-    for facts in batched(_population(account, start, end, pin), 256):
+    # Current report views can read narrow full-context batches. Historical
+    # 05.7 evidence keeps its accepted pin selection and batch behavior.
+    chunk_size = REPORT_LOOKUP_BLOCK if category_context else EVIDENCE_BLOCK
+    population = _population(account, start, end, pin, report_context=category_context)
+    for facts in batched(population, chunk_size):
         ids = [fact.posting.pk for fact in facts]
         snapshots = Snapshot.objects.filter(
             organization_id=org_id, pk__in=[f.snapshot_id for f in facts if f.snapshot_id]
-        ).in_bulk()
-        parts = _parts(org_id, ids, facts, pin)
-        transfers, refunds = _links(org_id, ids, facts, pin)
-        yield facts, parts, snapshots, transfers, refunds
+        )
+        if category_context:
+            snapshots = snapshots.only(
+                "transaction", "target_currency", "source_units", "target_units", "revision", "kind",
+                "rate", "business_date", "reporting_timezone", "policy", "unavailable_reason",
+                "transfer", "base_amount",
+            )
+        snapshots = snapshots.in_bulk()
+        parts = _parts(org_id, ids, facts, pin, category_context=category_context)
+        transfers, refunds = _links(org_id, ids, facts, pin, report_context=category_context)
+        # Stable evidence order: settlement context follows each canonical
+        # 256-posting block. Widen DB fetches without reordering the already
+        # reviewed stream or invalidating its fingerprint.
+        for evidence_block in batched(facts, EVIDENCE_BLOCK):
+            yield evidence_block, parts, snapshots, transfers, refunds
 
 
-def settlements(account, ids, known):
+def settlements(account, ids, known, *, report_context=False):
     """Separate context only. Payment is in the selected economic interval.
 
     The 05.6 release restates attribution at its own knowledge instant, not a
@@ -155,6 +199,15 @@ def settlements(account, ids, known):
     for row in rows.iterator(chunk_size=256):
         yield {
             "type": "settlement",
+            # Only Stage 06 needs the bucket instant and additional source pins.
+            # Keep the accepted Stage 05.7 response/evidence digest unchanged.
+            **({
+                "effective_at": row.effective_at.isoformat(),
+                "source_id": str(row.source_id),
+                "classification_revision": row.classification_revision,
+                "component_no": row.component_no,
+                "valuation_revision": row.valuation_revision,
+            } if report_context else {}),
             "id": str(row.id),
             "account_id": str(account.pk),
             "transaction_id": str(row.transaction_id),
@@ -209,7 +262,9 @@ def trace_posting(
             "batch_id": str(record.batch_id),
             "preview_id": str(record.preview_id),
             "mapping_id": str(record.preview.mapping_id),
-            "precision": record.evidence.get("precision"),
+            "precision": (
+                tx.report_precision if hasattr(tx, "report_precision") else record.evidence.get("precision")
+            ),
         }
     internal = False
     if transfer:

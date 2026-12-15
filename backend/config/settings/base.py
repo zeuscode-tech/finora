@@ -15,7 +15,7 @@ SECRET_KEY = required("DJANGO_SECRET_KEY")
 DEBUG = False
 ALLOWED_HOSTS = [s for s in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if s]
 CSRF_TRUSTED_ORIGINS = [s for s in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if s]
-INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "rest_framework", "apps.identity", "apps.organizations", "apps.audit", "apps.fx", "apps.billing", "apps.accounts", "apps.ingestion", "apps.finance"]
+INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "rest_framework", "apps.identity", "apps.organizations", "apps.audit", "apps.fx", "apps.billing", "apps.accounts", "apps.ingestion", "apps.finance", "apps.reporting"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "apps.identity.middleware.RequestIdMiddleware", "apps.identity.middleware.AbsoluteSessionMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware"]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.debug", "django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages"]}}]
@@ -56,3 +56,9 @@ FX_FIXTURE_MODE = os.getenv("FINORA_FX_FIXTURES") == "1"
 CELERY_BEAT_SCHEDULE={"dispatch_statement_outbox":{"task":"apps.ingestion.tasks.recover","schedule":60.0},"expire_statement_evidence":{"task":"apps.ingestion.tasks.purge","schedule":900.0}}
 DATA_UPLOAD_MAX_NUMBER_FILES=1
 FILE_UPLOAD_MAX_MEMORY_SIZE=262144
+
+# Export rows are the durable outbox. Broker messages contain routing IDs only.
+CELERY_BEAT_SCHEDULE.update({
+    "dispatch_report_exports": {"task": "apps.reporting.tasks.recover", "schedule": 60.0},
+    "expire_report_copies": {"task": "apps.reporting.tasks.purge", "schedule": 300.0},
+})

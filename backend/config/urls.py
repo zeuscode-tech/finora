@@ -10,6 +10,8 @@ from apps.finance import views as finance
 from apps.finance import relationship_views as rel
 from apps.finance import obligation_views as ob
 from apps.finance import rec_views as rec
+from apps.reporting.report_views import CurrentReport
+from apps.reporting import views as reports
 
 def health(request): return JsonResponse({"status":"ok"})
 def ready(request):
@@ -17,6 +19,16 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/organizations/<uuid:org_id>/reports/exports", reports.ExportCollection.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reports/exports/<uuid:pk>", reports.ExportDetail.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reports/exports/<uuid:pk>/download", reports.ExportDownload.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reports/snapshots", reports.SnapshotCollection.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reports/snapshots/<uuid:pk>", reports.SnapshotDetail.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/reports/snapshots/<uuid:pk>/evidence", reports.SnapshotEvidence.as_view()),
+    path("api/v1/organizations/<uuid:org_id>/dashboard", CurrentReport.as_view(report_type="dashboard")),
+    path("api/v1/organizations/<uuid:org_id>/reports/cash-flow", CurrentReport.as_view(report_type="cash-flow")),
+    path("api/v1/organizations/<uuid:org_id>/reports/operating-result", CurrentReport.as_view(report_type="operating-result")),
+    path("api/v1/organizations/<uuid:org_id>/reports/obligations", CurrentReport.as_view(report_type="obligations")),
     path("api/v1/organizations/<uuid:org_id>/reconciliations", rec.Register.as_view()),
     path("api/v1/organizations/<uuid:org_id>/reconciliations/preview", rec.Preview.as_view()),
     path("api/v1/organizations/<uuid:org_id>/reconciliations/coverage", rec.Coverage.as_view()),

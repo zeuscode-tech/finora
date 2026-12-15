@@ -1,0 +1,48 @@
+{
+  "scope": "Independent synthetic management-report cases; amounts are exact decimal strings. No captured customer or account data.",
+  "A": {
+    "period": {"from": "2024-04-01", "to_exclusive": "2024-05-01"},
+    "bank": {"opening": "1000.00", "stock_entered": "0.00", "inflows": "510.00", "outflows": "255.00", "net": "255.00", "closing": "1255.00"},
+    "cash": {"opening": "0.00", "stock_entered": "0.00", "inflows": "100.00", "outflows": "0.00", "net": "100.00", "closing": "100.00"},
+    "group": {"opening": "1000.00", "stock_entered": "0.00", "inflows": "610.00", "outflows": "255.00", "net": "355.00", "closing": "1355.00"},
+    "external": {"inflows": "510.00", "outflows": "155.00", "net": "355.00"},
+    "nature": {"financing": "250.00", "operating": "105.00", "transfer": "0.00", "unresolved": "0.00"},
+    "operating": {"revenue": "180.00", "expense": "75.00", "surplus": "105.00", "margin_percent": "58.33", "complete": true},
+    "unclassified_repayment": {"revenue": "180.00", "expense": "70.00", "surplus": "110.00", "margin_percent": null, "complete": false},
+    "bank_observation": "1254.00", "bank_variance": "-1.00", "native_internal_net": "0.00", "principal_outstanding": "250.00", "matched_without_review": "incomplete"
+  },
+  "B": {
+    "native_currency": "EUR", "native_close": "120.00", "base_currency": "USD",
+    "old_known": "110.00", "old_missing": 1, "after_resolution": "134.00", "after_override": "136.00",
+    "all_missing": null, "rounds_to_zero": "0.00", "signed_residual_parts": ["-0.06","-0.05"], "signed_residual_total": "-0.11",
+    "jpy_half_even": ["150","152"], "kwd_half_even": ["0.306","-0.306"], "aggregate_beyond_one_posting": "19999999999999999.98"
+  },
+  "C": {
+    "processor_close": "0.00", "processor_bank_net": "97.00", "processor_revenue": "100.00", "processor_expense": "3.00", "processor_surplus": "97.00",
+    "single_leg_external_net": "97.00", "net_only_revenue": null, "matched_internal_net": "0.00",
+    "cross_usd_native_net": "-112.00", "cross_eur_native_net": "100.00", "cross_base_translation": "0.00", "cross_fee": "2.00",
+    "other_base_translation": "-2.00", "other_base_operating": "0.00"
+  },
+  "D": {
+    "face": "120.00", "partial_settled": "90.00", "partial_outstanding": "30.00", "partial_cash": "1090.00", "partial_revenue": "90.00",
+    "full_settled": "120.00", "full_outstanding": "0.00", "full_cash": "1120.00", "full_revenue": "120.00", "after_last_release_outstanding": "30.00",
+    "shared_payable": {"cash_out": "100.00", "first": "60.00", "second": "40.00"},
+    "aging": {"future": "not_yet_due", "0": "due_today", "1": "days_1_30", "30": "days_1_30", "31": "days_31_60", "60": "days_31_60", "61": "days_61_90", "90": "days_61_90", "91": "days_91_plus", "missing": "unscheduled"}
+  },
+  "E": {
+    "zone": "America/New_York",
+    "spring": {"from": "2024-03-10", "to_exclusive": "2024-03-11", "start": "2024-03-10T05:00:00+00:00", "end_exclusive": "2024-03-11T04:00:00+00:00", "hours": 23},
+    "autumn": {"from": "2024-11-03", "to_exclusive": "2024-11-04", "start": "2024-11-03T04:00:00+00:00", "end_exclusive": "2024-11-04T05:00:00+00:00", "hours": 25},
+    "spring_window": {"opening": "1007.00", "inflows": "10.00", "outflows": "3.00", "net": "7.00", "closing": "1014.00"},
+    "mid_period_stock": {"opening": "0.00", "stock_entered": "30.00", "inflows": "8.00", "outflows": "0.00", "closing": "38.00"},
+    "unknown_margin": null, "unknown_observation": null, "true_zero_observation": "0.00"
+  },
+  "scale": {
+    "period_postings": 20000, "components": 21000, "foreign_tenant": 64, "matched_transfer_pairs": 1000,
+    "USD": {"opening":"1000.00","inflows":"180000.00","outflows":"67000.00","net":"113000.00","closing":"114000.00"},
+    "EUR": {"opening":"0.00","inflows":"14000.00","outflows":"3000.00","net":"11000.00","closing":"11000.00"},
+    "base_flow": {"known_count":18000,"missing_count":2000,"inflows":"191000.00","outflows":"69200.00","net":"121800.00","internal_net":"0.00"},
+    "operating_known": {"revenue":"146000.00","expense":"51200.00","surplus":"94800.00","margin_percent":null,"complete":false},
+    "obligations":{"created":48,"attachments":24,"releases":12,"face":"1200.00","outstanding":"1140.00"}
+  }
+}

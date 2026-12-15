@@ -57,3 +57,9 @@ Design scenarios only; **none executed**. Fixture source values and expected res
 ### Stage 05.7 execution evidence
 
 The numbered cases above are the original design inventory. [Stage 05.7 test record](../56_Stage_05_7_Test_Report.md) and [whole-core QA](../58_Stage_05_Financial_Core_Final_QA.md) distinguish implemented, actually executed and future checks. Maintain all ten prior Actions jobs, add a separately isolated reconciliation-browser job, and verify both the final PR revision and a distinct main push. Only actual private MinIO authenticated encrypted read/write and anonymous HTTP denial satisfy storage acceptance; a local alternative is rehearsal evidence only.
+
+## Stage 06: prove the same report across layers
+
+Use independent literal amounts from [the synthetic fixture](../61_Stage_06_Test_Report.md) for screen, paged sources, CSV and PDF, including known subtotals and explicit nulls. Do not generate “expected” values with the projection being tested. Test the exact 05.7 populated upgrade, safe empty reverse/reapply, refusal before destructive populated rollback and no model drift. Reuse all baseline gates, retain real private MinIO and repeat the 20k benchmark in a **separate guarded disposable PostgreSQL database**. A passing migration from empty does not prove a populated upgrade; local filesystem or mock storage does not prove MinIO.
+
+The [offline release verifier](../../tests/release/check_stage_06_actions.py) binds the final PR run and separate main push to independently obtained Git objects, source metadata, archive digest and individual image bytes at four widths. This supplements, not replaces, reading actual job steps/logs and reviewing the rendered images. A workflow badge, a prior stage's run, counts copied from an expected matrix or a mocked success are not release evidence.

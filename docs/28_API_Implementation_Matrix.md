@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-Updated for OpenAPI v1.0.8 (66 paths, 88 operations: 81 implemented, 7 deferred) and PostgreSQL contract tests. Counts exclude path metadata and automatic HEAD/OPTIONS. Implemented foundation routes are checked by backend schema tests; not every optional filter/error branch has a schema assertion. Six account, eight transaction/category, ten transfer/refund/loan, four FX, seven import workflow, two mapping, one guarded import retry, six obligation register/detail/link/release and eight reconciliation operations are implemented. The six dashboard/report operations and deletion request remain unimplemented.
+OpenAPI v1.0.9 covers 70 paths and 93 operations. Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -79,12 +79,17 @@ Updated for OpenAPI v1.0.8 (66 paths, 88 operations: 81 implemented, 7 deferred)
 | `GET /organizations/{orgId}/reconciliations/{id}` | Implemented Stage 05.7 | Pinned decision plus separate current native and reporting staleness. |
 | `GET /organizations/{orgId}/reconciliations/{id}/evidence` | Implemented Stage 05.7 | Ordered posting, relationship (up to 25 lifecycle events per chunk) or coverage evidence. Scoped cursor, optional kind filter and matching count. |
 | `POST /organizations/{orgId}/reconciliations/{id}/review` | Implemented Stage 05.7 | Reasoned, explicit review with detail ETag. New immutable decision, never a flag toggle. |
-| `GET /organizations/{orgId}/dashboard` | Planned Stage 06 | — |
-| `GET /organizations/{orgId}/reports/cash-flow` | Planned Stage 06 | — |
-| `GET /organizations/{orgId}/reports/operating-result` | Planned Stage 06 | — |
-| `GET /organizations/{orgId}/reports/obligations` | Planned Stage 06 | — |
-| `POST /organizations/{orgId}/reports/exports` | Planned Stage 06 | — |
-| `GET /organizations/{orgId}/reports/exports/{id}` | Planned Stage 06 | — |
+| `GET /organizations/{orgId}/dashboard` | Implemented Stage 06 | Management overview. |
+| `GET /organizations/{orgId}/reports/cash-flow` | Implemented Stage 06 | Cash flow. |
+| `GET /organizations/{orgId}/reports/operating-result` | Implemented Stage 06 | Cash-basis operating result. |
+| `GET /organizations/{orgId}/reports/obligations` | Implemented Stage 06 | Organization-wide obligation aging. |
+| `POST /organizations/{orgId}/reports/snapshots` | Implemented Stage 06 | Capture the reviewed report. |
+| `GET /organizations/{orgId}/reports/snapshots/{id}` | Implemented Stage 06 | Read a private captured report. |
+| `GET /organizations/{orgId}/reports/snapshots/{id}/evidence` | Implemented Stage 06 | Page the captured source evidence. |
+| `GET /organizations/{orgId}/reports/exports` | Implemented Stage 06 | List own report exports. |
+| `POST /organizations/{orgId}/reports/exports` | Implemented Stage 06 | Queue a private CSV/PDF export. |
+| `GET /organizations/{orgId}/reports/exports/{id}` | Implemented Stage 06 | Read own job status. |
+| `GET /organizations/{orgId}/reports/exports/{id}/download` | Implemented Stage 06 | Download verified bytes by authenticated request. |
 | `GET /organizations/{orgId}/exchange-rates` | Implemented 05.4 | Directed reference register; tenant-scoped missing and frozen movements, date/pair/cursor, Decimal strings. |
 | `POST /organizations/{orgId}/exchange-rates/overrides` | Implemented 05.4 | Reasoned transaction-local override; membership, permanent idempotency, quoted composite If-Match. |
 | `POST /organizations/{orgId}/exchange-rates/resolutions` | Implemented 05.4 | Explicit eligible historical evidence reselection; same concurrency/authorization boundary. |

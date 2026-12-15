@@ -180,7 +180,9 @@ def reverse():
 
 
 def forward():
-    call_command("migrate", verbosity=0, interactive=False)
+    # Exercise the accepted 05.7 leaf. Applying later reporting first would
+    # allow Django to reverse an unrelated migration before the 05.7 guard.
+    call_command("migrate", *NEW, verbosity=0, interactive=False)
     assert NEW in installed()
 
 

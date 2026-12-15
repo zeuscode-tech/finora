@@ -22,8 +22,8 @@ Next.js 16 App Router + TypeScript + Tailwind 4 + shadcn/ui + Recharts, pending 
 | `/o/[orgId]/refunds` | link refund to original, partial and cumulative guard | editor manage |
 | `/o/[orgId]/obligations` and `/obligations/[id]` | due/overdue, partial settlement and source link | editor manage, viewer inspect |
 | `/o/[orgId]/reconciliation` | period/observed balance, expected balance, variance, gaps | editor run; viewer inspect |
-| `/o/[orgId]/reports/cash-flow`, `/operating-result`, `/obligations` | period, account filter, currency, completeness, source rows and export | all roles; label cash-basis explicitly |
-| `/o/[orgId]/reports/exports/[id]` | queued/ready/expired, signed download after membership check | requestor with current access |
+| `/o/[orgId]/reports/cash-flow`, `/operating-result`, `/obligations` | applicable report scope (period/account for flows, economic as-of for organization obligations), completeness, source and export | all roles; label cash-basis explicitly |
+| `/o/[orgId]/reports/exports/[id]` | queued/processing/ready/failed/expired; authenticated same-origin download with current requester check | requestor with current access |
 | `/o/[orgId]/exchange-rates` | source/date/rate; missing-rate queue; manual reasoned override | viewer read, editor override |
 | `/o/[orgId]/team` | invitations, members, revoke/transfer owner | owner only |
 | `/o/[orgId]/settings` | timezone/reporting start, retention/deletion and plan display | owner edit; others own profile via `/settings/profile` |
@@ -36,3 +36,9 @@ Every page supports loading skeleton, empty guidance, partial/incomplete warning
 ### Stage 05.7 check workspace
 
 The organization's reconciliation workspace shows separate arithmetic, source coverage and review states. It uses calendar dates without browser-zone conversion and lets the server resolve exact bounds. Financial displays format Decimal strings; missing observations and FX are not represented by zeros. Scoped history and evidence pages do not mix revisions, and authenticated read-only views are distinct from explicit confirmation actions.
+
+## Stage 06 reporting experience
+
+Open **Overview**, then Cash flow, Operating result or Obligations report within the same organization. Keep committed report filters in the URL; editing a dialog does not change applied scope until confirmation. Show the organization's period/timezone, native versus base-flow view, cutoff and quality next to the figures. Obligations are organization-wide as of an economic date rather than guessed from an unpaid item's bank account. Drilldown opens the exact captured evidence, never a client-side slice of the current transaction register.
+
+At 390 CSS px show compact summaries before long account/aging detail. Charts require an exact labeled table with units; suppress unsafe plots, never valid financial strings. Keep retry, incomplete, denial, expired and genuine zero states distinct. On org changes interrupt old requests and clear results rather than retaining charts or downloadable jobs. The [design inventory and comparison limits](../62_Dashboard_And_Reporting_Specification.md) distinguish Figma references from real browser captures.

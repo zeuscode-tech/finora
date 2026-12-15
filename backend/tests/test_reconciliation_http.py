@@ -612,15 +612,7 @@ class ContractInventory(SimpleTestCase):
             methods = {v for v in verbs if hasattr(view, v)} if view else {"get"}
             implemented.update((m, route) for m in methods)
         self.assertEqual(implemented - declared, set())
-        self.assertEqual(
-            declared - implemented,
-            {
-                ("post", "/organizations/{}/deletion-request"),
-                ("get", "/organizations/{}/dashboard"),
-                ("get", "/organizations/{}/reports/cash-flow"),
-                ("get", "/organizations/{}/reports/operating-result"),
-                ("get", "/organizations/{}/reports/obligations"),
-                ("post", "/organizations/{}/reports/exports"),
-                ("get", "/organizations/{}/reports/exports/{}"),
-            },
-        )
+        # Stage 06 intentionally closes the six previously planned entries;
+        # only the unrelated deletion-request remains deferred.
+        self.assertEqual(declared - implemented, {("post", "/organizations/{}/deletion-request")})
+        self.assertEqual((len(SPEC["paths"]), len(declared), len(implemented)), (70, 93, 92))

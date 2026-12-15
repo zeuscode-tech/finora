@@ -198,7 +198,12 @@ def _account(
     issues = Counter()
     received = paid = Decimal(0)
     count = 0
-    for facts, parts, valuations, transfers, refunds in batches(account, begin, end, pin):
+    # Preserve the v1 trace/fingerprint exactly for legacy and historical reads.
+    # The current-report collector additionally freezes reviewed category labels.
+    add_posting = getattr(trace, "add_report_posting", None) if not pinned else None
+    for facts, parts, valuations, transfers, refunds in batches(
+        account, begin, end, pin, category_context=bool(add_posting)
+    ):
         for fact in facts:
             tx = fact.posting
             if fact.snapshot_id and fact.snapshot_id not in valuations:
@@ -217,14 +222,19 @@ def _account(
                 native,
                 flows,
             )
-            trace.add(result)
+            if add_posting is not None:
+                add_posting(result, parts[tx.id])
+            else:
+                trace.add(result)
             count += 1
             if tx.amount > 0:
                 received += tx.amount
             else:
                 paid -= tx.amount
             issues.update(result["issues"])
-        for allocation in settlements(account, [f.posting.id for f in facts], known):
+        for allocation in settlements(
+            account, [f.posting.id for f in facts], known, report_context=bool(add_posting)
+        ):
             trace.add(allocation)
     if (
         received != totals.inflows

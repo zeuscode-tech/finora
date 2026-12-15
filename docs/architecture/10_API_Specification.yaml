@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Finora MVP 1.0 API
-  version: 1.0.8
+  version: 1.0.9
   description: Versioned implementation contract; the API matrix identifies planned routes. Cash-basis management reporting; no live banking in 1.0. All organization routes
     enforce membership and org-scoped object lookup, including jobs and exports.
 servers:
@@ -2928,224 +2928,1060 @@ paths:
     get:
       tags:
       - reports
-      summary: Management overview
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
       operationId: get_organizations_orgId_dashboard
+      summary: Management overview
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: to_exclusive
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: account_id
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          uniqueItems: true
+        style: form
+        explode: true
+      - name: display
+        in: query
+        schema:
+          type: string
+          enum:
+          - native
+          - base_flow
+        style: form
+        explode: true
+      - name: bucket
+        in: query
+        schema:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        style: form
+        explode: true
+      - name: comparison
+        in: query
+        schema:
+          type: string
+          enum:
+          - none
+          - previous
+        style: form
+        explode: true
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Dashboard'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
+                $ref: '#/components/schemas/CurrentReportV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{orgId}/reports/cash-flow:
     get:
       tags:
       - reports
-      summary: Get cash-flow report
-      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
-        reasons are mandatory. Export uses same canonical query and data revision.
       operationId: get_organizations_orgId_reports_cash_flow
+      summary: Cash flow
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: to_exclusive
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: account_id
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          uniqueItems: true
+        style: form
+        explode: true
+      - name: display
+        in: query
+        schema:
+          type: string
+          enum:
+          - native
+          - base_flow
+        style: form
+        explode: true
+      - name: bucket
+        in: query
+        schema:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        style: form
+        explode: true
+      - name: comparison
+        in: query
+        schema:
+          type: string
+          enum:
+          - none
+          - previous
+        style: form
+        explode: true
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FinancialReport'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
-      - name: account_id
-        in: query
-        schema: *id014
+                $ref: '#/components/schemas/CurrentReportV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{orgId}/reports/operating-result:
     get:
       tags:
       - reports
-      summary: Get operating-result report
-      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
-        reasons are mandatory. Export uses same canonical query and data revision.
       operationId: get_organizations_orgId_reports_operating_result
+      summary: Cash-basis operating result
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: to_exclusive
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: account_id
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          uniqueItems: true
+        style: form
+        explode: true
+      - name: display
+        in: query
+        schema:
+          type: string
+          enum:
+          - native
+          - base_flow
+        style: form
+        explode: true
+      - name: bucket
+        in: query
+        schema:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        style: form
+        explode: true
+      - name: comparison
+        in: query
+        schema:
+          type: string
+          enum:
+          - none
+          - previous
+        style: form
+        explode: true
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FinancialReport'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
-      - name: account_id
-        in: query
-        schema: *id014
+                $ref: '#/components/schemas/CurrentReportV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{orgId}/reports/obligations:
     get:
       tags:
       - reports
-      summary: Get obligations report
-      description: Report schema includes cash and operating fields; unrelated fields may be zero/null, and completeness
-        reasons are mandatory. Export uses same canonical query and data revision.
       operationId: get_organizations_orgId_reports_obligations
+      summary: Organization-wide obligation aging
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: to_exclusive
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
+      - name: bucket
+        in: query
+        schema:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        style: form
+        explode: true
+      - name: as_of
+        in: query
+        schema:
+          type: string
+          format: date
+        style: form
+        explode: true
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FinancialReport'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - name: from
-        in: query
-        schema: *id009
-      - name: to_exclusive
-        in: query
-        schema: *id009
-      - name: account_id
-        in: query
-        schema: *id014
-  /organizations/{orgId}/reports/exports:
+                $ref: '#/components/schemas/CurrentReportV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organizations/{orgId}/reports/snapshots:
     post:
       tags:
       - reports
-      summary: Queue report export
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
-      operationId: post_organizations_orgId_reports_exports
+      operationId: post_report_snapshot
+      summary: Capture the reviewed report
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSnapshotV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotRequestV6'
+  /organizations/{orgId}/reports/snapshots/{id}:
+    get:
+      tags:
+      - reports
+      operationId: get_report_snapshot
+      summary: Read a private captured report
+      x-required-permission: viewer
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportSnapshotV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Captured report or private file expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organizations/{orgId}/reports/snapshots/{id}/evidence:
+    get:
+      tags:
+      - reports
+      operationId: get_report_evidence
+      summary: Page the captured source evidence
+      x-required-permission: viewer
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 2048
+        style: form
+        explode: true
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+        style: form
+        explode: true
+      - name: metric
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: account_id
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: currency
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: period
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: bucket
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: category_id
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: nature
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: kind
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: aging_band
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: status
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: direction
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: transaction_id
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      - name: obligation_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: type
+        in: query
+        schema:
+          type: string
+        style: form
+        explode: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportEvidenceV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Captured report or private file expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organizations/{orgId}/reports/exports:
+    get:
+      tags:
+      - reports
+      operationId: get_report_exports
+      summary: List own report exports
+      x-required-permission: viewer
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 2048
+        style: form
+        explode: true
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 50}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReportExportJobV6'
+                required:
+                - items
+                additionalProperties: true
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - reports
+      operationId: post_organizations_orgId_reports_exports
+      summary: Queue a private CSV/PDF export
+      x-required-permission: viewer
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Idempotency'
       responses:
         '202':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExportJob'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
-      parameters:
-      - $ref: '#/components/parameters/OrgId'
-      - $ref: '#/components/parameters/Idempotency'
+                $ref: '#/components/schemas/ReportExportJobV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              properties:
-                type:
-                  type: string
-                  enum:
-                  - cash-flow
-                  - operating-result
-                  - obligations
-                period:
-                  $ref: '#/components/schemas/Period'
-                format:
-                  type: string
-                  enum:
-                  - csv
-                  - pdf
-                expected_data_revision:
-                  type: integer
-              required:
-              - type
-              - period
-              - format
-              - expected_data_revision
+              $ref: '#/components/schemas/ReportExportRequestV6'
   /organizations/{orgId}/reports/exports/{id}:
     get:
       tags:
       - reports
-      summary: Export job and short-lived signed download URL
-      description: All IDs and filters are scoped to the selected organization. Unknown IDs return 404.
       operationId: get_organizations_orgId_reports_exports_id
+      summary: Read own job status
       x-required-permission: viewer
-      x-tenant-isolation: org-id + membership + org-scoped queryset, repeated in worker and export
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
+      parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/Id'
       responses:
         '200':
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExportJob'
-        '400': *id001
-        '401': *id002
-        '403': *id003
-        '404': *id004
-        '409': *id005
-        '412': *id006
-        '422': *id007
-        '429': *id008
+                $ref: '#/components/schemas/ReportExportJobV6'
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organizations/{orgId}/reports/exports/{id}/download:
+    get:
+      tags:
+      - reports
+      operationId: get_report_export_download
+      summary: Download verified bytes by authenticated request
+      x-required-permission: viewer
+      x-tenant-isolation: Active membership; captures and jobs are tenant and actor scoped.
       parameters:
       - $ref: '#/components/parameters/OrgId'
       - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid filter or data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unavailable in scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Captured report or private file expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '412':
+          description: Report changed; review current data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Limit or unsupported state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /organizations/{orgId}/exchange-rates:
     get:
       tags:
@@ -5631,6 +6467,1342 @@ components:
       - id
       - status
       - data_revision
+    ReportQueryV6:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+        to_exclusive:
+          type: string
+          format: date
+        account_id:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+          uniqueItems: true
+        display:
+          type: string
+          enum:
+          - native
+          - base_flow
+        bucket:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        comparison:
+          type: string
+          enum:
+          - none
+          - previous
+        as_of:
+          type: string
+          format: date
+      required: []
+      additionalProperties: false
+    ReportScopeV6:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+        account_scope:
+          type: string
+        account_options:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              currency:
+                type: string
+                pattern: ^[A-Z]{3}$
+              state:
+                type: string
+            required:
+            - id
+            - name
+            - currency
+            - state
+            additionalProperties: false
+          maxItems: 50
+        account_options_truncated:
+          type: boolean
+        timezone:
+          type: string
+        from:
+          type: string
+          format: date
+        to_exclusive:
+          type: string
+          format: date
+        start:
+          type: string
+          format: date-time
+        end_exclusive:
+          type: string
+          format: date-time
+        partial_day:
+          type: boolean
+        known_at:
+          type: string
+          format: date-time
+        data_revision:
+          type: integer
+          minimum: 0
+        base_currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        base_minor_units:
+          type: integer
+          minimum: 0
+        display:
+          type: string
+          enum:
+          - native
+          - base_flow
+        bucket:
+          type: string
+          enum:
+          - day
+          - week
+          - month
+        comparison:
+          type: string
+          enum:
+          - none
+          - previous
+        as_of:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+        policy:
+          type: string
+        currency_mode:
+          type: string
+          enum:
+          - native_and_base_flows
+        algorithm:
+          type: string
+        check_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+      required:
+      - organization_id
+      - organization_name
+      - account_ids
+      - account_scope
+      - account_options
+      - account_options_truncated
+      - timezone
+      - from
+      - to_exclusive
+      - start
+      - end_exclusive
+      - partial_day
+      - known_at
+      - data_revision
+      - base_currency
+      - base_minor_units
+      - display
+      - bucket
+      - comparison
+      - as_of
+      - policy
+      - currency_mode
+      - algorithm
+      - check_ids
+      additionalProperties: true
+    ReportFlowV6:
+      type: object
+      properties:
+        minor_units:
+          type: integer
+          minimum: 0
+        known_count:
+          type: integer
+          minimum: 0
+        missing_count:
+          type: integer
+          minimum: 0
+        inflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        outflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        net:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        internal_net:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        external_known:
+          type: object
+          properties:
+            inflows:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            outflows:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            net:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+          required:
+          - inflows
+          - outflows
+          - net
+          additionalProperties: false
+        nature:
+          type: object
+          properties:
+            operating:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            financing:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            investing:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            nonoperating:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            transfer:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            unresolved:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+          required:
+          - operating
+          - financing
+          - investing
+          - nonoperating
+          - transfer
+          - unresolved
+          additionalProperties: false
+        operating_known:
+          type: object
+          properties:
+            revenue:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            expense:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            surplus:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            margin_percent:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            complete:
+              type: boolean
+          required:
+          - revenue
+          - expense
+          - surplus
+          - margin_percent
+          - complete
+          additionalProperties: false
+      required:
+      - minor_units
+      - known_count
+      - missing_count
+      - inflows
+      - outflows
+      - net
+      - internal_net
+      - external_known
+      - nature
+      - operating_known
+      additionalProperties: true
+    ReportNativeV6:
+      type: object
+      properties:
+        minor_units:
+          type: integer
+          minimum: 0
+        known_count:
+          type: integer
+          minimum: 0
+        missing_count:
+          type: integer
+          minimum: 0
+        inflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        outflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        net:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        internal_net:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        external_known:
+          type: object
+          properties:
+            inflows:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            outflows:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            net:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+          required:
+          - inflows
+          - outflows
+          - net
+          additionalProperties: false
+        nature:
+          type: object
+          properties:
+            operating:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            financing:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            investing:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            nonoperating:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            transfer:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            unresolved:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+          required:
+          - operating
+          - financing
+          - investing
+          - nonoperating
+          - transfer
+          - unresolved
+          additionalProperties: false
+        operating_known:
+          type: object
+          properties:
+            revenue:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            expense:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            surplus:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            margin_percent:
+              type:
+              - string
+              - 'null'
+              pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+              description: Exact decimal string; null means unavailable.
+            complete:
+              type: boolean
+          required:
+          - revenue
+          - expense
+          - surplus
+          - margin_percent
+          - complete
+          additionalProperties: false
+        opening:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        stock_entered:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        closing:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+      required:
+      - minor_units
+      - known_count
+      - missing_count
+      - inflows
+      - outflows
+      - net
+      - internal_net
+      - external_known
+      - nature
+      - operating_known
+      - opening
+      - stock_entered
+      - closing
+      additionalProperties: true
+    ReportAccountV6:
+      type: object
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        name:
+          type: string
+        state:
+          type: string
+        minor_units:
+          type: integer
+          minimum: 0
+        applicable_from:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        opening:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        stock_entered:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        closing:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        inflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        outflows:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        net:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        issues:
+          type: array
+          items:
+            type: string
+        affected_postings:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        coverage_detail:
+          anyOf:
+          - type: object
+            properties:
+              gap_count:
+                type: integer
+                minimum: 0
+            required: []
+            additionalProperties: true
+          - type: 'null'
+      required:
+      - account_id
+      - name
+      - currency
+      - minor_units
+      additionalProperties: true
+    ReportCategoryV6:
+      type: object
+      properties:
+        category_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        name:
+          type:
+          - string
+          - 'null'
+        revision:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        kind:
+          type: string
+        group:
+          type: string
+          enum:
+          - native
+          - base_flow
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        minor_units:
+          type: integer
+          minimum: 0
+        posting_count:
+          type: integer
+          minimum: 0
+        missing_count:
+          type: integer
+          minimum: 0
+        signed_amount:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+      required:
+      - category_id
+      - name
+      - revision
+      - kind
+      - group
+      - currency
+      - minor_units
+      - posting_count
+      - missing_count
+      - signed_amount
+      additionalProperties: false
+    ReportBucketV6:
+      type: object
+      properties:
+        key:
+          type: string
+        from:
+          type: string
+          format: date
+        to_exclusive:
+          type: string
+          format: date
+        start:
+          type: string
+          format: date-time
+        end_exclusive:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        native:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ReportFlowV6'
+        base_flow:
+          anyOf:
+          - $ref: '#/components/schemas/ReportFlowV6'
+          - type: 'null'
+      required:
+      - key
+      - from
+      - to_exclusive
+      - start
+      - end_exclusive
+      - status
+      - native
+      - base_flow
+      additionalProperties: true
+    ReportComparisonV6:
+      type: object
+      properties:
+        from:
+          type: [string, 'null']
+          format: date
+        to_exclusive:
+          type: [string, 'null']
+          format: date
+        start:
+          type: [string, 'null']
+          format: date-time
+        end_exclusive:
+          type: [string, 'null']
+          format: date-time
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        issues:
+          type: array
+          items:
+            type: string
+        native:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ReportFlowV6'
+        base_flow:
+          anyOf:
+          - $ref: '#/components/schemas/ReportFlowV6'
+          - type: 'null'
+        delta:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              percent:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              reason:
+                type:
+                - string
+                - 'null'
+            required:
+            - amount
+            - percent
+            - reason
+            additionalProperties: false
+      required:
+      - from
+      - to_exclusive
+      - status
+      additionalProperties: true
+    ReportObligationsV6:
+      type: object
+      properties:
+        as_of:
+          type: string
+          format: date
+        scope:
+          type: string
+          enum:
+          - organization
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              direction:
+                type: string
+                enum:
+                - receivable
+                - payable
+              currency:
+                type: string
+                pattern: ^[A-Z]{3}$
+              minor_units:
+                type: integer
+                minimum: 0
+              count:
+                type: integer
+                minimum: 0
+              face_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              cancelled_face_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              settled_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              outstanding_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              overdue_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              upcoming_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              aging:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    band:
+                      type: string
+                      enum:
+                      - not_yet_due
+                      - due_today
+                      - days_1_30
+                      - days_31_60
+                      - days_61_90
+                      - days_91_plus
+                      - unscheduled
+                    count:
+                      type: integer
+                      minimum: 0
+                    amount:
+                      type:
+                      - string
+                      - 'null'
+                      pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                      description: Exact decimal string; null means unavailable.
+                  required:
+                  - band
+                  - count
+                  - amount
+                  additionalProperties: false
+                maxItems: 7
+            required:
+            - direction
+            - currency
+            - minor_units
+            - count
+            - face_amount
+            - cancelled_face_amount
+            - settled_amount
+            - outstanding_amount
+            - overdue_amount
+            - upcoming_amount
+            - aging
+            additionalProperties: true
+      required:
+      - as_of
+      - scope
+      - groups
+      additionalProperties: true
+    ReportActivityV6:
+      type: object
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        effective_at:
+          type: string
+          format: date-time
+        native_amount:
+          type:
+          - string
+          - 'null'
+          pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+          description: Exact decimal string; null means unavailable.
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+        source_type:
+          type: string
+      required:
+      - transaction_id
+      - account_id
+      - effective_at
+      - native_amount
+      - currency
+      - source_type
+      additionalProperties: true
+    ReportProjectionV6:
+      type: object
+      properties:
+        report_type:
+          type: string
+          enum:
+          - dashboard
+          - cash-flow
+          - operating-result
+          - obligations
+        scope:
+          $ref: '#/components/schemas/ReportScopeV6'
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        issues:
+          type: array
+          items:
+            type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportAccountV6'
+          maxItems: 50
+        native:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ReportNativeV6'
+        base_flow:
+          anyOf:
+          - $ref: '#/components/schemas/ReportFlowV6'
+          - type: 'null'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCategoryV6'
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportBucketV6'
+          maxItems: 366
+        obligations:
+          anyOf:
+          - $ref: '#/components/schemas/ReportObligationsV6'
+          - type: 'null'
+        comparison:
+          anyOf:
+          - $ref: '#/components/schemas/ReportComparisonV6'
+          - type: 'null'
+        activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportActivityV6'
+        evidence_count:
+          type: integer
+          minimum: 0
+      required:
+      - report_type
+      - scope
+      - fingerprint
+      - status
+      - issues
+      - accounts
+      - native
+      - base_flow
+      - categories
+      - buckets
+      - obligations
+      - comparison
+      - activity
+      - evidence_count
+      additionalProperties: true
+    CurrentReportV6:
+      type: object
+      properties:
+        report_type:
+          type: string
+          enum:
+          - dashboard
+          - cash-flow
+          - operating-result
+          - obligations
+        scope:
+          $ref: '#/components/schemas/ReportScopeV6'
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        issues:
+          type: array
+          items:
+            type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportAccountV6'
+          maxItems: 50
+        native:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ReportNativeV6'
+        base_flow:
+          anyOf:
+          - $ref: '#/components/schemas/ReportFlowV6'
+          - type: 'null'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCategoryV6'
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportBucketV6'
+          maxItems: 366
+        obligations:
+          anyOf:
+          - $ref: '#/components/schemas/ReportObligationsV6'
+          - type: 'null'
+        comparison:
+          anyOf:
+          - $ref: '#/components/schemas/ReportComparisonV6'
+          - type: 'null'
+        activity:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportActivityV6'
+        evidence_count:
+          type: integer
+          minimum: 0
+        query:
+          $ref: '#/components/schemas/ReportQueryV6'
+        report_token:
+          type: string
+          maxLength: 2048
+      required:
+      - report_type
+      - scope
+      - fingerprint
+      - status
+      - issues
+      - accounts
+      - native
+      - base_flow
+      - categories
+      - buckets
+      - obligations
+      - comparison
+      - activity
+      - evidence_count
+      - query
+      - report_token
+      additionalProperties: true
+    SnapshotRequestV6:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - dashboard
+          - cash-flow
+          - operating-result
+          - obligations
+        query:
+          $ref: '#/components/schemas/ReportQueryV6'
+        report_token:
+          type: string
+          maxLength: 2048
+        expected_data_revision:
+          type: integer
+          minimum: 0
+        expected_fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+      - type
+      - query
+      - report_token
+      - expected_data_revision
+      - expected_fingerprint
+      additionalProperties: false
+    ReportSnapshotV6:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - dashboard
+          - cash-flow
+          - operating-result
+          - obligations
+        status:
+          type: string
+          enum:
+          - complete
+          - incomplete
+          - unreconciled
+        data_revision:
+          type: integer
+          minimum: 0
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        query:
+          $ref: '#/components/schemas/ReportQueryV6'
+        projection:
+          $ref: '#/components/schemas/ReportProjectionV6'
+        current_revision_changed:
+          type: boolean
+        evidence_count:
+          type: integer
+          minimum: 0
+        captured_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - type
+      - status
+      - data_revision
+      - fingerprint
+      - query
+      - projection
+      - current_revision_changed
+      - evidence_count
+      - captured_at
+      - expires_at
+      additionalProperties: true
+    ReportEvidenceV6:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - opening_stock
+                - prior_posting
+                - posting
+                - settlement
+                - reconciliation_check
+                - obligation
+                - obligation_event
+                - obligation_settlement
+              period:
+                type: string
+                enum:
+                - current
+                - previous
+              account_id:
+                type: string
+                format: uuid
+              transaction_id:
+                type: string
+                format: uuid
+              source_id:
+                type: string
+                format: uuid
+              effective_at:
+                type: string
+                format: date-time
+              native_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              base_amount:
+                type:
+                - string
+                - 'null'
+                pattern: ^-?[0-9]+(\.[0-9]{1,8})?$
+                description: Exact decimal string; null means unavailable.
+              classification_revision:
+                type: integer
+                minimum: 0
+              obligation_id:
+                type: string
+                format: uuid
+            required:
+            - type
+            additionalProperties: true
+          maxItems: 50
+        total:
+          type: integer
+          minimum: 0
+        evidence_count:
+          type: integer
+          minimum: 0
+        next_cursor:
+          type:
+          - string
+          - 'null'
+        data_revision:
+          type: integer
+          minimum: 0
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+      - items
+      - total
+      - evidence_count
+      - next_cursor
+      - data_revision
+      - fingerprint
+      additionalProperties: false
+    ReportExportRequestV6:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - cash-flow
+          - operating-result
+          - obligations
+        query:
+          $ref: '#/components/schemas/ReportQueryV6'
+        report_token:
+          type: string
+          maxLength: 2048
+        expected_data_revision:
+          type: integer
+          minimum: 0
+        expected_fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        format:
+          type: string
+          enum:
+          - csv
+          - pdf
+        snapshot_id:
+          type: string
+          format: uuid
+        acknowledge_incomplete:
+          type: boolean
+      required:
+      - type
+      - format
+      - expected_data_revision
+      - expected_fingerprint
+      - acknowledge_incomplete
+      oneOf:
+      - required: [query, report_token]
+        not: {required: [snapshot_id]}
+      - required: [snapshot_id]
+        not:
+          anyOf:
+          - required: [query]
+          - required: [report_token]
+      additionalProperties: false
+    ReportExportJobV6:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        snapshot_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - cash-flow
+          - operating-result
+          - obligations
+        format:
+          type: string
+          enum:
+          - csv
+          - pdf
+        status:
+          type: string
+          enum:
+          - queued
+          - processing
+          - ready
+          - failed
+          - expired
+        attempt:
+          type: integer
+          minimum: 0
+        expected_data_revision:
+          type: integer
+          minimum: 0
+        fingerprint:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        complete:
+          type: boolean
+        query:
+          $ref: '#/components/schemas/ReportQueryV6'
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        ready_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        error_code:
+          type:
+          - string
+          - 'null'
+        size_bytes:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        sha256:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{64}$
+          - type: 'null'
+        download_path:
+          type:
+          - string
+          - 'null'
+      required:
+      - id
+      - type
+      - format
+      - status
+      - fingerprint
+      - created_at
+      - expires_at
+      additionalProperties: true
 x-conventions:
   pagination: Opaque cursor, stable sort (effective_at,id) or (created_at,id), limit<=100; tenant scoped; expired
     cursor 400.
