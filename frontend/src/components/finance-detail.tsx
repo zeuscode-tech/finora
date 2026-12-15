@@ -10,6 +10,7 @@ import {
   type History,
   type Observation,
 } from '@/lib/accounts';
+import {bankInbox,uuid} from '@/lib/banking';
 import { AccountChecks } from './reconciliation-register';
 import { AppShell } from './app-shell';
 import { Button, Field } from './ui';
@@ -123,7 +124,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
                 acc.currency +
                 ' · ' +
                 (acc.source_kind === 'statement'
-                  ? 'Statement file import (no bank connection)'
+                  ? (acc.provider_mapping ? 'Statement file import and mapped bank evidence' : 'Statement file import (no bank connection)')
                   : 'Manual entry')
               : 'Account information and recorded evidence'
           }
@@ -131,6 +132,7 @@ export function FinanceDetail({ org, id }: { org: string; id: string }) {
           {acc && <><span className={'pill ' + acc.state}>{acc.state}</span><Link href={'/o/'+org+'/transactions?account_id='+acc.id}>Recorded account movements</Link></>}
         </Cap>
         <Msg message={denied || error} />
+        {acc?.provider_mapping&&uuid.test(acc.provider_mapping.connection_id)&&<p><Link href={bankInbox(org,acc.provider_mapping.connection_id)+'?account_id='+encodeURIComponent(id)}>Review mapped bank evidence</Link></p>}
         {error && (
           <Button variant="secondary" onClick={reload}>
             Reload account

@@ -195,6 +195,12 @@ def _account(
             raise Conflict("Saved evidence cannot be verified.")
     totals = pin or native_totals(account, begin, end)
     opinion, flags = _opinion(check, pinned)
+    if not pinned:
+        from apps.integration.provider_coverage import evidence
+        provider = evidence(account, begin, end)
+        if provider and (provider["blocking"] or not opinion or opinion["coverage"]!="attested" or opinion["stale"]):
+            flags.update(provider["reason_codes"])
+            flags.update(("PROVIDER_GAP","SOURCE_GAP"))
     issues = Counter()
     received = paid = Decimal(0)
     count = 0

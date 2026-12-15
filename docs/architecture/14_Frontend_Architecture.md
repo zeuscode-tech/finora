@@ -42,3 +42,14 @@ The organization's reconciliation workspace shows separate arithmetic, source co
 Open **Overview**, then Cash flow, Operating result or Obligations report within the same organization. Keep committed report filters in the URL; editing a dialog does not change applied scope until confirmation. Show the organization's period/timezone, native versus base-flow view, cutoff and quality next to the figures. Obligations are organization-wide as of an economic date rather than guessed from an unpaid item's bank account. Drilldown opens the exact captured evidence, never a client-side slice of the current transaction register.
 
 At 390 CSS px show compact summaries before long account/aging detail. Charts require an exact labeled table with units; suppress unsafe plots, never valid financial strings. Keep retry, incomplete, denial, expired and genuine zero states distinct. On org changes interrupt old requests and clear results rather than retaining charts or downloadable jobs. The [design inventory and comparison limits](../62_Dashboard_And_Reporting_Specification.md) distinguish Figma references from real browser captures.
+
+## Banking review screens
+
+Banking adds derived organization routes for connections, details with mapping
+and sync timeline, inbox, immutable source history, and automation rules.
+Existing financial detail and reporting screens can link to safe source
+evidence; no financial calculations are recomputed in the browser. Source dates
+and posted compensation instants have different meanings. Use the existing
+design system, responsive layout, accessible controls and private session APIs;
+disabled and unsupported states retain a working import path. No Figma pixel
+parity is implied.

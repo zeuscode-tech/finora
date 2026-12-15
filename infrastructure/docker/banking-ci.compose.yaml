@@ -1,0 +1,29 @@
+# Use only with a disposable database and a unique Compose project name.
+# Never use this override for production or live banking.
+services:
+  banking-secrets:
+    image: python:3.12.9-slim
+    command: ["python", "/setup/bank_secrets.py"]
+    network_mode: none
+    volumes:
+      - bankkeys:/run/finora-banking
+      - ./infrastructure/docker/bank_secrets.py:/setup/bank_secrets.py:ro
+  api:
+    environment: &synthetic
+      FINORA_BANK_MODE: synthetic_test
+      FINORA_BANK_ISOLATED_TEST: "1"
+      FINORA_BANK_KEYRING_FILE: /run/finora-banking/keyring.json
+    depends_on: &bankkeys-needed
+      banking-secrets: {condition: service_completed_successfully}
+    volumes: &bankkeys-mount
+      - bankkeys:/run/finora-banking:ro
+  worker:
+    environment: *synthetic
+    depends_on: *bankkeys-needed
+    volumes: *bankkeys-mount
+  beat:
+    environment: *synthetic
+    depends_on: *bankkeys-needed
+    volumes: *bankkeys-mount
+volumes:
+  bankkeys:

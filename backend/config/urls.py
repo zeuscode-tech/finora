@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from django.http import JsonResponse
 from django.db import connection
 from apps.identity import views as i
@@ -19,6 +19,7 @@ def ready(request):
     return JsonResponse({"status":"ready"})
 
 urlpatterns = [
+    path("api/v1/", include("apps.integration.urls")),
     path("api/v1/organizations/<uuid:org_id>/reports/exports", reports.ExportCollection.as_view()),
     path("api/v1/organizations/<uuid:org_id>/reports/exports/<uuid:pk>", reports.ExportDetail.as_view()),
     path("api/v1/organizations/<uuid:org_id>/reports/exports/<uuid:pk>/download", reports.ExportDownload.as_view()),

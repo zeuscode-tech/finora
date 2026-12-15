@@ -39,5 +39,6 @@ test('recorded source reasons point to the reviewed check or import register; un
   assert.equal(coverageReason('SOURCE_GAP')[1],'check');
   assert.equal(coverageReason('DATE_ONLY_BOUNDARY')[1],'check');
   assert.equal(coverageReason('INVALID_ROWS')[1],'imports');
+  for(const code of ['PROVIDER_GAP','PROVIDER_REVIEW_REQUIRED','PROVIDER_CORRECTION_PENDING'])assert.equal(coverageReason(code)[1],'check');
   for(const code of ['unknown','constructor','toString']) assert.deepEqual(coverageReason(code),['Additional recorded coverage issue.',null]);
 });

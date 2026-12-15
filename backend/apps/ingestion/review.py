@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal, localcontext
 import uuid
+import json
+from django.db import connection
 from django.utils import timezone
 from apps.accounts.money import amount_string
 from apps.finance.services import digest
@@ -11,6 +13,41 @@ from apps.fx.services import reference
 from .normalization import normalize
 from .parser import Reject, check, ROWS
 from .models import TransactionSource, Transaction
+
+
+def _bank_candidates(account, attempts):
+    """Batched account/day/amount matching across channels, never proof of identity.
+
+    Only internally scoped provider originals can enter this list; a statement ID
+    belongs to its *statement* namespace even if it happens to resemble a bank ID.
+    """
+    requests = []
+    from zoneinfo import ZoneInfo
+    for r, _ in attempts:
+        v = r["evidence"]
+        if not v or r["decision"] not in ("ready", "possible"):
+            continue
+        quoted_at = datetime.fromisoformat(v["effective_at"])
+        zone = ZoneInfo(v["source_zone"])
+        day = quoted_at.astimezone(zone).date()
+        requests.append({"row_no": r["coordinate"], "amount": v["amount"],
+                         "lo": datetime.combine(day, time.min, zone).isoformat(),
+                         "hi": datetime.combine(day + timedelta(days=1), time.min, zone).isoformat()})
+    if not requests:
+        return {}
+    matches = defaultdict(list)
+    with connection.cursor() as cur:
+        cur.execute("""
+          SELECT r.row_no,p.id,p.status FROM jsonb_to_recordset(%s::jsonb) AS
+               r(row_no integer, amount numeric,lo timestamptz,hi timestamptz)
+          JOIN LATERAL (SELECT t.id,t.status FROM ingestion_transaction t JOIN ingestion_transactionsource s
+                ON s.id=t.source_id AND s.source_type='provider' WHERE t.organization_id=%s AND t.account_id=%s
+                  AND t.amount=r.amount AND t.effective_at>=r.lo AND t.effective_at<r.hi AND t.reverses_id IS NULL
+                ORDER BY t.id LIMIT 21) p ON TRUE
+        """,[json.dumps(requests),account.organization_id,account.pk])
+        for coord, pk, status in cur:
+            matches[coord].append((str(pk),status))
+    return matches
 
 
 def build(batch, m, table, decisions):
@@ -155,6 +192,37 @@ def build(batch, m, table, decisions):
         r["fact_hash"] for r, _ in attempts if r["evidence"].get("trusted_identity")
     )
     used = set()
+    banks = _bank_candidates(a, attempts)
+    # Trusted CSV identities bypass only *same namespace* exact repeats; an
+    # unrelated bank identity still needs explicit cross-channel review.
+    for group in verified.values():
+        first = group[0]
+        possible = banks.get(first["coordinate"])
+        if first["decision"] != "ready" or not possible:
+            continue
+        key = str(first["coordinate"])
+        eligible = [pk for pk, state in possible[:20] if state == "posted"]
+        first["evidence"]["candidates"] = eligible
+        dec = decisions.get(key)
+        if dec is None:
+            first.update(decision="possible", reason_code="provider_overlap")
+            continue
+        check(isinstance(dec, dict) and set(dec) <= {"action","reason","target_id"} and
+              isinstance(dec.get("reason"),str) and 5 <= len(dec["reason"].strip()) <= 300,
+              "review_reason_required")
+        used.add(key)
+        first["decision_digest"] = digest(dec)
+        if dec.get("action") == "distinct":
+            first["reason_code"] = "reviewed_distinct"
+        elif dec.get("action") == "skip" and dec.get("target_id") in eligible:
+            first.update(decision="duplicate", reason_code="reviewed_skip")
+            first["evidence"]["target_id"] = dec["target_id"]
+            for other in group[1:]:
+                if other["decision"]=="duplicate" and other["evidence"].get("target_row")==first["coordinate"]:
+                    other["evidence"].pop("target_row")
+                    other["evidence"]["target_id"]=dec["target_id"]
+        else:
+            raise Reject("review_target_invalid")
     for signature, group in similar.items():
         first = group[0]["evidence"]
         when = datetime.fromisoformat(first["effective_at"])
@@ -180,11 +248,14 @@ def build(batch, m, table, decisions):
         matches = list(qs.order_by("id").values_list("id", flat=True)[:21])
         peers = trusted_sigs[signature]
         for r in group:
-            if not matches and len(group) == 1 and not peers:
+            provider_matches=banks.get(r["coordinate"],[])
+            if not matches and not provider_matches and len(group) == 1 and not peers:
                 continue
             rowkey = str(r["coordinate"])
             decision = decisions.get(rowkey)
-            r["evidence"]["candidates"] = [str(x) for x in matches[:20]]
+            r["evidence"]["candidates"] = list(dict.fromkeys(
+                [pk for pk, state in provider_matches if state=="posted"] +
+                [str(x) for x in matches if str(x) not in {pk for pk,state in provider_matches if state!="posted"}]))[:20]
             if not decision:
                 r.update(decision="possible", reason_code="similar_events")
                 continue

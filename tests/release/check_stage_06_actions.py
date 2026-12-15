@@ -6,6 +6,7 @@ Collect the specified GitHub REST JSON and original Actions ZIP over a trusted c
 not establish that a screenshot is beautiful, an oracle is right, or a service is safe.
 """
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -65,6 +66,23 @@ MAX_RASTER = 96 * 1024**2
 MAX_META = 2 * 1024**2
 
 
+@dataclass(frozen=True)
+class ReleaseProfile:
+    prefix: str
+    artifact: str
+    job: str
+    status_file: str
+    jobs: frozenset
+    steps: frozenset
+    states: frozenset
+    journeys: frozenset
+    critical_steps: dict
+
+
+STAGE_06 = ReleaseProfile("reporting", ARTIFACT, "reporting-browser", STATUS_FILE, frozenset(JOBS),
+                          frozenset(STEPS), frozenset(STATES), frozenset(JOURNEYS), CRITICAL_STEPS)
+
+
 def need(ok, message):
     if not ok:
         raise ValueError(message)
@@ -118,7 +136,7 @@ def page(data, name):
     return rows
 
 
-def inspect_run(run, jobs, artifacts, pull, sha, event):
+def inspect_run(run, jobs, artifacts, pull, sha, event, *, profile=STAGE_06):
     need(run["repository"]["full_name"] == REPO and run["head_sha"] == commit_id(sha), "wrong run source")
     need(run["path"] in {WORKFLOW, WORKFLOW + "@refs/heads/main"} and run["event"] == event,
          "wrong workflow or event")
@@ -135,8 +153,8 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
     rid, attempt = run["id"], run["run_attempt"]
     need(positive(rid) and positive(attempt), "invalid Actions run or attempt")
     rows = page(jobs, "jobs")
-    need(len(rows) == len(JOBS) and {j["name"] for j in rows} == JOBS, "wrong set of named CI jobs")
-    need(len({j["id"] for j in rows}) == len(JOBS), "duplicate job ID")
+    need(len(rows) == len(profile.jobs) and {j["name"] for j in rows} == profile.jobs, "wrong set of named CI jobs")
+    need(len({j["id"] for j in rows}) == len(profile.jobs), "duplicate job ID")
     for j in rows:
         need(positive(j["id"]) and (j["run_id"], j["run_attempt"], j["head_sha"]) == (rid, attempt, sha),
              "job identity or attempt mismatch: " + j["name"])
@@ -151,10 +169,10 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
         need(all(s["status"] == "completed" and (s["conclusion"] == "success" or
                  (s["conclusion"] == "skipped" and s["name"] in POST_HOUSEKEEPING)) for s in steps),
              "required CI job contains unexecuted, skipped or unsuccessful step: " + j["name"])
-        need(CRITICAL_STEPS.get(j["name"], set()) <= {s["name"] for s in steps},
+        need(profile.critical_steps.get(j["name"], set()) <= {s["name"] for s in steps},
              "missing named release step in " + j["name"])
-    arts = [a for a in page(artifacts, "artifacts") if a["name"] == ARTIFACT]
-    need(len(arts) == 1, "missing or ambiguous reporting artifact")
+    arts = [a for a in page(artifacts, "artifacts") if a["name"] == profile.artifact]
+    need(len(arts) == 1, "missing or ambiguous stage artifact")
     art = arts[0]
     need(positive(art["id"]) and art["expired"] is False, "artifact expired or lacks identity")
     source = art["workflow_run"]
@@ -210,33 +228,33 @@ def png_dimensions(data):
     return width, height
 
 
-def check_archive(path, art, run, head_git, tested_git):
+def check_archive(path, art, run, head_git, tested_git, *, profile=STAGE_06):
     need(0 < path.stat().st_size == art["size_in_bytes"] <= MAX_ARCHIVE, "archive size mismatch")
     with path.open("rb") as fp:
         digest = hashlib.file_digest(fp, "sha256").hexdigest()
     need(art["digest"] == "sha256:" + digest, "archive differs from GitHub's published digest")
-    expected = {f"reporting-{s}-{w}.png": (s, w) for s in STATES for w in WIDTHS}
+    expected = {f"{profile.prefix}-{s}-{w}.png": (s, w) for s in profile.states for w in WIDTHS}
     head_sha = run["head_sha"]
     head_tree, _ = git_record(head_git, head_sha)
     with zipfile.ZipFile(path) as z:
         entries = z.infolist()
         names = [i.filename for i in entries]
-        need(len(names) == len(set(names)) and set(names) == set(expected) | {STATUS_FILE},
+        need(len(names) == len(set(names)) and set(names) == set(expected) | {profile.status_file},
              "missing, duplicate, extra, nested or diagnostic artifact member")
         need(sum(i.file_size for i in entries) <= MAX_ARCHIVE, "oversize artifact contents")
         for i in entries:
             kind = stat.S_IFMT(i.external_attr >> 16)
             need(kind in (0, stat.S_IFREG) and not i.flag_bits & 1
                  and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-                 and (0 < i.file_size <= MAX_META if i.filename == STATUS_FILE else 1024 <= i.file_size <= MAX_PNG),
+                 and (0 < i.file_size <= MAX_META if i.filename == profile.status_file else 1024 <= i.file_size <= MAX_PNG),
                  "invalid artifact member type or size")
-        m = strict_json(z.read(STATUS_FILE))
+        m = strict_json(z.read(profile.status_file))
         need(isinstance(m, dict) and set(m) == {"job", "event", "tested_checkout_sha", "head_sha",
              "tree_sha", "run_id", "attempt", "steps", "journeys", "screenshots"},
              "unexpected or missing public manifest fields")
         tested = commit_id(m["tested_checkout_sha"])
         tree, parents = git_record(tested_git, tested)
-        need(m["job"] == "reporting-browser" and m["event"] == run["event"] and m["head_sha"] == head_sha
+        need(m["job"] == profile.job and m["event"] == run["event"] and m["head_sha"] == head_sha
              and m["tree_sha"] == tree == head_tree, "manifest source or tested tree mismatch")
         need(str(run["id"]) == str(m["run_id"]) and str(run["run_attempt"]) == str(m["attempt"]),
              "manifest run or attempt mismatch")
@@ -245,10 +263,10 @@ def check_archive(path, art, run, head_git, tested_git):
         else:
             need(tested == head_sha or (len(parents) == 2 and parents[1] == head_sha),
                  "PR checkout is not the feature head or its GitHub test merge")
-        need(m["steps"] == dict.fromkeys(STEPS, "success"), "not all release evidence steps passed")
+        need(m["steps"] == dict.fromkeys(profile.steps, "success"), "not all release evidence steps passed")
         journeys = m["journeys"]
-        need(isinstance(journeys, list) and len(journeys) == len(JOURNEYS)
-             and set(journeys) == JOURNEYS, "incomplete or duplicated named journeys")
+        need(isinstance(journeys, list) and len(journeys) == len(profile.journeys)
+             and set(journeys) == profile.journeys, "incomplete or duplicated named journeys")
         rows = m["screenshots"]
         need(isinstance(rows, list) and len(rows) == len(expected)
              and {r["file"] for r in rows} == set(expected), "incorrect screenshot matrix")
@@ -268,27 +286,27 @@ def check_archive(path, art, run, head_git, tested_git):
             seen.add(sha)
     return dict(run_id=run["id"], attempt=run["run_attempt"], event=run["event"], head_sha=head_sha,
                 tested_checkout_sha=tested, tree_sha=tree, artifact_id=art["id"], artifact_sha256=digest,
-                jobs=len(JOBS), journeys=len(JOURNEYS), screenshots=len(expected))
+                jobs=len(profile.jobs), journeys=len(profile.journeys), screenshots=len(expected))
 
 
-def check_run(directory, pull, sha, event):
+def check_run(directory, pull, sha, event, *, profile=STAGE_06):
     run, jobs, artifacts, head, tested = [read_json(directory / (n + ".json"))
                                          for n in ("run", "jobs", "artifacts", "head", "checkout")]
-    art = inspect_run(run, jobs, artifacts, pull, sha, event)
-    result = check_archive(directory / "archive.zip", art, run, head, tested)
+    art = inspect_run(run, jobs, artifacts, pull, sha, event, profile=profile)
+    result = check_archive(directory / "archive.zip", art, run, head, tested, profile=profile)
     result["permitted_skipped_housekeeping"] = [
         {"job": j["name"], "step": s["name"]} for j in jobs["jobs"] for s in j["steps"]
         if s["conclusion"] == "skipped"]
     return result
 
 
-def verify_release(directory, pr_sha, main_sha=None):
+def verify_release(directory, pr_sha, main_sha=None, *, profile=STAGE_06):
     pull = read_json(directory / "pull.json")
     check_pull(pull, pr_sha, main_sha)
-    pr = check_run(directory / "pr", pull, pr_sha, "pull_request")
+    pr = check_run(directory / "pr", pull, pr_sha, "pull_request", profile=profile)
     output = {"pr": pr}
     if main_sha:
-        main = check_run(directory / "main", pull, main_sha, "push")
+        main = check_run(directory / "main", pull, main_sha, "push", profile=profile)
         _, parents = git_record(read_json(directory / "main/head.json"), main_sha)
         need(len(parents) == 2 and parents[1] == pr_sha, "final main is not the reviewed PR merge commit")
         need(main["run_id"] != pr["run_id"] and main["artifact_id"] != pr["artifact_id"]

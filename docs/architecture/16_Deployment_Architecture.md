@@ -28,3 +28,12 @@ The development object store runs on the internal network without a published po
 Reporting belongs inside the existing API, PostgreSQL, Redis/Celery and private object-store topology. Run rendering locally in the worker; neither upload private data to an external PDF vendor nor honor remote image URLs. Roll out database migration separately under normal change control. Monitor queue age, fenced retry exhaustion, expiry/purge backlog, safe generation failures and byte counts without logging report content, names, cookies, per-transaction figures or object keys. Logical expiry must not depend on maintenance cadence. Lock only around consistent capture/claim/publish checks, not slow rendering, network I/O or streaming to a client.
 
 [Secure report lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md) and [evidence requirements](../61_Stage_06_Test_Report.md) describe synthetic Compose verification. CI infrastructure is not a production environment. No deployment, live provider integration, production KMS/backup/restore proof or RPO/RTO commitment is part of Stage 06.
+
+## No banking rollout in Stage 07
+
+Keep the production settings mode disabled; isolated synthetic Compose uses
+an explicitly separate disposable project and runtime-generated credential
+keyring. Use the same private services and writable non-root Beat schedule
+established by Stage 06. Availability of an optional Plaid Sandbox runtime
+is not evidence of live production. Key management, backups and restore
+procedures require separate commercial verification. See [the test runbook](../70_Stage_07_Banking_Operations_Runbook.md).

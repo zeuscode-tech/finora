@@ -108,3 +108,15 @@ expiry cannot delete finance records. Metadata/audit retention is distinct from
 ciphertext deletion, including backup copies. The migration allows empty
 reporting rollback and refuses to destroy populated report history.
 See [Stage 06 lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md).
+
+## Read-only banking extension (Stage 07)
+
+The integration app adds connection, credential, consent attempt, external
+account and mapping history, job/round/page, webhook receipt, normalized
+provider identity/event, immutable review outcome, deterministic rule/version,
+suggestion/outcome and schedule families. Connections and stable identities
+are distinct from job attempts. New composite constraints scope references
+to the same organization; provider-backed signed sources anchor the reviewed
+provider event, native amount, account and currency, not a borrowed import row.
+A populated integration cannot be silently reversed into a schema that would
+discard those anchors. See [the banking specification](../67_Bank_Integration_And_Consent_Specification.md).

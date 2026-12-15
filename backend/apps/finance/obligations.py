@@ -497,7 +497,7 @@ def attach(user, org_id, pk, data, etag, key, request_id):
         if (
             t.status != "posted"
             or t.reverses_id
-            or t.source.source_type not in ("manual", "statement")
+            or t.source.source_type not in ("manual", "statement", "provider")
         ):
             raise base.Conflict("Only original recorded payments can be assigned.")
         part = (

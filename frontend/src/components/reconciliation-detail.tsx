@@ -34,6 +34,7 @@ import {
   money,
   useDecision,
 } from './reconciliation-shared';
+import {ProviderSourceLink} from './banking/source-link';
 import { Gaps } from './reconciliation-coverage';
 
 export function ReconciliationDetail({ org, id }: { org: string; id: string }) {
@@ -410,6 +411,7 @@ function EvidenceRow({
             Source transaction
           </Link>
         )}
+        <ProviderSourceLink org={org} lineage={d.provider_lineage}/>
         {typeof source === 'string' && (
           <Link href={href(org) + '/imports/' + source}>Statement batch</Link>
         )}

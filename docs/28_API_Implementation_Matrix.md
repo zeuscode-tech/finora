@@ -1,6 +1,6 @@
 # 28 — API implementation matrix
 
-OpenAPI v1.0.9 covers 70 paths and 93 operations. Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
+OpenAPI v1.0.10 covers 96 paths and 122 operations (121 implemented). Stage 06 adds current reports, reviewed immutable snapshots and actor-scoped encrypted exports. The account deletion-request remains deferred.
 
 | Method / path | Status | Contract note |
 |---|---|---|
@@ -97,6 +97,35 @@ OpenAPI v1.0.9 covers 70 paths and 93 operations. Stage 06 adds current reports,
 | `GET /organizations/{orgId}/audit-events` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `GET /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
 | `PATCH /organizations/{orgId}/settings` | Implemented, contract sample tested | Response checked by PostgreSQL API test. |
+| `GET /organizations/{orgId}/integrations/capabilities` | Implemented, isolated banking contract | Verified member: read safe banking configuration. |
+| `GET /organizations/{orgId}/integrations/connections` | Implemented, isolated banking contract | Verified member: list scoped connections. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}` | Implemented, isolated banking contract | Verified member: read connection lifecycle and freshness. |
+| `POST /organizations/{orgId}/integrations/reauthenticate` | Implemented, isolated banking contract | Verified Owner: reauthenticate the current Owner session. |
+| `POST /organizations/{orgId}/integrations/consent/start` | Implemented, isolated banking contract | Recently reauthenticated Owner: start a single-use isolated consent attempt. |
+| `POST /organizations/{orgId}/integrations/consent/complete` | Implemented, isolated banking contract | Recently reauthenticated original Owner: complete consent and discover accounts server-side. |
+| `POST /organizations/{orgId}/integrations/consent/{attemptId}/cancel` | Implemented, isolated banking contract | Recently reauthenticated original Owner: cancel the issuing Owner session's pending consent. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/accounts` | Implemented, isolated banking contract | Verified member: list redacted external accounts and mappings. |
+| `POST /organizations/{orgId}/integrations/connections/{connectionId}/account-mappings` | Implemented, isolated banking contract | Recently reauthenticated Owner: set or disable explicit native-currency account mapping. |
+| `POST /organizations/{orgId}/integrations/connections/{connectionId}/sync` | Implemented, isolated banking contract | Owner or explicitly delegated Editor: queue eligible transaction sync or retry. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/sync-jobs` | Implemented, isolated banking contract | Verified member: list sync job states. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/sync-jobs/{jobId}` | Implemented, isolated banking contract | Verified member: read one scoped sync job. |
+| `POST /organizations/{orgId}/integrations/connections/{connectionId}/disconnect` | Implemented, isolated banking contract | Recently reauthenticated Owner: disable local access and request bounded remote revocation. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/schedule` | Implemented, isolated banking contract | Verified member: read the current fetch schedule. |
+| `PATCH /organizations/{orgId}/integrations/connections/{connectionId}/schedule` | Implemented, isolated banking contract | Recently reauthenticated Owner: review and change the current fetch schedule. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/inbox` | Implemented, isolated banking contract | Verified member: list scoped immutable normalized bank events. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}` | Implemented, isolated banking contract | Verified member: read normalized history and review options. |
+| `GET /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}/history` | Implemented, isolated banking contract | Verified member: list immutable source revisions with signed pagination. |
+| `POST /organizations/{orgId}/integrations/connections/{connectionId}/inbox/{eventId}/decisions` | Implemented, isolated banking contract | Verified Owner or Editor: record an explicitly reviewed source outcome. |
+| `GET /organizations/{orgId}/automation/rules` | Implemented, isolated banking contract | Verified member: list deterministic rules. |
+| `POST /organizations/{orgId}/automation/rules` | Implemented, isolated banking contract | Verified Owner or Editor: create a deterministic rule. |
+| `GET /organizations/{orgId}/automation/rules/{id}` | Implemented, isolated banking contract | Verified member: read current rule revision. |
+| `PATCH /organizations/{orgId}/automation/rules/{id}` | Implemented, isolated banking contract | Verified Owner or Editor: review a rule change or archive. |
+| `GET /organizations/{orgId}/automation/rules/{id}/versions` | Implemented, isolated banking contract | Verified member: list immutable rule revisions. |
+| `GET /organizations/{orgId}/automation/suggestions` | Implemented, isolated banking contract | Verified member: list deterministic suggestions. |
+| `POST /organizations/{orgId}/automation/suggestions/preview` | Implemented, isolated banking contract | Verified Owner or Editor: evaluate a current posted source without changing money. |
+| `GET /organizations/{orgId}/automation/suggestions/{id}` | Implemented, isolated banking contract | Verified member: read deterministic suggestion and known outcome. |
+| `POST /organizations/{orgId}/automation/suggestions/{id}/decision` | Implemented, isolated banking contract | Verified Owner or Editor: accept or reject a current deterministic suggestion. |
+| `POST /banking/webhooks/{mode}` | Implemented, isolated banking contract | Verified provider: accept a verified provider hint with opaque acknowledgement. |
 
 Additional Stage 04 endpoints `/auth/csrf`, deprecated `/auth/me`, `/auth/verify-email/resend`, `/organizations/{orgId}/my-membership`, health/live and health/ready are recorded in v1.0.1. The deletion request remains deliberately deferred; no fake 2xx response. See ADR 0004 and tests/contracts/validate_contract.py.
 
@@ -110,3 +139,11 @@ Stage 05.6: [wire contract](architecture/10_API_Specification.yaml), [domain pol
 Stage 05.7: [real HTTP request/response tests](../backend/tests/test_reconciliation_http.py). All six reconciliation paths use the existing Django session cookie (`sessionid`, correcting the former illustrative name in the contract without changing any sessions). Verified members can read private, no-store results; Owner/Editor writes require session CSRF, a quoted operation-specific fingerprint and an idempotency key. Repeat the exact body and precondition on a retry. A changed request under an existing identity conflicts; stale preconditions require a fresh review. Date-only scope inputs mean unique local midnights; explicit timestamps carry an offset. Responses use exact instants and frozen local date labels, not the earlier illustrative date-only Period object. `status` and `state` describe the saved native result, not current report completeness.
 
 Register and evidence pages use timestamp/UUID and position keysets respectively (default 20, maximum 50). Each page rechecks membership and verified identity in a read-only repeatable-read snapshot (nested transactions use the tenant shared lock instead). A signed continuation binds actor, tenant, account/check as applicable, filters, page size, snapshot fingerprint where present, and organization data, authorization and timezone revisions. A new normalized import batch also invalidates register cursors. Import-bearing accounts always need a detailed recheck in the list because file availability can change without a financial write. A period that splits a date-only source day is explicitly flagged `DATE_ONLY_BOUNDARY`, independent of the date labels in the organization timezone. A changed revision returns 412 `stale_cursor`: restart from page one, even for unrelated tenant writes. A restart never changes past checks. A foreign, malformed or differently filtered token is rejected. Coverage continuation is separately bound to the assessed source context. Run `python tests/contracts/matrix.py` to check this inventory against OpenAPI without overwriting reviewed notes.
+
+Stage 07 adds isolated integration and automation endpoints. No route implies
+a live provider, permission to request banking credentials, or evidence of
+production availability. A dedicated password reauthentication endpoint creates
+a short-lived grant only in the current Finora Owner session. The provider
+webhook does not use session authentication; a verified webhook is a fetch hint,
+not a posting instruction. Exact path and method counts are validated against
+the live Django resolver tree by the inventory test.

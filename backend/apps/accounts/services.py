@@ -185,10 +185,22 @@ def detail(user, org_id, pk, query=None):
     membership(user, org_id)
     if query and set(query) - {"as_of"}:
         raise ValidationError("Unknown account filter.")
-    return account_data(
+    data = account_data(
         get_account(org_id, pk),
         timestamp(query["as_of"]) if query and "as_of" in query else None,
     )
+    # Current redacted lineage, separate from the requested ledger cutoff.
+    from apps.integration.models import ExternalAccount
+
+    mapping = ExternalAccount.objects.filter(
+        organization_id=org_id, connection__organization_id=org_id,
+        financial_account_id=pk, active=True, supported=True,
+    ).values("pk", "connection_id").first()
+    data["provider_mapping"] = (
+        {"connection_id": str(mapping["connection_id"]), "external_account_id": str(mapping["pk"])}
+        if mapping else None
+    )
+    return data
 
 
 def account_list(user, org_id, query):

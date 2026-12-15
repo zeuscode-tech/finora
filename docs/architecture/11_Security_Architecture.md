@@ -44,3 +44,13 @@ An authorized reconciliation writer builds the normalized posting/lifecycle popu
 Scope every current/saved read, cursor, reviewed capture, job, publication and download to verified active membership. A viewer can request an export but cannot authorize another actor's job. A signed **report review or pagination token** binds specific coordinates; it is not a login, download link or grant. Private encrypted objects are never linked from the browser; the requester retrieves bytes through the same-origin authenticated API. Blocking access on revoke or expiry cannot recall a previously delivered file.
 
 Publish only sanitized status/IDs/checksums and approved synthetic screenshots. Do not include a report archive, statement, cookie, signed token or HTML trace in CI evidence. The exact retention clock, logical-versus-physical purge, tamper checks and residual limits belong in the [secure export specification](../63_Report_Snapshot_And_Secure_Export_Specification.md); production TLS/KMS, retention and restore review remain separate gates.
+
+## Banking test boundary
+
+Default-disabled banking and production refusal are separate from organization
+authorization. Browser grants are recent, CSRF-protected and session/actor/org
+bound. Bank tokens, external IDs and cursors live only in authenticated
+encrypted envelopes with purpose-separated keying; Redis routes safe internal
+IDs. External provider webhook authentication is not user session auth and
+does not accept a caller-specified organization. See [consent and security
+policy](../67_Bank_Integration_And_Consent_Specification.md).

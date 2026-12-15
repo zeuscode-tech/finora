@@ -200,6 +200,8 @@ class Trace:
                 "source_type",
             )
         }
+        if "provider_lineage" in row:
+            recent["provider_lineage"] = row["provider_lineage"]
         entry = (datetime.fromisoformat(recent["effective_at"]), recent["transaction_id"], recent)
         if len(self.activity) < 10:
             heappush(self.activity, entry)

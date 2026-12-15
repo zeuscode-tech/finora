@@ -30,3 +30,10 @@ Plaid: country/institution/product availability and business account eligibility
 
 ### Implemented Stage 05.5 amendment
 The local reference is a private authenticated S3-compatible service and a PostgreSQL outbox delivered via Celery/Redis. Statement import is not a bank connection. No production credentials, commercial service or live account is required. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+Stage 07 adds an isolated read-only banking boundary. The approved deployment
+still has no production connector. Default mode is disabled; explicit synthetic
+and Plaid Sandbox modes are reserved for separate test installations. See
+[ADR 0013](../adr/0013-read-only-bank-events.md) for ownership and financial
+review, and the [runbook](../70_Stage_07_Banking_Operations_Runbook.md) for
+operation without exposing credentials.

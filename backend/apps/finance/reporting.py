@@ -87,15 +87,25 @@ def _stocks(accounts, start, end, trace):
             )
             .order_by("pk")
             .values_list(
-                "pk", "source_id", "source__source_type", "effective_at", "amount", "reverses_id"
+                "pk", "source_id", "source__source_type", "effective_at", "amount", "reverses_id",
+                "source__provider_event_id", "source__provider_event__connection_id",
+                "source__provider_event__version", "source__provider_event__effective_date",
+                "source__provider_event__effective_timestamp", "source__provider_event__source_utc_offset",
+                "source__provider_event__native_minor_units",
             )
         )
-        for pk, source_id, source_type, effective_at, amount, reverses in rows.iterator(
-            chunk_size=256
-        ):
+        for (pk, source_id, source_type, effective_at, amount, reverses, event_id,
+             conn_id, version, day, instant, source_offset, native_units) in rows.iterator(chunk_size=256):
+            prior = {"provider_lineage": {
+                "event_id": str(event_id), "connection_id": str(conn_id), "version": version,
+                "date": day.isoformat() if day else None,
+                "source_utc_offset": source_offset or None, "native_minor_units": native_units,
+                "precision": "timestamp" if instant else "date_only" if day else "unknown",
+            }} if event_id else {}
             trace.add(
                 {
                     "type": "prior_posting",
+                    **prior,
                     "account_id": str(a.pk),
                     "transaction_id": str(pk),
                     "source_id": str(source_id),

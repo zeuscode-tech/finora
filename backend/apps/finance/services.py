@@ -107,7 +107,7 @@ def allocations(q):
 
 def txquery(org, detail=True):
     q = Tx.objects.filter(organization_id=org).select_related(
-        "source", "currency", "account", "compensation"
+        "source__provider_event", "currency", "account", "compensation"
     )
     q = q.annotate(
         public_revision=F("revision")
@@ -185,6 +185,10 @@ def serialized(t, details=False, *, link_token=None):
             str(t.compensation.id) if hasattr(t, "compensation") else None
         ),
     }
+    if t.source.provider_event_id:
+        from apps.integration.event_seal import lineage
+        out["source_type"] = t.source.source_type
+        out["provider_lineage"] = lineage(t.source.provider_event)
     if details:
         if t.counterparty:
             out["counterparty"] = t.counterparty
@@ -199,6 +203,8 @@ def serialized(t, details=False, *, link_token=None):
             "currency": s.currency_id,
             "author_id": str(s.author_id),
         }
+        if s.provider_event_id:
+            out["source"]["provider_lineage"] = out["provider_lineage"]
         if s.import_record_id:
             row=s.import_record
             out["source"]["import_lineage"]={"batch_id":str(row.batch_id),"row":row.coordinate,"worksheet":row.sheet,"record_id":str(row.pk),"row_hash":row.row_hash,"preview_revision":row.preview.version}
@@ -255,19 +261,28 @@ def post_records(
     request_id,
     reverses=None,
     counterparty=None,
-    *, import_record=None,
+    *, import_record=None, provider_event=None,
 ):
+    if import_record is not None and provider_event is not None:
+        raise ValidationError("Exactly one source origin is allowed.")
+    if provider_event is not None:
+        origin = "provider_reversal" if reverses else "provider"
+    elif import_record is not None:
+        origin = "import_reversal" if reverses else "statement"
+    else:
+        origin = "manual"
     src = Source.objects.create(
         organization=org,
         account=account,
         currency_id=account.currency_id,
         original_amount=amount,
-        source_type=("import_reversal" if reverses else "statement") if import_record else "manual",
+        source_type=origin,
+        provider_event=provider_event,
         import_record=import_record,
         event_id=event,
         author=user,
         fingerprint=digest([str(org.pk), str(account.pk), str(event)]),
-        payload_digest=import_record.fact_hash if import_record and not reverses else digest(payload),
+        payload_digest=(provider_event.fact_digest if provider_event else import_record.fact_hash if import_record and not reverses else digest(payload)),
     )
     t = Tx.objects.create(
         organization=org,

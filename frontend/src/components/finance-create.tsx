@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {bankConnection,uuid} from '@/lib/banking';
 import { api, type Organization } from '@/lib/api';
 import {
   amountError,
@@ -12,7 +13,7 @@ import {
 import { AppShell } from './app-shell';
 import { Alert, Button, Field } from './ui';
 import { Cap, display, hrefFor, Msg, pathFor, Selector, Busy, useRole } from './finance-shared';
-export function FinanceCreate({ org }: { org: string }) {
+export function FinanceCreate({ org, fromConnection }: { org: string; fromConnection?:string }) {
   const router = useRouter(),
     { role, error: denied, write } = useRole(org),
     [currencies, catalog] = useState<Currencies>([]),
@@ -85,7 +86,7 @@ export function FinanceCreate({ org }: { org: string }) {
     b(true);
     try {
       const x = await sendFinancial<Account>(pathFor(org), payload, 'POST', key.current);
-      router.push(hrefFor(org) + '/' + x.id);
+      router.push(fromConnection&&uuid.test(fromConnection)?bankConnection(org,fromConnection):hrefFor(org) + '/' + x.id);
     } catch (e) {
       fail((e as Error).message);
       b(false);
@@ -101,6 +102,7 @@ export function FinanceCreate({ org }: { org: string }) {
           sub="Record where money is held. The opening balance is not revenue."
         />
         <Msg message={denied || err} />
+        {fromConnection&&<p className="alert">Record the opening from your reviewed historical evidence. A returned bank balance is not an opening. Creating an account does not map it; choose the account explicitly when you return.</p>}
         {!role && !denied ? (
           <Busy />
         ) : role && !write ? (

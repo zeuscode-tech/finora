@@ -52,7 +52,7 @@ WITH facts AS MATERIALIZED (
           'phase', CASE WHEN t.effective_at<%(start)s THEN 'opening' ELSE 'period' END,
           'source_type',s.source_type,'status',t.status,'reverses_id',t.reverses_id,
           'import_record_id',s.import_record_id,'import_batch_id',r.batch_id,
-          'precision',CASE WHEN s.source_type='statement' THEN r.evidence->>'precision' ELSE 'timestamp' END,
+          'precision',CASE WHEN s.source_type='statement' THEN r.evidence->>'precision' WHEN s.source_type='provider' AND pe.effective_timestamp IS NULL THEN 'date_only' ELSE 'timestamp' END,
           'fx_revision',fx.revision,'fx_kind',fx.kind,'classification_kinds',p.kinds,
           'relationship_event_count',coalesce(t.event_count,0),'relationship_digest',t.event_hash,
           'relationships',CASE
@@ -62,7 +62,11 @@ WITH facts AS MATERIALIZED (
             WHEN rf.id IS NOT NULL THEN jsonb_build_array(jsonb_build_object(
               'kind','refund','id',rf.id,'revision',rf.revision,'state','matched','side','refund'))
             ELSE '[]'::jsonb END
-        ) AS details,
+        ) || CASE WHEN pe.id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('provider_lineage',
+           jsonb_build_object('connection_id',pe.connection_id,'event_id',pe.id,'version',pe.version,
+                            'source_utc_offset',nullif(pe.source_utc_offset,''),'native_minor_units',pe.native_minor_units,
+                            'date',pe.effective_date,'precision', CASE WHEN pe.effective_timestamp IS NOT NULL THEN 'timestamp'
+                                           WHEN pe.effective_date IS NOT NULL THEN 'date_only' ELSE 'unknown' END)) END AS details,
         array_remove(ARRAY[
           CASE WHEN 'unclassified'=ANY(p.kinds) THEN 'UNCLASSIFIED' END,
           CASE WHEN t.reverses_id IS NOT NULL THEN 'COMPENSATION_UNRESOLVED' END,
@@ -77,6 +81,7 @@ WITH facts AS MATERIALIZED (
           CASE WHEN p.unknown_loan THEN 'LOAN_UNRESOLVED' END
         ],NULL) AS reasons
  FROM aligned t JOIN ingestion_transactionsource s ON s.id=t.source_id AND s.organization_id=t.organization_id
+ LEFT JOIN integration_providerevent pe ON pe.id=s.provider_event_id AND pe.organization_id=s.organization_id
  LEFT JOIN ingestion_importrecord r ON r.id=s.import_record_id AND r.organization_id=t.organization_id
  JOIN LATERAL (
    SELECT array_agg(DISTINCT c.kind ORDER BY c.kind) AS kinds,

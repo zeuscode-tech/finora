@@ -330,6 +330,7 @@ def event_data(e):
 
 
 def settlement_data(s, release):
+    from apps.integration.event_seal import lineage
     row = s.source.import_record
     v = s.valuation
     return {
@@ -341,6 +342,7 @@ def settlement_data(s, release):
         "source": {
             "id": str(s.source_id),
             "type": s.source.source_type,
+            **({"provider_lineage":lineage(s.source.provider_event)} if s.source.provider_event_id else {}),
             "import_lineage": (
                 {
                     "batch_id": str(row.batch_id),
@@ -500,7 +502,7 @@ def detail(user, org_id, pk, params=None, *, pin_settlement_id=None):
                 else {"effective_at__lte": known}
             ),
         )
-        .select_related("source__import_record__preview", "valuation", "classification")
+        .select_related("source__import_record__preview", "source__provider_event", "valuation", "classification")
         .annotate(
             _used=Coalesce(
                 Subquery(active_on_component.values("total")[:1], output_field=MONEY),

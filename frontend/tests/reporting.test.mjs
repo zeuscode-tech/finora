@@ -82,7 +82,7 @@ test('only transient terminal failures permit a manually reviewed retry on a liv
  for(const patch of [{status:'ready'},{status:'queued'},{snapshot_id:''},{expires_at:past},{expires_at:'not-a-date'},{error_code:'integrity_error'},{error_code:'access_revoked'}])assert.equal(retryEligible({...job,...patch}),false);
 });
 test('known reason codes have scoped corrective routes; unknown reasons are not misclassified',()=>{
- for(const [code,route] of [['SOURCE_GAP','reconciliation'],['FX_MISSING','exchange-rates'],['TRANSFER_UNMATCHED','transfers'],['UNCLASSIFIED','transactions'],['ACCOUNT_SELECTION_REQUIRED','accounts']])assert.equal(issueInfo(code,org).href,'/o/'+org+'/'+route);
+ for(const [code,route] of [['SOURCE_GAP','reconciliation'],['PROVIDER_GAP','integrations'],['PROVIDER_REVIEW_REQUIRED','integrations'],['PROVIDER_CORRECTION_PENDING','integrations'],['FX_MISSING','exchange-rates'],['TRANSFER_UNMATCHED','transfers'],['UNCLASSIFIED','transactions'],['ACCOUNT_SELECTION_REQUIRED','accounts']])assert.equal(issueInfo(code,org).href,'/o/'+org+'/'+route);
  for(const unknown of ['NEW_REASON','constructor','toString'])assert.deepEqual(issueInfo(unknown,org),{label:'Additional evidence needs review.',href:null});
 });
 

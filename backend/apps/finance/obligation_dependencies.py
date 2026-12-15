@@ -182,7 +182,7 @@ def payment_fields(t, valuation, token=None):
     if (
         t.status != "posted"
         or t.reverses_id
-        or t.source.source_type not in ("manual", "statement")
+        or t.source.source_type not in ("manual", "statement", "provider")
     ):
         why = "not_posted_original"
     elif t.account.state != "active":
