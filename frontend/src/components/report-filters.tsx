@@ -51,9 +51,9 @@ function Form({orgId,kind,doc,initial,onApply}:{orgId:string;kind:Kind;doc:Proje
     <div className="r-form-grid">
      <label>From (inclusive)<input className="input" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
      <label>To (exclusive)<input className="input" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
-     <label>Display<select className="input" value={display} onChange={e=>setDisplay(e.target.value)}><option value="native">Native currency groups</option><option value="base_flow">Historical base flows</option></select></label>
-     <label>Bucket<select className="input" value={bucket} onChange={e=>setBucket(e.target.value)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
-     <label>Comparison<select className="input" value={comparison} onChange={e=>setComparison(e.target.value)}><option value="none">No comparison</option><option value="previous">Previous period</option></select></label>
+     <label>Display<select aria-label="Display" className="input" value={display} onChange={e=>setDisplay(e.target.value)}><option value="native">Native currency groups</option><option value="base_flow">Historical base flows</option></select></label>
+     <label>Bucket<select aria-label="Bucket" className="input" value={bucket} onChange={e=>setBucket(e.target.value)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
+     <label>Comparison<select aria-label="Comparison" className="input" value={comparison} onChange={e=>setComparison(e.target.value)}><option value="none">No comparison</option><option value="previous">Previous period</option></select></label>
     </div>
     <p className="muted">Leave both dates blank to use the workspace default. Times follow {doc?.scope.timezone||'the workspace timezone'}, not your device.</p>
     <AccountPicker key={orgId} orgId={orgId} options={doc?.scope.account_options||[]} needsCatalog={!doc||doc.scope.account_options_truncated} selected={accounts} change={setAccounts}/>

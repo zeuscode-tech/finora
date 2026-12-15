@@ -29,7 +29,7 @@ const issueMap:Record<string,[string,string]>={
  NO_ACCOUNTS:['No financial accounts are in this workspace.','accounts'],
 };
 export function issueInfo(code:string,orgId:string):{label:string;href:string|null} {
- const entry=issueMap[code]; return entry?{label:entry[0],href:'/o/'+encodeURIComponent(orgId)+'/'+entry[1]}:{label:'Additional evidence needs review.',href:null};
+ const entry=Object.hasOwn(issueMap,code)?issueMap[code]:undefined; return entry?{label:entry[0],href:'/o/'+encodeURIComponent(orgId)+'/'+entry[1]}:{label:'Additional evidence needs review.',href:null};
 }
 export function marginText(flow:Flow,status:string) {
  const p=flow.operating_known;
@@ -37,6 +37,7 @@ export function marginText(flow:Flow,status:string) {
  return p.margin_percent+'%';
 }
 export function agingLabel(band:string) {
- return ({not_yet_due:'Not yet due',due_today:'Due today',days_1_30:'1–30 days overdue',days_31_60:'31–60 days overdue',
-   days_61_90:'61–90 days overdue',days_91_plus:'91+ days overdue',unscheduled:'No due date'} as Record<string,string>)[band] || human(band);
+ const bands:Record<string,string>={not_yet_due:'Not yet due',due_today:'Due today',days_1_30:'1–30 days overdue',days_31_60:'31–60 days overdue',
+   days_61_90:'61–90 days overdue',days_91_plus:'91+ days overdue',unscheduled:'No due date'};
+ return Object.hasOwn(bands,band)?bands[band]:human(band);
 }
