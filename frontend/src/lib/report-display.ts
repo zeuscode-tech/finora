@@ -1,5 +1,5 @@
 import {nativeAmount} from './reconciliation';
-import type {Amount, Flow, Projection} from './report-wire';
+import type {Amount, Flow, Projection, AccountRow} from './report-wire';
 export const reportTitles = {'cash-flow':'Cash flow','operating-result':'Cash-basis operating result',obligations:'Obligations report',dashboard:'Overview'} as const;
 export const reportMoney = (value:Amount|undefined,currency:string,minorUnits:number) => value == null ? '—' : nativeAmount(value,currency,minorUnits);
 export const human = (value:string) => value.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -40,4 +40,11 @@ export function agingLabel(band:string) {
  const bands:Record<string,string>={not_yet_due:'Not yet due',due_today:'Due today',days_1_30:'1–30 days overdue',days_31_60:'31–60 days overdue',
    days_61_90:'61–90 days overdue',days_91_plus:'91+ days overdue',unscheduled:'No due date'};
  return Object.hasOwn(bands,band)?bands[band]:human(band);
+}
+
+/** Opening is a contribution to the period's stock bridge, not a pre-opening balance observation. */
+export function accountAvailability(row:Pick<AccountRow,'applicable_from'|'opened_during_period'>){
+ if(row.applicable_from===null)return 'Not applicable: not yet open.';
+ if(row.opened_during_period)return 'Opened within this period at '+row.applicable_from+'. Opening is the contribution at period start, not an observation before opening.';
+ return null;
 }

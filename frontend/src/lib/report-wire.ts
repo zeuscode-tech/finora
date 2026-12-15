@@ -20,7 +20,7 @@ export type Flow={
 };
 export type NativeFlow=Flow & {opening:Amount; stock_entered:Amount; closing:Amount; reconciliation_complete:boolean};
 export type AccountRow={
- account_id:string;name:string;currency:string;minor_units:number;state:string;applicable_from:string|null;
+ account_id:string;name:string;currency:string;minor_units:number;state:string;applicable_from:string|null;opened_during_period?:boolean;
  opening?:Amount;stock_entered?:Amount;inflows?:Amount;outflows?:Amount;net?:Amount;closing?:Amount;count?:number|null;
  issues?:string[];affected_postings?:Record<string,number>;check?:null|{
   id:string;fingerprint:string;status:string;coverage:string;observed_closing:Amount;variance:Amount;reviewed:boolean;stale:boolean;report_stale:boolean

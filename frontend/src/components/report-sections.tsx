@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useState,type ReactNode} from 'react';
-import {agingLabel,human,issueInfo,marginText,reportMoney} from '@/lib/report-display';
+import {accountAvailability,agingLabel,human,issueInfo,marginText,reportMoney} from '@/lib/report-display';
 import type {Amount,Drill,Flow,Projection} from '@/lib/report-wire';
 import {ReportTrend} from './report-trend';
 
@@ -40,7 +40,7 @@ export function QualityPanel({orgId,doc}:{orgId:string;doc:Projection}){
       {a.check.stale?'Historical variance (not current)': 'Signed variance'}: {reportMoney(a.check.variance,a.currency,a.minor_units)}.{' '}
       <Link className="r-link" href={'/o/'+orgId+'/reconciliation/'+a.check.id}>Open saved reconciliation</Link></p>:<p>No matching reconciliation for this exact period.</p>}
     {a.coverage_detail&&<p>{human(a.coverage_detail.state)} · {a.coverage_detail.period_start} to {a.coverage_detail.period_end} · {a.coverage_detail.gap_count===null?'Gap count unknown':a.coverage_detail.gap_count+' recorded gaps'}
-     {a.coverage_detail.reviewed_at?' · reviewed '+a.coverage_detail.reviewed_at:''}
+     {a.coverage_detail.known_at?' · assessed '+a.coverage_detail.known_at:''}{a.coverage_detail.reviewed_at?' · reviewed '+a.coverage_detail.reviewed_at:''}
      {a.coverage_detail.gaps.length>0&&<small> · {a.coverage_detail.gaps.map(g=>g.period_start+' to '+g.period_end).join('; ')}</small>}</p>}
     {Object.entries(a.affected_postings||{}).map(([code,n])=><span key={code}>{code}: {n} affected posting{n===1?'':'s'}. </span>)}
    </article>)}</details>}
@@ -74,8 +74,8 @@ export function CashSections({doc,drill,quality}:{doc:Projection;drill:Drill;qua
    </DataTable>:<p>No applicable native balance in this period.</p>}
   <details className="r-expand"><summary>Balances by account ({doc.accounts.length})</summary>
    <DataTable caption="Per-account cash bridge; not yet open is not a zero balance" heads={['Account','Opening','Stock entered','In','Out','Net','Closing']}>
-   {doc.accounts.map(a=><tr key={a.account_id}><th scope="row"><button className="r-text-action" onClick={()=>drill({period:'current',account_id:a.account_id},'Account evidence · '+a.name)}>{a.name}</button><small>{a.currency} · {human(a.state)}</small></th>
-    {a.applicable_from===null?<td colSpan={6}>Not applicable: not yet open.</td>:([['opening',a.opening],['stock_entered',a.stock_entered],['gross_inflows',a.inflows],['gross_outflows',a.outflows],['net',a.net],['closing',a.closing]] as const).map(([metric,v])=><td key={metric} className="r-money"><button className="r-text-action" onClick={()=>drill({period:'current',account_id:a.account_id,metric},a.name+' · '+human(metric))}>{reportMoney(v,a.currency,a.minor_units)}</button></td>)}</tr>)}</DataTable></details>
+   {doc.accounts.map(a=><tr key={a.account_id}><th scope="row"><button className="r-text-action" onClick={()=>drill({period:'current',account_id:a.account_id},'Account evidence · '+a.name)}>{a.name}</button><small>{a.currency} · {human(a.state)}</small>{a.opened_during_period&&<small>{accountAvailability(a)}</small>}</th>
+    {a.applicable_from===null?<td colSpan={6}>{accountAvailability(a)}</td>:([['opening',a.opening],['stock_entered',a.stock_entered],['gross_inflows',a.inflows],['gross_outflows',a.outflows],['net',a.net],['closing',a.closing]] as const).map(([metric,v])=><td key={metric} className="r-money"><button className="r-text-action" onClick={()=>drill({period:'current',account_id:a.account_id,metric},a.name+' · '+human(metric))}>{reportMoney(v,a.currency,a.minor_units)}</button></td>)}</tr>)}</DataTable></details>
   </section>{quality}
   <section className="r-panel"><div className="r-eyebrow">Period flows</div><h2>Recorded and verified movements</h2>
    <NativeGroups preferred={doc.scope.base_currency} groups={Object.keys(doc.native)} label="Additional native movement groups" render={c=><GroupMovement key={c} currency={c} flow={doc.native[c]} base={false} drill={drill}/>}/>
