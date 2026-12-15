@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import traceback
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
 from playwright.sync_api import expect, sync_playwright
@@ -369,8 +369,20 @@ def run(browser):
         p.set_viewport_size({"width":390,"height":844}); route(p,org,"cash-flow",query)
         f=filters(p); f.get_by_label("Comparison").focus(); p.keyboard.press("ArrowDown")
         p.keyboard.press("Tab"); assert f.evaluate("x=>x.contains(document.activeElement)")
+        expect(f.get_by_label("Comparison",exact=True)).to_have_value("previous")
         shot(p,"mobile-filters")
-        btn(f,"Apply filters").focus(); p.keyboard.press("Enter")
+        # A visible Inspect button from the old report does not mean the
+        # new route, reviewed scope, and keyboard target have committed yet.
+        submitted={**query,"display":"native","bucket":"day","comparison":"previous"}
+        def matches(url,path):
+            parts=urlsplit(url)
+            return parts.path==path and parse_qs(parts.query)=={k:[v] for k,v in submitted.items()}
+        api_path=f"/api/v1/organizations/{org}/reports/cash-flow"
+        with p.expect_response(lambda r:r.request.method=="GET" and matches(r.url,api_path),timeout=15000) as fresh:
+            btn(f,"Apply filters").focus(); p.keyboard.press("Enter")
+        p.wait_for_url(lambda url:matches(url,f"/o/{org}/reports/cash-flow"),timeout=15000)
+        assert fresh.value.status==200 and fresh.value.json()["scope"]["comparison"]=="previous"
+        expect(p.get_by_role("heading",name="Period comparison",exact=True)).to_be_visible(timeout=15000)
         expect(btn(p,"Inspect evidence")).to_be_visible(timeout=15000)
         btn(p,"Export PDF").focus(); p.keyboard.press("Enter")
         d=p.get_by_role("dialog",name="Review export"); expect(d).to_be_visible()
