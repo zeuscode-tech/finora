@@ -2,6 +2,11 @@ name: Foundation checks
 on: [push, pull_request]
 permissions:
   contents: read
+# Keep only the newest candidate run for a given PR; push and main runs
+# retain independent evidence and never satisfy the PR check by substitution.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -71,6 +76,8 @@ jobs:
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_6_upgrade.py
       - name: Preserve populated 05.6 evidence across reconciliation migrations
         run: FINORA_DISPOSABLE_MIGRATION_TEST=1 python tests/migrations/stage_05_7_upgrade.py
+      - name: Install local PDF check dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils fonts-dejavu-core
       - run: python manage.py test tests
         working-directory: backend
       - run: python tests/contracts/validate_contract.py
@@ -123,7 +130,6 @@ jobs:
           PYCODE
           FINORA_STATEMENT_KEY="$(python -c 'import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
           export FINORA_STATEMENT_KEY
-          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils fonts-dejavu-core
           python -u tests/performance/stage_06_reporting.py
   frontend:
     runs-on: ubuntu-latest

@@ -25,6 +25,7 @@ function Content({orgId,kind,review,refresh,onDeny}:{orgId:string;kind:ReportKin
  const doc=review.mode==='current'?review.doc:review.snapshot.projection;
  const drill:Drill=(selector,label)=>open({mode:'evidence',selector,label});
  const stale=()=>{open(null);refresh()};
+ const quality=<QualityPanel orgId={orgId} doc={doc}/>;
  const noAccount=doc.issues.includes('NO_ACCOUNTS');
  const noApplicable=doc.issues.includes('NO_APPLICABLE_ACCOUNT');
  const noMovements=kind!=='obligations'&&!noAccount&&!noApplicable&&doc.accounts.length>0&&doc.accounts.every(a=>a.applicable_from===null||a.count===0);
@@ -40,8 +41,7 @@ function Content({orgId,kind,review,refresh,onDeny}:{orgId:string;kind:ReportKin
   {noAccount?<section className="r-panel"><h2>No financial accounts</h2><p>Open the accounts register to set up the first native balance. This report has no cash results.</p><Link className="r-link" href={'/o/'+orgId+'/accounts'}>View financial accounts</Link></section>:
    noApplicable?<p className="r-hint">No applicable accounts were open in the selected window. Choose a later period or a different account scope.</p>:
    noMovements?<p className="r-hint">No recorded movements in this period. A zero movement is not proof of complete source coverage.</p>:null}
-  <QualityPanel orgId={orgId} doc={doc}/>
-  {kind==='cash-flow'?<CashSections doc={doc} drill={drill}/>:kind==='operating-result'?<OperatingSections doc={doc} drill={drill}/>:<ObligationSections doc={doc} orgId={orgId} drill={drill}/>}
+  {kind==='cash-flow'?<CashSections doc={doc} drill={drill} quality={quality}/>:kind==='operating-result'?<OperatingSections doc={doc} drill={drill} quality={quality}/>:<ObligationSections doc={doc} orgId={orgId} drill={drill} quality={quality}/> }
   <RecentExports orgId={orgId} onDenied={onDeny}/>
   {dialog?.mode==='evidence'&&<EvidenceModal review={review} orgId={orgId} selector={dialog.selector} label={dialog.label} onClose={()=>open(null)} onDenied={onDeny} onStale={stale}/>}
   {dialog?.mode==='export'&&<ExportReview review={review} orgId={orgId} format={dialog.format} onClose={()=>open(null)} onDenied={onDeny} onStale={stale}/>}

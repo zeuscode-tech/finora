@@ -39,8 +39,28 @@ JOBS = {
     "reconciliation-browser", "reporting-browser", "reporting-migration",
 }
 STEPS = {"stack", "migrate", "storage", "browser", "reporting", "evidence"}
+# Fail closed on a deleted or renamed mandatory release step. Add names after
+# reviewing intentional workflow changes; a green empty job is not evidence.
+CRITICAL_STEPS = {
+    "backend": {"Reproduce 20k reconciliation and every evidence page in a fresh database",
+                "Measure 20k reporting, snapshot capture, full evidence and render"},
+    "reporting-browser": {"Build the isolated production UI and genuine service stack",
+                          "Migrate and seed only synthetic evidence",
+                          "Require encrypted statement and report roundtrips plus unsigned denial",
+                          "Install pinned Chromium runner and local PDF verifier",
+                          "Verify real Stage 06 reports and exports in Chromium",
+                          "Check named journeys and four-width matrix against the exact checkout"},
+    "reporting-migration": {"Build exact populated 05.7 fixture, then migrate Stage 06"},
+}
+# Only known runner-generated post-action housekeeping may be conditionally
+# skipped. Never apply this exemption to tests, setup, artifacts, or teardown.
+POST_HOUSEKEEPING = {
+    "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+    "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+    "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+}
 MAX_ARCHIVE = 384 * 1024**2
-MAX_PNG = 24 * 1024**2
+MAX_PNG = 16 * 1024**2
 MAX_RASTER = 96 * 1024**2
 MAX_META = 2 * 1024**2
 
@@ -104,6 +124,13 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
          "wrong workflow or event")
     need(run["head_branch"] == ("main" if event == "push" else pull["head"]["ref"]),
          "run branch does not match requested release")
+    # Historical REST responses can return an empty PR list even for merged same-repo
+    # PR runs. In that case the feature head, branch, test-merge parent, reviewed tree
+    # and actual release merge provide the remaining provenance checks.
+    if event == "pull_request" and run.get("pull_requests"):
+        need(any(p["number"] == pull["number"] and p["head"]["sha"] == sha
+                 and p["base"]["ref"] == "main" for p in run["pull_requests"]),
+             "workflow is associated with a different pull request")
     need((run["status"], run["conclusion"]) == ("completed", "success"), "run not successful")
     rid, attempt = run["id"], run["run_attempt"]
     need(positive(rid) and positive(attempt), "invalid Actions run or attempt")
@@ -121,9 +148,11 @@ def inspect_run(run, jobs, artifacts, pull, sha, event):
             s["status"] == "completed" and s["conclusion"] == "success"
             and s["name"] not in {"Set up job", "Complete job"}
             and not s["name"].startswith("Post ") for s in steps), "job has no executed steps")
-        if j["name"] in {"reporting-browser", "reporting-migration"}:
-            need(all(s["status"] == "completed" and s["conclusion"] == "success" for s in steps),
-                 "required reporting job contains unexecuted, skipped or unsuccessful step")
+        need(all(s["status"] == "completed" and (s["conclusion"] == "success" or
+                 (s["conclusion"] == "skipped" and s["name"] in POST_HOUSEKEEPING)) for s in steps),
+             "required CI job contains unexecuted, skipped or unsuccessful step: " + j["name"])
+        need(CRITICAL_STEPS.get(j["name"], set()) <= {s["name"] for s in steps},
+             "missing named release step in " + j["name"])
     arts = [a for a in page(artifacts, "artifacts") if a["name"] == ARTIFACT]
     need(len(arts) == 1, "missing or ambiguous reporting artifact")
     art = arts[0]
@@ -152,7 +181,7 @@ def png_dimensions(data):
             width, height, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", body)
             # Chromium screenshots, not arbitrary PNG imports. For deliberate format
             # changes, update this independent verifier and retain corresponding tests.
-            need(width in WIDTHS and 240 <= height <= 24000, "unexpected screenshot dimensions")
+            need(width in WIDTHS and 320 <= height <= 24000, "unexpected screenshot dimensions")
             need(depth == 8 and color in (2, 6) and (comp, filt, interlace) == (0, 0, 0),
                  "unexpected Chromium screenshot encoding")
             channels = {2: 3, 6: 4}[color]
@@ -163,8 +192,11 @@ def png_dimensions(data):
         elif tag == b"IEND":
             need(size == 0 and end == len(data) and pieces, "invalid PNG terminator")
             ended = True
-        elif tag[0] & 32 == 0:
-            need(tag == b"PLTE", "unrecognized critical PNG chunk")
+        else:
+            # Do not publish embedded textual/EXIF metadata or arbitrary payload chunks.
+            need((tag == b"sRGB" and size == 1) or (tag == b"gAMA" and size == 4)
+                 or (tag == b"pHYs" and size == 9) or (tag == b"cHRM" and size == 32),
+                 "unexpected PNG metadata or unsupported chunk")
         pos = end
     need(ended, "missing PNG terminator")
     stride = 1 + width * channels
@@ -196,9 +228,12 @@ def check_archive(path, art, run, head_git, tested_git):
             kind = stat.S_IFMT(i.external_attr >> 16)
             need(kind in (0, stat.S_IFREG) and not i.flag_bits & 1
                  and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-                 and 0 < i.file_size <= (MAX_META if i.filename == STATUS_FILE else MAX_PNG),
+                 and (0 < i.file_size <= MAX_META if i.filename == STATUS_FILE else 1024 <= i.file_size <= MAX_PNG),
                  "invalid artifact member type or size")
         m = strict_json(z.read(STATUS_FILE))
+        need(isinstance(m, dict) and set(m) == {"job", "event", "tested_checkout_sha", "head_sha",
+             "tree_sha", "run_id", "attempt", "steps", "journeys", "screenshots"},
+             "unexpected or missing public manifest fields")
         tested = commit_id(m["tested_checkout_sha"])
         tree, parents = git_record(tested_git, tested)
         need(m["job"] == "reporting-browser" and m["event"] == run["event"] and m["head_sha"] == head_sha
@@ -219,6 +254,8 @@ def check_archive(path, art, run, head_git, tested_git):
              and {r["file"] for r in rows} == set(expected), "incorrect screenshot matrix")
         seen = set()
         for row in rows:
+            need(set(row) == {"file", "state", "width", "height", "bytes", "sha256"},
+                 "unexpected or missing public screenshot fields")
             filename = row["file"]
             state, width = expected[filename]
             data = z.read(filename)
@@ -238,7 +275,11 @@ def check_run(directory, pull, sha, event):
     run, jobs, artifacts, head, tested = [read_json(directory / (n + ".json"))
                                          for n in ("run", "jobs", "artifacts", "head", "checkout")]
     art = inspect_run(run, jobs, artifacts, pull, sha, event)
-    return check_archive(directory / "archive.zip", art, run, head, tested)
+    result = check_archive(directory / "archive.zip", art, run, head, tested)
+    result["permitted_skipped_housekeeping"] = [
+        {"job": j["name"], "step": s["name"]} for j in jobs["jobs"] for s in j["steps"]
+        if s["conclusion"] == "skipped"]
+    return result
 
 
 def verify_release(directory, pr_sha, main_sha=None):

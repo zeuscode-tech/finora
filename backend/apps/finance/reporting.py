@@ -160,6 +160,7 @@ def _cash(org, accounts, window, known, period, bucket, ev, mode, *, collect):
             trace.add(
                 {
                     "type": "reconciliation_check",
+                    "metric_ids": ["coverage", "reconciliation"],
                     "account_id": str(a.pk),
                     "currency": a.currency_id,
                     "check": row["check"],

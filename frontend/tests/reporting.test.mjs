@@ -9,7 +9,7 @@ function moduleURL(name,deps={}) {
  for(const [name,url] of Object.entries(deps))js=js.replaceAll("'./"+name+"'",JSON.stringify(url));
  return 'data:text/javascript;base64,'+Buffer.from(js).toString('base64');
 }
-const {reportMoney,marginText,issueInfo}=await import(moduleURL('report-display',{reconciliation:moduleURL('reconciliation')}));
+const {accountAvailability,reportMoney,marginText,issueInfo}=await import(moduleURL('report-display',{reconciliation:moduleURL('reconciliation')}));
 const {chartUnits}=await import(moduleURL('report-chart'));
 const {queryToSearch,evidenceSearch,jobDownloadPath,reviewedQueryPath,reportRangeIssue}=await import(moduleURL('report-query'));
 const {capturePayload,exportPayload,retryEligible}=await import(moduleURL('report-review'));
@@ -83,5 +83,23 @@ test('only transient terminal failures permit a manually reviewed retry on a liv
 });
 test('known reason codes have scoped corrective routes; unknown reasons are not misclassified',()=>{
  for(const [code,route] of [['SOURCE_GAP','reconciliation'],['FX_MISSING','exchange-rates'],['TRANSFER_UNMATCHED','transfers'],['UNCLASSIFIED','transactions'],['ACCOUNT_SELECTION_REQUIRED','accounts']])assert.equal(issueInfo(code,org).href,'/o/'+org+'/'+route);
- assert.deepEqual(issueInfo('NEW_REASON',org),{label:'Additional evidence needs review.',href:null});
+ for(const unknown of ['NEW_REASON','constructor','toString'])assert.deepEqual(issueInfo(unknown,org),{label:'Additional evidence needs review.',href:null});
+});
+
+const {allocationMatch}=await import(moduleURL('report-allocation'));
+test('metric drill explicitly separates captured sibling component context, never recomputing a financial allocation',()=>{
+ const inc={category_id:null,kind:'operating_revenue',nature:'operating',metric_ids:['external_inflows','surplus','revenue']};
+ const fee={category_id:'fee',kind:'processor_fee',nature:'operating',metric_ids:['external_outflows','surplus','expense']};
+ assert.equal(allocationMatch(inc,{currency:'USD',metric:'gross_inflows'}),'posting');
+ assert.equal(allocationMatch(inc,{category_id:'uncategorized',kind:'operating_revenue',metric:'revenue'}),'match');
+ assert.equal(allocationMatch(fee,{category_id:'uncategorized',kind:'operating_revenue',metric:'revenue'}),'context');
+ assert.equal(allocationMatch(inc,{metric:'external_outflows'}),'context');
+ assert.equal(allocationMatch(fee,{metric:'external_outflows'}),'match');
+});
+
+test('start stock contribution and actual opening instant cannot be mistaken for a pre-opening zero balance',()=>{
+ assert.equal(accountAvailability({applicable_from:null}), 'Not applicable: not yet open.');
+ assert.equal(accountAvailability({applicable_from:'2024-04-01T00:00:00Z',opened_during_period:false}),null);
+ const note=accountAvailability({applicable_from:'2024-04-15T04:00:00Z',opened_during_period:true});
+ assert.match(note,/2024-04-15T04:00:00Z/);assert.match(note,/not an observation before opening/);
 });

@@ -4,7 +4,11 @@ Only synthetic data. Fixtures create postings, fixes, relationships and review
 through the ordinary financial APIs/services. Never replace the system under
 test, infer expected answers from its sums, or count a skipped assertion as pass.
 """
+import base64
 import json
+import os
+import secrets
+from unittest.mock import patch
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -29,6 +33,11 @@ PERIOD = ORACLE["A"]["period"]
 
 class ReportInputs(Reading):
     def setUp(self):
+        # Same real envelope encryption as the product, with a new private
+        # fixture key for each test. Never read or rely on an operator's key.
+        self.enterContext(patch.dict(os.environ, {
+            "FINORA_STATEMENT_KEY": base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        }))
         super().setUp()
         self.assertEqual(connection.vendor, "postgresql")
 
@@ -381,3 +390,140 @@ class PublicReportNumericalOracles(ReportInputs, TransactionTestCase):
         self.assertEqual(result["status"], "incomplete")
         self.assertEqual(result["native"]["USD"]["net"], "0.00")
         self.assertTrue(all(x.get("transaction_id") != str(pending.id) for x in self.evidence(self.capture(result))))
+
+    def test_b_native_currency_exponents_and_actual_half_even_valuations(self):
+        from datetime import date
+        from apps.organizations.models import Organization, OrganizationMembership
+
+        # The reporting workspace, not the posting's currency, determines the
+        # exponent of the base-flow columns. Never quantize through Python floats.
+        for target, examples, expected in (
+            ("JPY", (("01","150.5","1"),("02","151.5","1")), ORACLE["B"]["jpy_half_even"]),
+            ("KWD", (("01","0.3055","1"),("02","0.3055","-1")), ORACLE["B"]["kwd_half_even"]),
+        ):
+            with self.subTest(target=target):
+                self.org=Organization.objects.create(name="Synthetic exponent workspace",base_currency_id=target,
+                    timezone="UTC",reporting_start=date(2020,1,1))
+                OrganizationMembership.objects.create(organization=self.org,user=self.owner,role="owner")
+                self.prefix=f"/api/v1/organizations/{self.org.pk}"
+                self.base,self.tx=self.prefix+"/accounts",self.prefix+"/transactions"
+                self.a=self.create(name="US receipts",opening_balance="0")
+                receipts=[]
+                for day,rate,value in examples:
+                    fx.ingest(test_fx.quote(day=day,rate=rate,src="USD",dst=target,rev="s06-"+day))
+                    receipts.append(self.movement(value,"operating_revenue" if value=="1" else "operating_expense",day=day))
+                r=self.read()
+                self.assertEqual(r["scope"]["base_minor_units"],0 if target=="JPY" else 3)
+                self.assertEqual(r["base_flow"]["net"],"302" if target=="JPY" else "0.000")
+                self.assertEqual(set(r["native"]),{"USD"})
+                rows={e["transaction_id"]:e for e in self.evidence(self.capture(r)) if e["type"]=="posting"}
+                self.assertEqual([rows[t["id"]]["base_amount"] for t in receipts],expected)
+
+    def test_c_separate_translation_difference_is_not_buried_in_expense(self):
+        eur=self.create(name="Euro agent",currency="EUR",opening_balance="0")
+        jpy=self.create(name="JPY agent",currency="JPY",opening_balance="0")
+        fx.ingest(test_fx.quote(rate="1.20"))
+        fx.ingest(test_fx.quote(src="JPY",rate="1.18"))
+        self.link(self.movement("-100","transfer",eur),self.movement("100","transfer",jpy),actual_rate="1")
+        r=self.read(ids=[eur["id"],jpy["id"]])
+        self.assertEqual(r["base_flow"]["translation_effect"],ORACLE["C"]["other_base_translation"])
+        self.assertEqual(r["base_flow"]["operating_known"]["surplus"],ORACLE["C"]["other_base_operating"])
+        self.assertEqual(r["base_flow"]["operating_known"]["expense"],"0.00")
+        self.assertEqual(set(r["native"]),{"JPY","EUR"})
+
+    def test_d_one_payable_payment_allocated_twice_conserves_one_cash_flow(self):
+        d=ORACLE["D"]["shared_payable"]
+        first,second=(self.commitment(amount,direction="payable") for amount in (d["first"],d["second"]))
+        payment=self.movement("-100","operating_expense")
+        for ob,amount in ((first,d["first"]),(second,d["second"])):
+            self.link_payment(ob,payment,amount)
+        cancelled=self.commitment("9",direction="payable")
+        self.must(self.revise(cancelled,status="cancelled",reason="Duplicate example, not a payment."),200)
+        group,=self.read("obligations",as_of=timezone.now().date().isoformat())["obligations"]["groups"]
+        self.assertEqual((group["face_amount"],group["cancelled_face_amount"],group["settled_amount"],group["outstanding_amount"]),
+                         ("100.00","9.00","100.00","0.00"))
+        r=self.read()
+        self.assertEqual(r["native"]["USD"]["outflows"],d["cash_out"])
+        self.assertEqual(r["native"]["USD"]["closing"],"900.00")
+        self.assertEqual(sum(e["type"]=="posting" for e in self.evidence(self.capture(r))),1)
+
+    def test_e_captured_category_names_and_archived_cash_history_do_not_move(self):
+        category=self.must(self.post(self.cats,{"name":"Consulting","kind":"operating_revenue"}))
+        tx=self.create_tx("200",effective_at="2024-04-01T12:00:00Z")
+        self.classify(tx,[self.component(1,"200","operating_revenue",category_id=category["id"])])
+        report=self.read("operating-result")
+        snap=self.capture(report)
+        self.must(self.client.patch(self.cats+"/"+category["id"],{"name":"Advisory","archived":False},
+            content_type="application/json",HTTP_IF_MATCH='"1"'),200)
+        current=self.read("operating-result")
+        self.assertNotEqual(report["fingerprint"],current["fingerprint"])
+        new_names={row["name"] for row in current["categories"] if row["category_id"]==category["id"]}
+        self.assertEqual(new_names,{"Advisory"})
+        old=self.frozen(snap)["projection"]
+        self.assertEqual({row["name"] for row in old["categories"] if row["category_id"]==category["id"]},{"Consulting"})
+        account=self.must(self.client.get(self.base+"/"+self.a["id"]),200)
+        self.must(self.patch(self.a["id"],{"state":"archived"},rev=account["revision"]),200)
+        history=self.read(ids=[self.a["id"]])
+        self.assertEqual(history["native"]["USD"]["closing"],"1200.00")
+        self.assertEqual(history["accounts"][0]["state"],"archived")
+
+    def test_e_compensation_has_its_own_day_and_never_rewrites_sealed_april(self):
+        eur=self.create(name="Euro adjustments",currency="EUR",opening_balance="0")
+        fx.ingest(test_fx.quote())
+        posted=self.movement("100","operating_revenue",eur)
+        april=self.read(ids=[eur["id"]])
+        snap=self.capture(april)
+        day=timezone.now().date()
+        fx.ingest(test_fx.Quote("EUR","USD",day,day,"1.20","DEMO","s06-reversal","a"*64))
+        self.must(self.post(self.tx+"/"+posted["id"]+"/void",{"reason":"Reversed duplicate synthetic receipt."},rev=posted["revision"]))
+        later=self.read(ids=[eur["id"]],period={"from":day.isoformat(),"to_exclusive":(day+timedelta(days=1)).isoformat()})
+        self.assertEqual(later["native"]["EUR"]["net"],"-100.00")
+        self.assertEqual(later["base_flow"]["net"],"-120.00")
+        self.assertIn("COMPENSATION_UNRESOLVED",later["issues"])
+        self.assertIsNone(later["base_flow"]["operating_known"]["margin_percent"])
+        self.assertEqual(self.frozen(snap)["projection"]["base_flow"]["net"],"110.00")
+        self.assertEqual(self.read(ids=[eur["id"]])["native"]["EUR"]["net"],"100.00")
+
+    def test_b_actual_csv_and_pdf_retain_original_review_after_fx_resolution(self):
+        import csv
+        from hashlib import sha256
+        from io import StringIO
+        import subprocess
+        from apps.reporting.models import ReportSnapshot
+        from apps.reporting.render import render
+
+        eur=self.create(name="Euro export series",currency="EUR",opening_balance="0")
+        fx.ingest(test_fx.quote())
+        self.movement("100","operating_revenue",eur)
+        lagged=self.movement("20","operating_revenue",eur,day="02")
+        old=self.capture(self.read(ids=[eur["id"]]))
+        generated=timezone.now()
+        def outputs(snapshot):
+            obj=ReportSnapshot.objects.get(pk=snapshot["id"])
+            return render(obj,"csv",generated),render(obj,"pdf",generated)
+        old_csv,old_pdf=outputs(old)
+        self.must(self.changefx(lagged,"1.20"))
+        new=self.capture(self.read(ids=[eur["id"]]))
+        new_csv,new_pdf=outputs(new)
+        replay_csv,replay_pdf=outputs(old)
+        self.assertTrue(sha256(replay_csv).digest()==sha256(old_csv).digest() and
+                        sha256(replay_pdf).digest()==sha256(old_pdf).digest(), "Historical artifact bytes changed.")
+        for snap,data,pdf,net,missing in ((old,old_csv,old_pdf,"110.00","1"),(new,new_csv,new_pdf,"134.00","0")):
+            rows=list(csv.DictReader(StringIO(data.decode("utf-8-sig"))))
+            fields={r["path"]:r["value"] for r in rows if r["section"]=="projection"}
+            self.assertEqual((fields["native.EUR.closing"],fields["base_flow.net"],fields["base_flow.missing_count"]),
+                             ("120.00",net,missing))
+            by_meta={r["field"]:r["value"] for r in rows if r["section"]=="metadata"}
+            events=[json.loads(r["details_json"]) for r in rows if r["section"]=="evidence"]
+            checksum=sha256(b"".join(json.dumps(e,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()+b"\n" for e in events))
+            self.assertEqual(by_meta["fingerprint"],snap["fingerprint"])
+            self.assertEqual(by_meta["evidence_digest"],checksum.hexdigest())
+            self.assertEqual([p["base_amount"] for p in events if p.get("transaction_id")==lagged["id"]],
+                             [None if missing=="1" else "24.00"])
+            self.assertTrue(pdf.startswith(b"%PDF-"))
+            text=subprocess.run(["pdftotext","-layout","-","-"],input=pdf,stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL,check=True,timeout=20).stdout.decode("utf-8")
+            self.assertTrue("Native EUR" in text,"Native EUR section is missing.")
+            import re
+            self.assertTrue(bool(re.search(r"Base flow USD\s*•\s*net\s+"+re.escape(net),text)),"Incorrect frozen net in PDF.")
+            self.assertTrue(bool(re.search(r"Base flow USD\s*•\s*missing count\s+"+missing,text)),"Incorrect missing count in PDF.")

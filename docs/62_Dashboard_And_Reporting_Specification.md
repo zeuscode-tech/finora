@@ -10,6 +10,13 @@ This is the shared Stage 06 reporting contract. [Acceptance status](61_Stage_06_
 - Commitments have an inclusive business `as_of` date and a separate `known_at` instant. Organization-wide unpaid commitments are not attached to some bank account merely because the account was selected on the dashboard.
 - Current figures are one coherent database view. A UTC timestamp, a global revision, a screenshot or a client token by itself cannot reconstruct arbitrary prior labels, relationships or FX. An exact, authorized captured copy is distinct from a fresh read. See [snapshot and export](63_Report_Snapshot_And_Secure_Export_Specification.md).
 
+### Dates, filters and hard boundaries
+
+- A default cash period is the start of the current workspace month through the next local date, clamped to the actual server knowledge instant. At the exact opening midnight of a new month, use the preceding complete month instead of a zero-length window. Both custom dates or neither are required: **1–366** local days, no wholly future range. Actual UTC bounds and whether the last day is partial are returned. No arbitrary `known_at` query.
+- Default bucket size is day through 31 days, week through 92 and month thereafter. Week boundaries are Monday; edges clip to the selected interval and elapsed cutoff. Previous compares an immediately preceding interval of the same local-day count, with matching elapsed wall time when partial. If a DST wall time cannot be matched uniquely, the comparison is unavailable, not moved by a guessed hour. The change in a value and the percentage change are distinct. Both sides must be complete; a nonpositive baseline suppresses percentage, not a valid signed absolute change.
+- Without explicit selection, up to 50 accounts can be included; above that return `ACCOUNT_SELECTION_REQUIRED`, not a partial total for the first 50. The account picker supplies at most 50 options (more can be looked up in the existing paged register). For an explicit scope send 1–50 distinct organization account IDs. Archived history is kept; periods preceding opening are not an empty opening stock. Flow reports have optional native/historical-base-flow display and previous comparison; obligations remain organization-wide native stock without a cash account selector, stock FX or period performance comparison.
+- A zero-commitment register has an explicit `NO_OBLIGATIONS` state and is not evidence of the absence of unrecorded debt. Dashboard/register preview is bounded; full aging/totals must not be derived from the preview. Summary projection cap: 4 MiB; up to 100,000 evidence rows / 96 MiB canonical manifest, 2,048 category cells and 4,096 bucket×currency cells. Narrow period/account scope if the engine refuses a limit; do not render a partial result as complete. These are capacity bounds, not latency promises.
+
 ## Metric dictionary
 
 | Display | Source and calculation | What must not happen |
@@ -39,7 +46,7 @@ Native reconciliation and reporting completeness answer different questions. A b
 | `FX_MISSING`, `UNSUPPORTED_VALUATION`, `FX_EVIDENCE_CHANGED`, `TRANSFER_FX_UNAVAILABLE` | Inspect the affected posting, FX register and transfer links as relevant. Owner/Editor may resolve a supported case; Viewer can inspect. Retain missing count/known subtotal and native value. |
 | `UNCLASSIFIED`, `UNSUPPORTED_CLASSIFICATION`, `COMPENSATION_UNRESOLVED` | Open transaction/source evidence and its classification revision. Pending or unsupported split is not guessed from sign or prose. A correction is separately dated. |
 | `TRANSFER_UNMATCHED`, `REFUND_UNRESOLVED`, `LOAN_UNRESOLVED`, `PAYOUT_UNRESOLVED` | Inspect Transfers, Refunds, Loans or the processor posting and its source. The relationship explains cash that already exists; never manufacture a leg. |
-| `NO_APPLICABLE_ACCOUNT` / genuinely empty workspace | Distinguish “not open in this interval” from “no accounts” and “open but no movement.” Show the relevant date/account action; don't manufacture a reassuring green zero. |
+| `ACCOUNT_SELECTION_REQUIRED`, `NO_ACCOUNTS`, `NO_APPLICABLE_ACCOUNT` | Distinguish “not open in this interval” from “no accounts” and “open but no movement.” Show the relevant date/account action; don't manufacture a reassuring green zero. |
 
 ## Product design and visual fidelity
 
@@ -54,3 +61,7 @@ The source is [Finora Product Design](https://www.figma.com/design/yge8b047D29ZT
 | Mobile | `8:49` dashboard, `8:143` report | Compact primary answer first; progressive evidence, visible units, focus restoration, no horizontal page scroll. |
 
 Test rendered UI at **1440, 1280, 768 and 390 CSS px**. Financial labels must be readable without hover; date and currency units stay visible at narrow widths. Use existing shell, light surfaces, semantic teal/amber/error tokens, tabular numerals and visible focus. Recharts 3.8.0 is already pinned in the accepted frontend; reusing it is different from adding a new finance calculation. A scoped table may scroll inside its own region. Check keyboard navigation, focused dialogs, focus return, semantic labels, text-bearing statuses, retry and cleared state after organization switch. The actual screenshots/journeys and measured limitations must come from [the test record](61_Stage_06_Test_Report.md), not these design notes.
+
+### Accessibility verification scope
+
+The [rendered browser probe](../tests/e2e/reporting_accessibility.py) checks the current real reporting surface, including dialog contents when open, not a palette in isolation. It samples visible headings, select statuses, numbers and actions against their effective solid sRGB background; applies the [WCAG text-contrast thresholds](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html); and rejects an unnamed core form control or keyboard stop within an `aria-hidden` subtree. The chart is decorative in this check because an exact, accessible table is provided. This does not validate every pixel, non-text contrast, a full screen reader experience or an original Figma match.

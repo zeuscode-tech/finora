@@ -3615,6 +3615,9 @@ paths:
           type: string
         style: form
         explode: true
+      - name: obligation_id
+        in: query
+        schema: {type: string, format: uuid}
       - name: type
         in: query
         schema:
@@ -3699,6 +3702,9 @@ paths:
           maxLength: 2048
         style: form
         explode: true
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 50}
       responses:
         '200':
           description: Success
@@ -7709,6 +7715,14 @@ components:
       - expected_data_revision
       - expected_fingerprint
       - acknowledge_incomplete
+      oneOf:
+      - required: [query, report_token]
+        not: {required: [snapshot_id]}
+      - required: [snapshot_id]
+        not:
+          anyOf:
+          - required: [query]
+          - required: [report_token]
       additionalProperties: false
     ReportExportJobV6:
       type: object

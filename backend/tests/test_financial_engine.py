@@ -395,8 +395,8 @@ class EngineFlows(Reading, TestCase):
         )
 
 
-class CanonicalStatement(Reading, TransactionTestCase):
-    """Real worker and ledger. Only the object/queue transports are in-process here."""
+class ImportedReading(Reading):
+    """Real worker/ledger fixtures shared by current and historical report tests."""
 
     upload = prior_import.StatementFlows.upload
     worker = prior_import.StatementFlows.worker
@@ -421,6 +421,8 @@ class CanonicalStatement(Reading, TransactionTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+
+class CanonicalStatement(ImportedReading, TransactionTestCase):
     def test_full_bank_to_engine_known_incomplete_full_and_negative_variance(self):
         expected = ORACLE["canonical"]
         cash = self.create(type="cash", name="Cash", opening_balance="0")

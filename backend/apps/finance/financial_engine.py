@@ -232,7 +232,9 @@ def _account(
             else:
                 paid -= tx.amount
             issues.update(result["issues"])
-        for allocation in settlements(account, [f.posting.id for f in facts], known):
+        for allocation in settlements(
+            account, [f.posting.id for f in facts], known, report_context=bool(add_posting)
+        ):
             trace.add(allocation)
     if (
         received != totals.inflows

@@ -23,6 +23,7 @@ from import_flows import stopped_worker
 from relationship_flows import acct, api, record
 from reporting_fixture import DATE,Q,allocate,as_of,attest,capture,commitment,get,observe,scope,seed,snapshot_href
 from reporting_manifest import JOURNEYS, STATES, WIDTHS
+from reporting_accessibility import check_reporting_accessibility
 
 FINISHED=[]; CASE="setup"; PICTURES=set()
 ORACLE=json.loads((Path(__file__).resolve().parents[1]/"fixtures/stage-06-report-oracle.json").read_text())
@@ -44,7 +45,22 @@ def shot(p,state):
     prev=p.viewport_size
     for w in WIDTHS:
         p.set_viewport_size({"width":w,"height":844 if w==390 else 900})
+        # Let ResizeObserver deliver the chart size after a viewport change, not a sleep
+        # hiding overflow. The final rendered frame must fit every required CSS width.
+        check_reporting_accessibility(p)
+        if state=="denied":
+            # This is an actor-private export unavailable to another *active*
+            # member. A generic workspace picker after revocation is not this state.
+            assert "/reports/exports/" in p.url
+            expect(p.get_by_role("heading",name="Report export",exact=True)).to_be_visible()
+            expect(p.get_by_role("alert").filter(has_text="Permission denied or export unavailable")).to_be_visible()
+            assert not p.get_by_role("button",name=re.compile(r"^Download (CSV|PDF)$")).count()
+        elif state=="obligations":
+            expect(p.get_by_role("row",name=re.compile(r"31–60 days overdue.*USD 80[.]00"))).to_be_visible()
         assert p.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        if state=="dashboard" and w==390:
+            metric=p.locator('[data-currency="USD"] [data-metric="native-closing"]').first
+            assert metric.bounding_box()["y"]+metric.bounding_box()["height"]<=844
         assert p.locator(".r-money, .r-badge, .r-actions button").evaluate_all(
             "(xs)=>xs.every(x=>!x.getClientRects().length||!x.clientWidth||x.scrollWidth<=x.clientWidth+2)")
         p.screenshot(path=str(SCREENSHOTS/f"reporting-{state}-{w}.png"),animations="disabled",
@@ -127,13 +143,16 @@ def queue(p,fmt):
     return j
 
 
-def download(p,org,j,fmt):
+def download(p,org,j,fmt,*,ready_timeout=90000):
     label="Download "+fmt.upper()
     target=p.get_by_role("button",name=label).or_(p.get_by_role("link",name=label)).first
-    expect(target).to_be_visible(timeout=90000)
+    expect(target).to_be_visible(timeout=ready_timeout)
     # Read authenticated response in memory; never copy a downloaded report to the artifact workspace.
-    with p.expect_response(lambda r:r.url.endswith(j["id"]+"/download") and r.request.method=="GET",timeout=30000) as fetched:
+    with p.expect_download(timeout=30000) as downloaded, p.expect_response(
+        lambda r:r.url.endswith(j["id"]+"/download") and r.request.method=="GET",timeout=30000
+    ) as fetched:
         target.click()
+    assert downloaded.value.suggested_filename=="Finora-"+j["type"]+"-"+j["id"]+"."+fmt
     r=fetched.value
     assert r.status==200 and "no-store" in r.headers["cache-control"] and r.headers["x-content-type-options"]=="nosniff"
     blob=r.body()
@@ -149,7 +168,7 @@ def denied(p):
     assert not p.get_by_role("link",name=re.compile(r"^Download (CSV|PDF)$")).count()
 
 
-def execute_expiry(org,user_email):
+def lifecycle_fixture(org,user_email,*,abandon_job=None):
     # No endpoint override or changed production-clock setting. Invoke the isolated fixture in
     # the CI Compose API process with scoped IDs. Output is only the synthetic job UUID.
     if os.environ.get("GITHUB_ACTIONS")!="true" and os.environ.get("FINORA_DISPOSABLE_REPORT_E2E")!="1":
@@ -159,13 +178,28 @@ def execute_expiry(org,user_email):
     mode=["docker","compose","exec","-T","-e","FINORA_DISPOSABLE_REPORT_E2E=1","api","python","-"]
     if os.getenv("FINORA_TEST_MANAGE"):
         mode=[os.environ.get("FINORA_TEST_PYTHON","python"),"-"]
-    run=subprocess.run(mode+[str(UUID(org)),user_email],input=helper,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                       check=True,timeout=90,env={**os.environ,"FINORA_DISPOSABLE_REPORT_E2E":"1"})
+    args=mode+[str(UUID(org)),user_email]+([str(UUID(abandon_job))] if abandon_job else [])
+    run=subprocess.run(args,input=helper,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                       check=False,timeout=90,env={**os.environ,"FINORA_DISPOSABLE_REPORT_E2E":"1"})
+    if abandon_job:
+        assert run.returncode==73, "Disposable worker did not exit from a committed reservation."
+        return None
+    assert run.returncode==0, "Unable to prepare genuine expired artifact in the disposable workspace."
     org_id,job_id=run.stdout.decode().strip().split(":")
     return str(UUID(org_id)),str(UUID(job_id))
 
 
-def run(b):
+class MemoryOnlyDownloads:
+    """Let the UI verify all response bytes and emit the real download without a disk copy."""
+    def __init__(self,browser):
+        self.browser=browser
+
+    def new_context(self,**options):
+        return self.browser.new_context(**options,accept_downloads=False)
+
+
+def run(browser):
+    b=MemoryOnlyDownloads(browser)
     _,p,owner_email=register(b,"report-owner")
     org=company(p,"Northstar reporting")
     with journey("empty-workspace"):
@@ -296,7 +330,8 @@ def run(b):
         assert evidence_rows(p,org,s["id"])==old
     with journey("obligation-aging"):
         day=as_of(); ob=commitment(p,org,"120",str(day-timedelta(days=31)))
-        allocate(p,org,ob,sale,"40")
+        payment=record(p,org,bank,"40","Commitment payment","operating_revenue")
+        allocate(p,org,ob,payment,"40")
         cancelled=commitment(p,org,"90",str(day),"Cancelled synthetic order")
         api(p,org,"obligations/"+cancelled["id"],{"status":"cancelled","reason":"Duplicate synthetic order discarded."},
             method="PATCH",revision=cancelled["revision"])
@@ -306,6 +341,8 @@ def run(b):
         assert next(a for a in g["aging"] if a["band"]=="days_31_60")["amount"]=="80.00"
         route(p,org,"obligations",{"as_of":day.isoformat()})
         for n in ("120.00","90.00","40.00","80.00"): amount(p,n)
+        p.locator("summary").filter(has_text="USD receivable aging").click()
+        expect(p.get_by_role("row",name=re.compile(r"31–60 days overdue.*USD 80[.]00"))).to_be_visible()
         is_link=p.get_by_role("link",name="Open commitment").first
         expect(is_link).to_be_visible(); shot(p,"obligations")
         is_link.click(); p.wait_for_url(re.compile(r"/obligations/[0-9a-f-]{36}$"))
@@ -361,13 +398,26 @@ def run(b):
         api(p,other,"reports/exports/"+csvjob["id"],expected=404)
         p.goto(f"{BASE}/o/{other}/reports/exports/{csvjob['id']}"); denied(p)
         assert "1355.00" not in p.locator("main").inner_text().replace(",","")
+        # Stay inside the active workspace: an owner cannot open another
+        # actor's private export. The export-specific denial remains on screen.
+        assert api(p,org,"reports/cash-flow?"+urlencode(DATE))["scope"]["organization_id"]==org
+        api(p,org,"reports/exports/"+csvjob["id"],expected=404)
+        p.goto(f"{BASE}/o/{org}/reports/exports/{csvjob['id']}"); denied(p)
+        shot(p,"denied")
     with journey("worker-recovery-expiry"):
         route(p,org,"cash-flow",query)
         with stopped_worker():
             work=queue(p,"csv"); p.reload()
             expect(p.get_by_text("Queued",exact=True).first).to_be_visible(timeout=20000)
-        _,ready=download(p,org,work,"csv")
-        assert ready["attempt"]>=1
+            lifecycle_fixture(org,owner_email,abandon_job=work["id"])
+            claimed=api(p,org,"reports/exports/"+work["id"])
+            assert (claimed["status"],claimed["attempt"],claimed["download_path"])==("processing",1,None)
+            p.reload()
+            expect(p.get_by_text("Processing",exact=True).first).to_be_visible(timeout=20000)
+        # Never shorten the production five-minute lease. Real Celery Beat may
+        # take one more minute to redispatch; an identical job ID must recover.
+        _,ready=download(p,org,work,"csv",ready_timeout=440000)
+        assert ready["attempt"]>=2 and ready["id"]==work["id"]
         # A legitimate CJK label cannot silently be rendered as missing glyphs.
         # The actual bounded PDF renderer fails safely; CSV still preserves Unicode.
         localized=acct(p,other,"客户应收款",opening="3.00")
@@ -380,7 +430,7 @@ def run(b):
         route(p,other,"cash-flow",DATE|{"account_id":localized["id"]})
         retry=queue(p,"csv"); data,_=download(p,other,retry,"csv")
         assert "客户应收款" in data.decode("utf-8-sig")
-        expired_org,expired=execute_expiry(org,owner_email)
+        expired_org,expired=lifecycle_fixture(org,owner_email)
         p.goto(f"{BASE}/o/{expired_org}/reports/exports/{expired}")
         expect(p.get_by_text("Expired",exact=True).first).to_be_visible(timeout=20000)
         assert p.request.get(f"{BASE}/api/v1/organizations/{expired_org}/reports/exports/{expired}/download").status==410
@@ -393,9 +443,9 @@ def run(b):
             api(p,org,"memberships/"+member["id"],{"revoke":True},method="PATCH")
             api(viewer,org,"reports/exports/"+rev["id"],expected=404)
         viewer.goto(f"{BASE}/o/{org}/reports/exports/{csvjob['id']}")
-        denied(viewer)
+        expect(viewer.get_by_role("heading",name="Your companies").or_(viewer.get_by_role("alert")).first).to_be_visible(timeout=20000)
+        assert not viewer.get_by_role("button",name="Download CSV").count()
         assert viewer.request.get(f"{BASE}/api/v1/organizations/{org}/reports/exports/{csvjob['id']}/download").status in {403,404}
-        shot(viewer,"denied")
 
 
 def main():

@@ -78,7 +78,7 @@ export function ExportJobView({orgId,id}:{orgId:string;id:string}){
  const [accessLost,deny]=useState(false),[downloadError,fail]=useState(''),[isDownloading,startDownload]=useState(false);
  const [retrySnap,setRetry]=useState<FrozenReport|null>(null),[loadingSnap,loadSnap]=useState(false);
  const dl=useRef<AbortController|null>(null),snapshotRequest=useRef<AbortController|null>(null),objectUrl=useRef<string|null>(null);
- const onDenied=useCallback(()=>{deny(true);setRetry(null)},[]);
+ const onDenied=useCallback(()=>{dl.current?.abort();snapshotRequest.current?.abort();if(objectUrl.current){URL.revokeObjectURL(objectUrl.current);objectUrl.current=null}deny(true);setRetry(null)},[]);
  useEffect(()=>()=>{dl.current?.abort();snapshotRequest.current?.abort();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current)},[]);
  const downloadPath=job&&jobDownloadPath(orgId,job);
  async function download(){
@@ -112,7 +112,7 @@ export function ExportJobView({orgId,id}:{orgId:string;id:string}){
   try{
    const snap=await api<FrozenReport>(reportsApi(orgId)+'/snapshots/'+job.snapshot_id,{signal:c.signal});
    if(!c.signal.aborted){
-    if(snap.fingerprint!==job.fingerprint||snap.type!==job.type)throw Error('The captured report does not match this job.');
+    if(snap.id!==job.snapshot_id||snap.data_revision!==job.expected_data_revision||snap.fingerprint!==job.fingerprint||snap.type!==job.type)throw Error('The captured report does not match this job.');
     setRetry(snap);
    }
   }catch(e){if(!c.signal.aborted){if(isDenied(e)){onDenied();return;}fail(e instanceof Error?e.message:'Snapshot unavailable.');}}
@@ -121,22 +121,25 @@ export function ExportJobView({orgId,id}:{orgId:string;id:string}){
  const forbidden=accessLost||isDenied(error);
  return <AppShell orgId={orgId}><main className="page r-page"><div className="r-eyebrow">Workspace / Reports</div><h1>Report export</h1>
   {forbidden?<p className="alert" role="alert">Permission denied or export unavailable. No file or report details are available to this account.</p>:
-  !path?<p role="alert">Invalid export reference.</p>:
+  (!path||!!job&&job.id!==id)?<p role="alert">Invalid export reference.</p>:
   error?<p className="alert" role="alert">{failureText(error)} <button className="r-text-action" onClick={refresh}>Retry status</button></p>:
   !job?<p role="status">Loading private export…</p>:
   <div className="r-panels"><section className="r-panel">
    <div className="r-panel-head"><div><div className="r-eyebrow">Private export</div><h2>{reportTitles[job.type]} · {job.format.toUpperCase()}</h2></div><Pill value={job.status}/></div>
    <StatusCopy job={job}/>
-   <dl className="r-pairs"><dt>Report state at capture</dt><dd>{job.complete?'Complete':'Incomplete · known subtotals'}</dd><dt>Created</dt><dd>{job.created_at}</dd>
-    <dt>Access expires</dt><dd>{job.expires_at}</dd><dt>Filter scope</dt><dd>{Object.entries(job.query).length?Object.entries(job.query).map(([k,v])=>k+': '+([] as string[]).concat(v).join(', ')).join(' · '):'Workspace default at capture'}</dd>
-    <dt>Source revision</dt><dd>{job.expected_data_revision}</dd><dt>Snapshot</dt><dd className="r-code">{job.snapshot_id}</dd><dt>Fingerprint</dt><dd className="r-code">{job.fingerprint}</dd>
-    {job.status==='ready'&&<><dt>Ready since</dt><dd>{job.ready_at}</dd><dt>File size</dt><dd>{job.size_bytes} bytes</dd></>}
-   </dl>
+   <p><b>Report state at capture:</b> {job.complete?'Complete':'Incomplete · known subtotals'}. {job.status==='ready'?'Available until '+job.expires_at+'.':''}</p>
    {downloadError&&<p role="alert" className="alert">{downloadError}</p>}
    <div className="r-actions">{downloadPath&&<button className="btn btn-primary" onClick={download} disabled={isDownloading}>{isDownloading?'Checking download…':'Download '+job.format.toUpperCase()}</button>}
     {retryEligible(job)&&<button className="btn btn-secondary" onClick={loadRetrySnapshot} disabled={loadingSnap}>Review and retry</button>}
     <button className="btn btn-secondary" onClick={refresh}>Refresh status</button>
    </div>
+   <details className="r-expand"><summary>Export scope and technical details</summary>
+   <dl className="r-pairs"><dt>Created</dt><dd>{job.created_at}</dd>
+    <dt>Access expires</dt><dd>{job.expires_at}</dd><dt>Filter scope</dt><dd>{Object.entries(job.query).length?Object.entries(job.query).map(([k,v])=>k+': '+([] as string[]).concat(v).join(', ')).join(' · '):'Workspace default at capture'}</dd>
+    <dt>Source revision</dt><dd>{job.expected_data_revision}</dd><dt>Snapshot</dt><dd className="r-code">{job.snapshot_id}</dd><dt>Fingerprint</dt><dd className="r-code">{job.fingerprint}</dd>
+    {job.status==='ready'&&<><dt>Ready since</dt><dd>{job.ready_at}</dd><dt>File size</dt><dd>{job.size_bytes} bytes</dd></>}
+   </dl>
+   </details>
   </section>
   <nav className="r-link-row" aria-label="Return to report"><Link className="r-link" href={reviewedQueryPath(orgId,job.type,job.query)}>Open current report</Link>
    {job.status!=='expired'&&<Link className="r-link" href={reportHref(orgId,job.type as ReportKind)+'?snapshot='+job.snapshot_id}>View captured report</Link>}</nav>

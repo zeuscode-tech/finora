@@ -36,7 +36,7 @@ def chunk(tag, data):
 
 
 def png(w, idx):
-    height = 240
+    height = 320
     pixels = (bytes([0]) + bytes([idx, 100, 70]) * w) * height
     header = struct.pack(">IIBBBBB", w, height, 8, 2, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels))
@@ -50,7 +50,8 @@ def mk_inputs(main=False):
                event=event, status="completed", conclusion="success", run_attempt=1)
     jobs = [dict(id=10000+i, name=name, run_id=rid, run_attempt=1, head_sha=sha,
                  status="completed", conclusion="success", steps=[
-                     dict(name="Verify fixture", status="completed", conclusion="success")
+                     dict(name=n, status="completed", conclusion="success")
+                     for n in sorted(v.CRITICAL_STEPS.get(name, {"Verify fixture"}))
                  ]) for i, name in enumerate(sorted(v.JOBS))]
     artifact = dict(id=aid, name=v.ARTIFACT, expired=False,
                     workflow_run=dict(id=rid, repository_id=REPO["id"], head_repository_id=REPO["id"],
@@ -82,7 +83,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 fname = f"reporting-{state}-{w}.png"
                 data = png(w, idx)
                 cls.images[fname] = data
-                cls.rows.append(dict(file=fname, state=state, width=w, height=240, bytes=len(data),
+                cls.rows.append(dict(file=fname, state=state, width=w, height=320, bytes=len(data),
                                      sha256=hashlib.sha256(data).hexdigest()))
 
     def setUp(self):
@@ -158,6 +159,24 @@ class ReleaseEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "skipped"):
             self.inspect()
 
+    def test_skips_apply_only_to_actual_post_action_housekeeping(self):
+        frontend = next(x for x in self.jobs["jobs"] if x["name"] == "frontend")
+        post = dict(name=sorted(v.POST_HOUSEKEEPING)[0], status="completed", conclusion="skipped")
+        frontend["steps"].append(post)
+        self.inspect()
+        post["name"] = "Run npm lint and tests"
+        with self.assertRaisesRegex(ValueError, "skipped"):
+            self.inspect()
+        post.update(name=sorted(v.POST_HOUSEKEEPING)[0], conclusion="failure")
+        with self.assertRaisesRegex(ValueError, "unsuccessful step"):
+            self.inspect()
+
+    def test_deleted_benchmark_cannot_be_reported_as_a_green_job(self):
+        backend = next(x for x in self.jobs["jobs"] if x["name"] == "backend")
+        backend["steps"].pop()
+        with self.assertRaisesRegex(ValueError, "missing named release step"):
+            self.inspect()
+
     def test_archive_binding(self):
         self.archive()
         self.art["digest"] = "sha256:" + "0"*64
@@ -186,6 +205,25 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.man["steps"]["storage"] = "skipped"
         self.archive()
         with self.assertRaisesRegex(ValueError, "evidence steps"):
+            self.verify_zip()
+
+    def test_public_metadata_is_allowlisted(self):
+        self.man["note"] = "unexpected optional field"
+        self.archive()
+        with self.assertRaisesRegex(ValueError, "public manifest fields"):
+            self.verify_zip()
+        del self.man["note"]
+        self.man["screenshots"][0]["note"] = "unexpected optional field"
+        self.archive()
+        with self.assertRaisesRegex(ValueError, "public screenshot fields"):
+            self.verify_zip()
+        r = self.man["screenshots"][0]
+        del r["note"]
+        key = r["file"]
+        data = self.images[key][:-12] + chunk(b"tEXt", b"note\x00not a permitted screenshot field") + self.images[key][-12:]
+        r.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+        self.archive(images={**self.images, key: data})
+        with self.assertRaisesRegex(ValueError, "PNG metadata"):
             self.verify_zip()
 
     def test_checksum_and_content_validation(self):

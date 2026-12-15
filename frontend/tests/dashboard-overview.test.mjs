@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/dashboard-present.ts', import.meta.url), 'utf8');
 const code = ts.transpileModule(source, {compilerOptions: {target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.ESNext}}).outputText;
-const {dashboardReportUrl, localInstant, operatingLabel} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const {coverageReason, dashboardReportUrl, localInstant, operatingLabel} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
 test('cash and operating links preserve repeated explicit accounts and financial filters but not read credentials', () => {
   for(const kind of ['cash-flow','operating-result']) {
@@ -33,4 +33,11 @@ test('visible category breakdown retains supported refund labels and never class
   assert.equal(operatingLabel('refund_revenue'),'Customer refund');
   assert.equal(operatingLabel('refund_expense'),'Supplier refund');
   for(const name of ['unclassified','transfer','loan_principal','constructor','toString']) assert.equal(operatingLabel(name),null);
+});
+
+test('recorded source reasons point to the reviewed check or import register; unrecognized codes never imply a corrective action',()=>{
+  assert.equal(coverageReason('SOURCE_GAP')[1],'check');
+  assert.equal(coverageReason('DATE_ONLY_BOUNDARY')[1],'check');
+  assert.equal(coverageReason('INVALID_ROWS')[1],'imports');
+  for(const code of ['unknown','constructor','toString']) assert.deepEqual(coverageReason(code),['Additional recorded coverage issue.',null]);
 });

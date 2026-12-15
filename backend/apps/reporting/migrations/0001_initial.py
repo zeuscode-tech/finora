@@ -22,7 +22,7 @@ ALTER TABLE reporting_reportevidence
  ADD CONSTRAINT s06_row_obl FOREIGN KEY(organization_id,obligation_id) REFERENCES finance_obligation(organization_id,id),
  ADD CONSTRAINT s06_row_fx FOREIGN KEY(organization_id,transaction_id,valuation_id) REFERENCES fx_exchangeratesnapshot(organization_id,transaction_id,id),
  ADD CONSTRAINT s06_anchor_shape CHECK((valuation_id IS NULL AND source_id IS NULL OR transaction_id IS NOT NULL)
- AND jsonb_typeof(component_selectors)='array' AND octet_length(ciphertext) BETWEEN 92 AND 65628);
+ AND jsonb_typeof(component_selectors)='array' AND octet_length(ciphertext) BETWEEN 92 AND 262236);
 ALTER TABLE reporting_reportexportjob
  ADD CONSTRAINT s06_job_snapshot FOREIGN KEY(snapshot_id,organization_id,actor_id,report_type)
  REFERENCES reporting_reportsnapshot(id,organization_id,actor_id,report_type),
@@ -32,15 +32,16 @@ ALTER TABLE reporting_reportartifact
  ADD CONSTRAINT s06_reservation_owner FOREIGN KEY(job_id,organization_id) REFERENCES reporting_reportexportjob(id,organization_id);
 
 CREATE FUNCTION fin06_snapshot_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE n INTEGER; lastpos INTEGER;
+DECLARE n INTEGER; lastpos INTEGER; payload_bytes BIGINT;
 BEGIN
  IF TG_OP='INSERT' THEN
    IF NOT EXISTS(SELECT 1 FROM organizations_organizationmembership m WHERE m.id=NEW.membership_id
       AND m.organization_id=NEW.organization_id AND m.user_id=NEW.actor_id AND m.state='active') THEN
      RAISE EXCEPTION 'Invalid report scope'; END IF;
-   SELECT count(*), coalesce(max(position),0) INTO n,lastpos FROM reporting_reportevidence
+   SELECT count(*), coalesce(max(position),0), coalesce(sum(octet_length(ciphertext)-92),0) INTO n,lastpos,payload_bytes FROM reporting_reportevidence
       WHERE snapshot_id=NEW.id AND organization_id=NEW.organization_id;
-   IF n<>NEW.evidence_count OR lastpos<>n OR NEW.projection_ciphertext IS NULL OR NEW.purged_at IS NOT NULL THEN
+   IF n<>NEW.evidence_count OR lastpos<>n OR payload_bytes<>NEW.evidence_bytes OR payload_bytes>100663296
+      OR octet_length(NEW.projection_ciphertext)>4194396 OR NEW.projection_ciphertext IS NULL OR NEW.purged_at IS NOT NULL THEN
      RAISE EXCEPTION 'Invalid report evidence manifest'; END IF;
    RETURN NEW;
  END IF;
@@ -83,11 +84,16 @@ BEGIN
  OR (OLD.render_time IS NOT NULL AND NEW.render_time IS DISTINCT FROM OLD.render_time) THEN
    RAISE EXCEPTION 'Report request identity is immutable';
  END IF;
+ IF OLD.status='expired' OR (OLD.status IN ('ready','failed') AND NEW.status<>'expired') THEN
+   RAISE EXCEPTION 'Terminal report receipt'; END IF;
+ IF NEW.status<>'ready' AND (NEW.ready_artifact,NEW.ready_at,NEW.size_bytes,NEW.sha256) IS DISTINCT FROM
+    (OLD.ready_artifact,OLD.ready_at,OLD.size_bytes,OLD.sha256) THEN RAISE EXCEPTION 'Invalid artifact update'; END IF;
  IF NEW.status='processing' THEN
-   IF OLD.status NOT IN ('queued','processing') OR (OLD.status='processing' AND OLD.lease_until>clock_timestamp())
+   IF NEW.lease_until>NEW.expires_at OR NEW.expires_at<=clock_timestamp() OR OLD.status NOT IN ('queued','processing') OR (OLD.status='processing' AND OLD.lease_until>clock_timestamp())
       OR NEW.attempt<>OLD.attempt+1 OR NEW.lease IS NOT DISTINCT FROM OLD.lease THEN RAISE EXCEPTION 'Invalid lease'; END IF;
  ELSIF NEW.status='ready' THEN
-   IF OLD.status<>'processing' OR NOT EXISTS(SELECT 1 FROM reporting_reportartifact a
+   IF OLD.status<>'processing' OR OLD.lease_until<=clock_timestamp() OR OLD.expires_at<=clock_timestamp()
+      OR NOT EXISTS(SELECT 1 FROM reporting_reportartifact a
       WHERE a.id=NEW.ready_artifact AND a.job_id=NEW.id AND a.lease=OLD.lease AND a.purged_at IS NULL) THEN
       RAISE EXCEPTION 'Unfenced report publication'; END IF;
  ELSIF NEW.status='queued' AND OLD.status<>'processing' THEN RAISE EXCEPTION 'Invalid retry';
@@ -102,13 +108,15 @@ CREATE FUNCTION fin06_artifact_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='INSERT' THEN
     IF NOT EXISTS(SELECT 1 FROM reporting_reportexportjob j
-      WHERE j.id=NEW.job_id AND j.organization_id=NEW.organization_id AND j.lease=NEW.lease AND j.status='processing')
+      WHERE j.id=NEW.job_id AND j.organization_id=NEW.organization_id AND j.lease=NEW.lease
+      AND NEW.purged_at IS NULL AND NEW.retire_after=j.expires_at AND j.status='processing')
       THEN RAISE EXCEPTION 'Unfenced report reservation'; END IF;
     RETURN NEW;
  END IF;
  IF TG_OP='UPDATE' AND (NEW.id,NEW.organization_id,NEW.job_id,NEW.lease,NEW.created_at)
        IS NOT DISTINCT FROM (OLD.id,OLD.organization_id,OLD.job_id,OLD.lease,OLD.created_at)
-       AND OLD.purged_at IS NULL THEN RETURN NEW; END IF;
+       AND OLD.purged_at IS NULL AND NEW.retire_after=OLD.retire_after AND NEW.purged_at>=OLD.retire_after
+       AND clock_timestamp()>=OLD.retire_after THEN RETURN NEW; END IF;
  RAISE EXCEPTION 'Report artifact ownership is immutable';
 END $$;
 

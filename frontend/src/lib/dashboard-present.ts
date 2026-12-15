@@ -39,3 +39,15 @@ const operatingKinds: Record<string, string> = {
 export function operatingLabel(kind: string): string | null {
   return Object.hasOwn(operatingKinds, kind) ? operatingKinds[kind] : null;
 }
+
+/** Sealed coverage reasons describe the original check, not today's imports. */
+const coverageReasons:Record<string, readonly [string, 'check'|'imports']> = {
+  SOURCE_GAP: ['Part of the exact account interval lacked attested coverage.', 'check'],
+  SOURCE_STALE: ['A declaration no longer matched its source when this check was made.', 'check'],
+  SOURCE_UNRESOLVED: ['A statement was pending or still had unresolved rows.', 'imports'],
+  INVALID_ROWS: ['The source contained invalid rows without a reviewed non-cash explanation.', 'imports'],
+  DATE_ONLY_BOUNDARY: ['A date-only source could not establish coverage at this cutoff.', 'check'],
+};
+export function coverageReason(code:string): readonly [string,'check'|'imports'|null] {
+  return Object.hasOwn(coverageReasons,code) ? coverageReasons[code] : ['Additional recorded coverage issue.',null];
+}
