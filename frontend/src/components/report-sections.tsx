@@ -10,7 +10,7 @@ function Kpi({name,value,inspect}:{name:string;value:string;inspect?:()=>void}){
  return <div className="r-kpi"><dt>{name}</dt><dd>{inspect?<button type="button" className="r-text-action" aria-label={name+': '+value+'. Inspect evidence'} onClick={inspect}>{value}</button>:value}</dd></div>
 }
 function DataTable({caption,heads,children}:{caption:string;heads:string[];children:ReactNode}){
- return <div className="r-scroll" role="region" aria-label={caption} tabIndex={0}><table><caption>{caption}</caption>
+ return <div className="r-scroll" role="region" aria-label={caption} tabIndex={0}><table data-first-column={heads[0]}><caption>{caption}</caption>
   <thead><tr>{heads.map(head=><th key={head} scope="col">{head}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
 }
 export function ScopeBar({doc,capturedAt}:{doc:Projection;capturedAt?:string}){

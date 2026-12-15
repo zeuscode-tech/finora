@@ -83,7 +83,7 @@ export function EvidenceModal({review,orgId,selector,label,onClose,onDenied,onSt
  }
  const projection=review.mode==='current'?review.doc:review.snapshot.projection;
  return <Modal title="Source evidence" onClose={onClose}><div className="r-evidence-modal">
-  <p><b>{label}</b> · {projection.evidence_count} positions in the full report.</p>
+  <div className="r-evidence-head"><p><b>{label}</b> · {projection.evidence_count} positions in the full report.</p><button type="button" className="btn btn-secondary" onClick={onClose}>Close evidence</button></div>
   {snap?<><p className="r-small">Snapshot captured at {snap.captured_at} · data revision {snap.data_revision}.</p>
     {snap.current_revision_changed&&<p className="alert">Current evidence has changed. These are the immutable source facts at capture.</p>}
     {snap.type!=='dashboard'&&<Link className="r-link" href={reportHref(orgId,snap.type as ReportKind)+'?snapshot='+snap.id}>Open this captured report</Link>}
