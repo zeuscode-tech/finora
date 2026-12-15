@@ -29,3 +29,9 @@ Within verified membership, Owner/Editor may create commitments, change due date
 ### Stage 05.7 reconciliation policy
 
 Authorized Owner and Editor may record a scoped, independent observation and a reasoned coverage declaration, save a period check and confirm a fresh matched/attested decision. Viewer may read scoped checks and bounded historical evidence, including archived-account history, but may not mutate it. Access is checked on every operation including idempotent replay; the original decision never grants access. Reconciliation does not grant the right to post a balancing transaction, edit cash facts, upload/export report data or operate a bank account. See [reconciliation evidence](../57_Reconciliation_And_Coverage_Specification.md).
+
+## Stage 06 role examples
+
+- Verified active Owner, Editor and Viewer can read the organization's reporting views, capture their own reviewed scope, request CSV/PDF and read **their own** export history/status/download. There is no organization-wide shared-download or owner override. A request ID, cursor or old role is not evidence of current permission.
+- Owner/Editor may navigate to existing in-scope financial correction workflows. Creating a report, acknowledging incomplete output, saving a snapshot and downloading do **not** post cash, change classifications, mark a reconciliation reviewed or mutate an obligation. Viewer obtains no write controls.
+- On organization switch or loss of access, discard private view content and reauthorize; recheck the original requester at worker and delivery boundaries. Reactivating membership is not a blanket grant to an earlier capture. See [export lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md).

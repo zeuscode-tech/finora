@@ -1,0 +1,63 @@
+# 61. Stage 06 test and release evidence
+
+**Stage 06 not yet accepted.** Results must be attributed to a commit, environment and method. The historical baseline, independent expected values and target CI jobs below must not be mistaken for completed Stage 06 runs.
+
+## Accepted baseline
+
+The [Stage 05.7 PR run](https://github.com/zeuscode-tech/finora/actions/runs/49230533828) and [separate main run](https://github.com/zeuscode-tech/finora/actions/runs/49231375347) both completed 11/11 jobs; main SHA [`e50ec282`](https://github.com/zeuscode-tech/finora/commit/e50ec282c76513e3081a5f4eb22b9e3b18c036f5). Counts were **296 backend tests, 26 frontend unit tests and 86 distinct browser journeys**. The [05.7 PNGs](https://github.com/zeuscode-tech/finora/actions/runs/49231375347/artifacts/16726185149) are not proof of new reporting screens. Its ~5.06 s save on 20,000 postings is a historical reconciliation measure, not a Stage 06 query/export measurement or a production SLA.
+
+## Independent fixture walkthrough
+
+Use synthetic organizations only. Do not reuse ordinary workspaces for the fixture or concatenate these separate scenarios to get a new “company total.”
+
+1. **Cash and operating:** USD bank opens at 1,000 and cash at zero. Post +200 sale, −80 supplier, +300 loan drawdown, −100 transfer to cash, −55 split into 50 principal and 5 interest, −20 linked customer refund, +10 linked supplier refund. Record the matching +100 in cash. Independently cover the precise account/period, record observed native closings and review the match. Expected bank gross 510/255, net 255, close 1,255; cash +100, close 100; group gross 610/255, net 355, close 1,355. Verified external gross 510/155; revenue 180, expense 75, cash-basis surplus 105, margin 58.33%. Outstanding principal is separately 250. An actual bank observation 1,254 gives −1 difference, **not** a 1-unit expense. Without source coverage, a matching observation still does not earn a green status.
+2. **Incomplete operating case:** in a distinct fixture leave the −55 unresolved. Known revenue 180, expense 70, surplus 110. Final margin must be null. This larger known subtotal is not improved financial performance.
+3. **FX:** EUR +100 at frozen 1.10 and +20 missing. Native EUR 120, known base USD 110 plus one missing. Capture and export. Resolve the second at 1.20: refreshed base USD 134, earlier captured output still USD 110 plus missing flag. Override the first to 1.12: current USD 136. None of these figures is a USD closing stock. All missing differs from a valid value rounded to zero. Check JPY/KWD precision separately.
+4. **Processor/transfer:** independent +100 receipt, −3 fee, −97 processor payout and +97 bank leg. Processor closes zero; bank rises 97, revenue 100, expense 3. A single net receipt cannot infer gross/fee. A −120/+118 verified translation across two base-valued legs gives −2 translation, not an operating expense. Exercise one-legged selected scopes.
+5. **Commitments:** face 120; actual +40 and +50 post cash. Outstanding 30, cash 1,090 from 1,000 opening; a subsequent +30 makes it 0 / 1,120. Attachment/release changes outstanding, not cash. Verify shared payable 60/40 against one −100; cancelled face distinct from paid. Check due today, 1/30/31/60/61/90/91 days late and no due date by native group.
+6. **Time and scope:** two adjacent dates, at-start/at-end postings; 23/25-hour days, archive, pre-opening, stock introduced during period, pending, original and later compensation, partial current day, observed zero vs missing, prior/comparison zero denominator, incompatible historical pins and evidence beyond page one.
+
+## Release evidence checklist
+
+| Gate | Evidence required on combined tree |
+|---|---|
+| Backend/API and migrations | All inherited + new tests; exact expected vs actual A–E; status/JSON schemas, tenant permissions, atomic snapshot, preserved 05.7 populated data, empty reverse/reapply and populated downgrade refusal. |
+| Frontend | Typecheck, lint, all unit tests and production build. Distinguish browser workflows from unit tests and do not multiply unique workflows by viewport count. |
+| Real integration | PostgreSQL/Redis/Celery, session/CSRF, Mailpit and real private MinIO. Check CSV/PDF contents, rendered bytes vs snapshot, unsigned object denial, worker recovery, expiry and membership revocation. |
+| UI/visual | All 86 old named journeys + ≥18 new real workflows, state/width matrix 1440/1280/768/390, per-image dimensions and SHA-256, explicit Figma/assistive-tech limits. |
+| 20k | Guarded empty disposable DB; compare screen, saved evidence/all pages and export to literal expected totals, capture window, independent warm/cold timings, sizes, bounded retries and query counts. No unmeasured production SLA. |
+| Exact release | Final feature SHA and its PR run, actual tested checkout/tree, separate merged main SHA and main push run, same reviewed tree, inspected named job steps and independent downloaded artifact verification. No release on missing, skipped or indeterminate gates. |
+
+Tests, diagnostics, downloadable screenshots and public workflow artifacts must contain **only** the allowed synthetic evidence. Do not include raw reports, original statements, report or signed auth tokens, HTML dumps, browser traces, customer files or SQL/bind values. Source coverage, release evidence and production professional review remain distinct obligations.
+
+## Independently verify the CI evidence
+
+The [offline gate](../tests/release/check_stage_06_actions.py) checks GitHub run, attempt, commit and artifact metadata **and the original ZIP bytes**. It expects 13 named jobs: the 11 baseline jobs plus `reporting-browser` and `reporting-migration`. Inspect logs separately for actual test counts, genuine MinIO and unsigned 403, populated upgrade, scale/oracle results and skipped tests. Visual meaning, accessibility and accounting correctness are not established by checksum verification.
+
+For a candidate PR and then its distinct actual main push, retain evidence **privately** in this layout (do not add the downloads to Git):
+
+```text
+proof/pull.json
+proof/pr/{run.json,jobs.json,artifacts.json,head.json,checkout.json,archive.zip}
+proof/main/{run.json,jobs.json,artifacts.json,head.json,checkout.json,archive.zip}
+```
+
+Download from the GitHub API for `repos/zeuscode-tech/finora` with your usual authorized client. Keep the archive unmodified; do not unzip and re-zip it.
+
+| Local name | Source relative to the repository API path |
+|---|---|
+| `pull.json` | `pulls/{number}`; refresh after the authorized merge. Confirm branch, expected feature head and merged SHA independently. |
+| `run.json`, `jobs.json` | `actions/runs/{run_id}` and `actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100`. A rerun of only selected jobs is not a full fresh attempt. |
+| `artifacts.json`, `archive.zip` | `actions/runs/{run_id}/artifacts?per_page=100` and original binary `actions/artifacts/{id}/zip` for **finora-reporting-evidence**. If expired or unavailable, do not substitute a local archive. |
+| `head.json`, `checkout.json` | Git Database `git/commits/{sha}` for the known head and for the checkout SHA reported in the ZIP's `reporting-ci-status.json`. Do not manufacture commit metadata from the manifest. Save the PR test-merge object while reachable. |
+
+```sh
+python -m unittest discover -s tests/release -p test_stage_06_actions.py -v
+python tests/release/check_stage_06_actions.py proof --pr-sha "$FINAL_PR_SHA"
+# Only after merge AND the separate completed main push run:
+python tests/release/check_stage_06_actions.py proof --pr-sha "$FINAL_PR_SHA" --main-sha "$MERGED_MAIN_SHA"
+```
+
+A PR's Actions checkout may be a synthetic merge. The script checks that it is either the reviewed feature head or its test merge, its **tree** equals the reviewed head's tree, and the final main tree matches both. Never count the synthetic merge as the actual merged main SHA. The verifier expects the merge-commit workflow; a different merge strategy needs explicit provenance review, not a relaxed hash check. An expired/absent artifact remains unverified.
+
+The offline gate also checks the successful manifest, all named journeys, the four widths and genuine distinct PNG files (size, decoded dimensions, checksums). Its own synthetic unit fixtures are not Finora product screenshots. **Local verifier self-check: 10/10 tests passed** on this workstream; no final Stage 06 run or archive is asserted by that result.

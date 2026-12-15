@@ -88,3 +88,23 @@ The implemented commitment projection has **no editable paid/outstanding/status 
 ### Stage 05.7 qualification
 
 See [ADR 0011](../adr/0011-native-reconciliation.md) and [the reconciliation contract](../57_Reconciliation_And_Coverage_Specification.md) for the implementation of the former illustrative `Reconciliation` row. One organization/account/time range has a version chain of immutable decisions. Gross amounts are exact, have the observed value and signed difference only when independently available, and have wider bounds than a posting. The immutable evidence manifest pins the actual posting, source, classification and frozen FX witness in order. Same-time corrected observations are versioned, not changed in place.
+
+## Stage 06 reporting copies
+
+Reporting adds no cash, FX, classification, or obligation ledger tables.
+Authoritative records continue to be owned by the original applications.
+
+| Table | Role and constraints |
+|---|---|
+| `ReportSnapshot` | Immutable organization/actor/role membership, report type, canonical query digest, projection fingerprint, ordered evidence digest, revision, creation and 24-hour expiry. The encrypted projection may only be cleared after expiry. |
+| `ReportEvidence` | One position per emitted source anchor; tenant and protected source keys, encrypted payload, bounded selector/position indexes for exact pagination. Evidence is sealed as a set by the snapshot transaction. |
+| `ReportExportJob` | Permanent actor-scoped request identity and payload digest, snapshot/type, format, review acknowledgement, bounded attempts and lease fence, expected object checksum/size. A job is never an entitlement. |
+| `ReportArtifact` | Bounded reservation for one attempt and lease, private generated locator, application-level encrypted object lifecycle. Only verified eligible bytes get promoted to ready. |
+
+Composite foreign keys and PostgreSQL guards reject tenant/source identity
+mismatch, changes to frozen anchors, misbound jobs and unfenced publication.
+Temporary report data has no inverse ownership link back to ledger history:
+expiry cannot delete finance records. Metadata/audit retention is distinct from
+ciphertext deletion, including backup copies. The migration allows empty
+reporting rollback and refuses to destroy populated report history.
+See [Stage 06 lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md).

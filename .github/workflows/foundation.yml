@@ -74,6 +74,7 @@ jobs:
       - run: python manage.py test tests
         working-directory: backend
       - run: python tests/contracts/validate_contract.py
+      - run: python tests/release/test_stage_06_actions.py
       # This limit stops a runaway synthetic exercise; it is not an SLA.
       - name: Reproduce 20k reconciliation and every evidence page in a fresh database
         timeout-minutes: 20
@@ -97,6 +98,33 @@ jobs:
               raise SystemExit("Fresh benchmark database unavailable: " + type(error).__name__) from None
           PY
           python -u tests/performance/stage_05_7_reconciliation.py
+      - name: Measure 20k reporting, snapshot capture, full evidence and render
+        timeout-minutes: 30
+        env:
+          FINORA_DISPOSABLE_REPORT_TEST: '1'
+          FINORA_FX_FIXTURES: '1'
+          POSTGRES_DB: finora_reporting_benchmark_test
+        run: |
+          set -euo pipefail
+          python - <<'PYCODE'
+          import os
+          import psycopg
+          if (os.environ.get("POSTGRES_HOST") != "localhost"
+                  or os.environ.get("POSTGRES_USER") != "finora"
+                  or os.environ.get("POSTGRES_DB") != "finora_reporting_benchmark_test"
+                  or os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings.ci"):
+              raise SystemExit("Refusing to provision outside disposable CI.")
+          try:
+              with psycopg.connect(host="localhost", dbname="finora_test", user="finora",
+                                   password=os.environ["POSTGRES_PASSWORD"], autocommit=True) as db:
+                  db.execute("CREATE DATABASE finora_reporting_benchmark_test TEMPLATE template0")
+          except psycopg.Error as error:
+              raise SystemExit("Separate reporting benchmark database unavailable: " + type(error).__name__) from None
+          PYCODE
+          FINORA_STATEMENT_KEY="$(python -c 'import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
+          export FINORA_STATEMENT_KEY
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils fonts-dejavu-core
+          python -u tests/performance/stage_06_reporting.py
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -375,6 +403,61 @@ jobs:
           retention-days: 14
       - if: always()
         run: docker compose down -v
+  reporting-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {persist-credentials: false}
+      - name: Build the isolated production UI and genuine service stack
+        id: stack
+        run: |
+          cp .env.example .env
+          echo FINORA_FX_FIXTURES=1 >> .env
+          docker compose config --quiet
+          docker compose up -d --build
+      - name: Migrate and seed only synthetic evidence
+        id: migrate
+        run: |
+          docker compose exec -T api python manage.py migrate --noinput
+          docker compose exec -T api python manage.py seed_currencies
+          docker compose exec -T api python manage.py seed_demo_fx 2024-04-01 EUR USD 1.10 --revision reporting-browser-fixture
+      - name: Require encrypted statement and report roundtrips plus unsigned denial
+        id: storage
+        run: |
+          docker compose exec -T api python -m apps.ingestion.storage_smoke
+          docker compose exec -T api python -m apps.reporting.storage_smoke
+      - name: Install pinned Chromium runner and local PDF verifier
+        id: browser
+        run: |
+          python3 -m pip install playwright==1.65.3
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils fonts-dejavu-core
+      - name: Verify real Stage 06 reports and exports in Chromium
+        id: reporting
+        run: python3 tests/e2e/reporting_flows.py
+      - name: Check named journeys and four-width matrix against the exact checkout
+        if: always()
+        env:
+          STACK: ${{ steps.stack.outcome }}
+          MIGRATE: ${{ steps.migrate.outcome }}
+          STORAGE: ${{ steps.storage.outcome }}
+          BROWSER: ${{ steps.browser.outcome }}
+          REPORTING: ${{ steps.reporting.outcome }}
+        run: python3 tests/e2e/reporting_manifest.py
+      # Never publish traces, real statements, HTML, credentials, SQL or raw logs.
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: finora-reporting-evidence
+          path: |
+            tests/e2e/screenshots/reporting-evidence/reporting-*.png
+            tests/e2e/screenshots/reporting-evidence/reporting-ci-status.json
+            tests/e2e/screenshots/reporting-evidence/reporting-failure.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: docker compose down -v
   security:
     runs-on: ubuntu-latest
     permissions:
@@ -390,3 +473,61 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: {python-version: '3.12'}
       - run: python -m pip install pip-audit==2.10.1 && python -m pip_audit -r backend/requirements.txt
+
+  reporting-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.2-alpine
+        env:
+          POSTGRES_DB: finora_test
+          POSTGRES_USER: finora
+          POSTGRES_PASSWORD: ci-only-password
+          # Hosted runners publish service logs during teardown. A rejected
+          # constraint must reach the test, not echo SQL, bind values or rows.
+          POSTGRES_INITDB_ARGS: >-
+            -c log_min_error_statement=panic -c log_min_messages=fatal
+            -c log_error_verbosity=terse -c log_statement=none
+            -c log_parameter_max_length_on_error=0
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U finora -d finora_test" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4.2-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.ci
+      DJANGO_SECRET_KEY: ci-only-secret-longer-than-32-characters
+      POSTGRES_DB: finora_test
+      POSTGRES_USER: finora
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: localhost
+      REDIS_URL: redis://localhost:6379/0
+      FRONTEND_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: {python-version: '3.12'}
+      - run: python -m pip install -r backend/requirements-dev.txt
+      - name: Build exact populated 05.7 fixture, then migrate Stage 06
+        env:
+          FINORA_DISPOSABLE_MIGRATION_TEST: '1'
+          DJANGO_ALLOWED_HOSTS: 'localhost,127.0.0.1,testserver'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/finora-stage-057"
+          git worktree add --detach "$baseline" e50ec282c76513e3081a5f4eb22b9e3b18c036f5
+          test "$(git -C "$baseline" rev-parse HEAD)" = e50ec282c76513e3081a5f4eb22b9e3b18c036f5
+          (
+            cd "$baseline"
+            for stage in 2 3 4 5 6 7; do
+              python "tests/migrations/stage_05_${stage}_upgrade.py"
+            done
+          )
+          FINORA_STATEMENT_KEY="$(python -c 'import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())')"
+          export FINORA_STATEMENT_KEY
+          python tests/migrations/stage_06_upgrade.py

@@ -9,3 +9,7 @@ boto3==1.44.23
 cryptography==51.0.1
 defusedxml==0.7.1
 packaging==26.4
+# Local PDF rendering only; no conversion service, remote images, or external CSS.
+reportlab==5.1.3
+pillow==13.0.0
+charset-normalizer==3.5.3

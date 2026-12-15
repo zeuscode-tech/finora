@@ -99,7 +99,7 @@ def _links(org_id, ids, facts, pinned):
     return transfers, {link.refund_transaction_id: link for link in refund}
 
 
-def _parts(org_id, ids, facts, pinned):
+def _parts(org_id, ids, facts, pinned, *, category_context=False):
     rows = TransactionClassification.objects.filter(organization_id=org_id, transaction_id__in=ids)
     if pinned:
         revisions = defaultdict(list)
@@ -111,13 +111,16 @@ def _parts(org_id, ids, facts, pinned):
         rows = rows.filter(choices)
     else:
         rows = rows.filter(revision=F("transaction__current_revision"))
+    if category_context:
+        # Only a current reporting view may capture current category display metadata.
+        rows = rows.select_related("category")
     components = defaultdict(list)
     for part in rows.order_by("transaction_id", "component_no"):
         components[part.transaction_id].append(part)
     return components
 
 
-def batches(account, start, end, pin):
+def batches(account, start, end, pin, *, category_context=False):
     """The working set is bounded independently of the number of ledger movements."""
     org_id = account.organization_id
     for facts in batched(_population(account, start, end, pin), 256):
@@ -125,7 +128,7 @@ def batches(account, start, end, pin):
         snapshots = Snapshot.objects.filter(
             organization_id=org_id, pk__in=[f.snapshot_id for f in facts if f.snapshot_id]
         ).in_bulk()
-        parts = _parts(org_id, ids, facts, pin)
+        parts = _parts(org_id, ids, facts, pin, category_context=category_context)
         transfers, refunds = _links(org_id, ids, facts, pin)
         yield facts, parts, snapshots, transfers, refunds
 

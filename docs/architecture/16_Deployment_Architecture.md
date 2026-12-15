@@ -22,3 +22,9 @@ Scale first by measuring slow reports and job queue, indexing `(organization_id,
 
 ### Implemented Stage 05.5 amendment
 The development object store runs on the internal network without a published port; its credential volume is distinct from the application encryption key. Local reference storage is not approval for production deployment. See [ADR 0009](../adr/0009-statement-imports.md) and [operation/retention limits](../49_Statement_Import_And_Deduplication_Specification.md).
+
+## Stage 06 operations and non-deployment
+
+Reporting belongs inside the existing API, PostgreSQL, Redis/Celery and private object-store topology. Run rendering locally in the worker; neither upload private data to an external PDF vendor nor honor remote image URLs. Roll out database migration separately under normal change control. Monitor queue age, fenced retry exhaustion, expiry/purge backlog, safe generation failures and byte counts without logging report content, names, cookies, per-transaction figures or object keys. Logical expiry must not depend on maintenance cadence. Lock only around consistent capture/claim/publish checks, not slow rendering, network I/O or streaming to a client.
+
+[Secure report lifecycle](../63_Report_Snapshot_And_Secure_Export_Specification.md) and [evidence requirements](../61_Stage_06_Test_Report.md) describe synthetic Compose verification. CI infrastructure is not a production environment. No deployment, live provider integration, production KMS/backup/restore proof or RPO/RTO commitment is part of Stage 06.
