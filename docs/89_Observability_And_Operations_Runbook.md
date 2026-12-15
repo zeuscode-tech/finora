@@ -50,3 +50,31 @@ outages, scheduler recovery, process-wide continuous latency/error metrics,
 backup freshness and source gaps are still separate evidence obligations.
 The redaction check injects faults at the probe boundary; it does not claim a
 real Redis/MinIO outage or an external delivered alert.
+
+### Report/export process-loss drill
+
+Run `cd backend && DJANGO_SETTINGS_MODULE=config.settings.ci FINORA_STAGE10_EXPORT_DRILL=1 python manage.py test tests.test_stage10_reliability_report --noinput`
+with disposable PostgreSQL, localhost Redis and a pre-created private S3 bucket
+on a loopback-only listener using isolated `FINORA_STATEMENT_*` credentials.
+Never point the drill at an existing environment; the harness rejects non-local
+object or broker endpoints. Its test-only lease is ten seconds, distinct from
+the normal five-minute report lease and the billing lease.
+
+The drill requests a sealed snapshot and CSV export using actual HTTP handlers.
+It waits for the first Redis-backed prefork worker to upload and authenticate
+the encrypted object and kills the process group before publication. A second
+worker receives the ordinary recovery sweep through Redis after the elapsed
+lease, publishes exactly one new reservation and serves an authenticated
+download with the original digest and expected literal financial row.
+The old fence cannot publish and its object remains authenticated but
+unattached. The drill removes only its two explicitly reserved fixture
+objects during cleanup; this does not demonstrate time-based orphan cleanup.
+The opt-in emits only a small fixed outcome record for evidence collection.
+The Redis task simulates Beat's periodic dispatch; a running Beat daemon is
+still a distinct test obligation.
+
+Pre-integration evidence: one execution passed in 13.134 seconds against local
+PostgreSQL 16.2, Redis 6.2.14, real Celery prefork workers and a disposable HTTP
+S3 transport stand-in. The application used its actual encryption and artifact
+checks on both attempts. That transport does not verify provider authentication
+or MinIO deployment; rerun the same test with real private MinIO in hosted CI.

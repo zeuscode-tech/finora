@@ -159,15 +159,13 @@ elif ACTION == "capture":
     snap = capture(client, root)
     csv = enqueue(client, root, snap, "csv")
     await_export(csv["id"], 60)
-    with patch.object(reports, "TTL", timedelta(seconds=2)):
-        expired = capture(client, root)
     other = User.objects.get(email=OTHER)
     membership = OrganizationMembership.objects.create(organization=org, user=other, role="editor")
     outsider = login(OTHER)
     their_snap = capture(outsider, root)
     mutate_member(User.objects.get(email=OWNER), org.id, membership.id, revoke=True, request_id=uuid.uuid4())
     output({"snapshot": snap["id"], "csv": csv["id"], "report": inspect_report(client, root, snap["id"], csv["id"]),
-            "expired_snapshot": expired["id"], "revoked_snapshot": their_snap["id"]})
+            "revoked_snapshot": their_snap["id"]})
 elif ACTION == "queue":
     known = json.load(__import__("sys").stdin)
     _, root = reports_prefix()
@@ -205,8 +203,13 @@ elif ACTION == "verify":
     _, root = reports_prefix()
     owner = login(OWNER)
     assert inspect_report(owner, root, report["snapshot"], report["csv"]) == report["report"]
-    expired_path = root + "snapshots/" + report["expired_snapshot"]
-    assert owner.get(expired_path, secure=True).status_code == 410
+    # The database fixes capture TTL at 24h. Exercise the restored read at
+    # its stored deadline with a clock restricted to this report module.
+    from types import SimpleNamespace
+    from apps.reporting.models import ReportSnapshot
+    expires_at = ReportSnapshot.objects.get(pk=report["snapshot"]).expires_at
+    with patch.object(reports, "timezone", SimpleNamespace(now=lambda: expires_at + timedelta(seconds=1))):
+        assert owner.get(root + "snapshots/" + report["snapshot"], secure=True).status_code == 410
     revoked_path = root + "snapshots/" + report["revoked_snapshot"]
     assert login(OTHER).get(revoked_path, secure=True).status_code in {403, 404}
     assert ReportExportJob.objects.get(pk=report["pending_pdf"]).status == "queued"

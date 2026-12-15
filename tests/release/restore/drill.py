@@ -155,7 +155,7 @@ def main():
                 "historical_snapshot_fingerprint": oracle["report_proof"]["report"]["fingerprint"],
                 "restored_export_csv_sha256": oracle["report_proof"]["report"]["csv_sha256"],
                 "historical_snapshot_and_export_expiry_preserved": True,
-                "expired_snapshot_denied": True, "revoked_snapshot_denied": True,
+                "expired_snapshot_denied_at_fixture_report_clock": True, "revoked_snapshot_denied": True,
                 "checkout": revision, "kind": "isolated-synthetic-restore",
                 "verified_at": datetime.now(timezone.utc).isoformat(),
                 "last_fixture_commit_at": watermark, "absent_fixture_writes": 0,

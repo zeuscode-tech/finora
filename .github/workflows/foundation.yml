@@ -1092,5 +1092,33 @@ jobs:
         working-directory: backend
         run: |
           python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability --noinput
+      - name: Verify report worker fails closed and recovers against private MinIO
+        timeout-minutes: 12
+        env:
+          FINORA_STAGE10_EXPORT_DRILL: '1'
+          FINORA_STATEMENT_ENDPOINT: http://127.0.0.1:19110
+          FINORA_STATEMENT_BUCKET: finora-release-export-drill
+        run: |
+          set -euo pipefail
+          container="finora-export-drill-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          docker build -q -t finora-release-minio:ci -f infrastructure/docker/statement-store.Dockerfile .
+          FINORA_STATEMENT_ACCESS=$(python -c 'import secrets; print(secrets.token_hex(12))')
+          FINORA_STATEMENT_SECRET=$(python -c 'import secrets; print(secrets.token_hex(24))')
+          echo "::add-mask::$FINORA_STATEMENT_ACCESS"
+          echo "::add-mask::$FINORA_STATEMENT_SECRET"
+          export FINORA_STATEMENT_ACCESS FINORA_STATEMENT_SECRET
+          export MINIO_ROOT_USER="$FINORA_STATEMENT_ACCESS" MINIO_ROOT_PASSWORD="$FINORA_STATEMENT_SECRET"
+          docker run --detach --name "$container" -p 127.0.0.1:19110:9000 \
+            -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD --entrypoint /usr/local/bin/minio finora-release-minio:ci server /data >/dev/null
+          curl --silent --show-error --fail --retry 20 --retry-all-errors --retry-delay 1 "$FINORA_STATEMENT_ENDPOINT/minio/health/live" >/dev/null
+          PYTHONPATH=backend python - <<'PYTHON'
+          import django
+          django.setup()
+          from apps.ingestion import storage
+          storage.client().create_bucket(Bucket=storage.BUCKET)
+          PYTHON
+          cd backend
+          python manage.py test tests.test_stage10_reliability_report --noinput
       - name: Check exact release verifier rejects incomplete evidence
         run: python tests/release/test_stage_10_actions.py

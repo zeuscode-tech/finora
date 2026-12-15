@@ -32,3 +32,5 @@ See [implementation](84_Stage_10_Implementation_Report.md),
 [commercial gates](92_Final_Release_Readiness_And_Commercial_Gates.md).
 
 Local focused evidence: one composed financial scenario and three operations tests passed on disposable PostgreSQL 16.2 and Redis 6.2.14. Three standalone privacy assertions passed; the contract validates 111 paths, 140 operations, 139 implemented. The hosted run is separate.
+
+A separate report-export test also passed locally (13.134 s): PostgreSQL/Redis and two genuine prefork workers, a substitute S3 transport, a kill after upload, and two claims with exactly one publication. The hosted MinIO run remains required.
