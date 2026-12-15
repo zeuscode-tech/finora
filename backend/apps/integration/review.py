@@ -85,6 +85,10 @@ def _candidate_base(org):
 
 
 def _rows(org, conn):
+    # An all-connections aggregate still evaluates pending links within the
+    # source row's own connection; an identically named source elsewhere is not
+    # a relationship. Per-connection inbox reads keep their original literal.
+    connection_scope = conn if conn is not None else OuterRef("connection_id")
     ext = "identity__external_account__"
     owner = Decision.objects.filter(
         organization=org,
@@ -110,7 +114,7 @@ def _rows(org, conn):
     )
     pending = Event.objects.filter(
         organization=org,
-        connection=conn,
+        connection=connection_scope,
         identity__namespace=OuterRef("identity__namespace"),
         pending=True,
         amount=OuterRef("amount"),
@@ -119,7 +123,7 @@ def _rows(org, conn):
     ).exclude(identity_id=OuterRef("identity_id"))
     linked = Event.objects.filter(
         organization=org,
-        connection=conn,
+        connection=connection_scope,
         identity__namespace=OuterRef("identity__namespace"),
         related_pending_key=OuterRef("identity__transaction_key"),
         pending=False,
@@ -128,7 +132,7 @@ def _rows(org, conn):
         organization=org, transaction_key=OuterRef("identity__transaction_key")
     ).exclude(pk=OuterRef("identity_id"))
     rows = (
-        Event.objects.filter(organization=org, connection=conn)
+        Event.objects.filter(organization=org, **({"connection": conn} if conn is not None else {}))
         .select_related("identity__external_account__financial_account__currency")
         .annotate(
             collides=Exists(reused),

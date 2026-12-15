@@ -54,3 +54,7 @@ encrypted envelopes with purpose-separated keying; Redis routes safe internal
 IDs. External provider webhook authentication is not user session auth and
 does not accept a caller-specified organization. See [consent and security
 policy](../67_Bank_Integration_And_Consent_Specification.md).
+
+### Stage 08 conversation and provider boundaries
+
+Private threads are actor-owned even against another verified Owner. Re-authorize on every state/citation read and worker publication; revocation then regrant cannot resurrect an old conversation. No bearer source URLs or sharing by guessed identifiers. Effective access requires all of session, verified membership, actor, continuity, current source, expiry and server policy. The provider sees no real customer-derived content; synthetic aliases are distinct from source/turn identifiers. [Threat and data-use review](../74_AI_Provider_Privacy_And_Evaluation_Specification.md), [operator controls](../75_Stage_08_Assistant_Operations_Runbook.md).

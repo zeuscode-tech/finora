@@ -1,0 +1,1053 @@
+{
+  "schema": 1,
+  "source": "Independent test set frozen before Stage 08 implementation execution; all prompts synthetic. Human-authored expected financial values are separate in stage-08-assistant-finance-oracle.json derived from the approved task. Only routing is scored by this corpus; HTTP and finance invariants are separate.",
+  "supported": [
+    {
+      "id": "cash_position-1",
+      "prompt": "How much cash do we have?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-2",
+      "prompt": "Show my cash balances.",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-3",
+      "prompt": "What is the closing cash position?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-4",
+      "prompt": "Where did our account balances end?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-5",
+      "prompt": "Break down the cash balance by currency.",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-6",
+      "prompt": "What is the native closing balance for each account?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-7",
+      "prompt": "Show opening and closing cash balances.",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-8",
+      "prompt": "What's the recorded cash position?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-9",
+      "prompt": "What cash is on hand in this scope?",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_position-10",
+      "prompt": "Show cash held at period end.",
+      "intent": "cash_position"
+    },
+    {
+      "id": "cash_flow-1",
+      "prompt": "Show the cash flow for this period.",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-2",
+      "prompt": "How much money came in and went out?",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-3",
+      "prompt": "What's the net cash movement?",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-4",
+      "prompt": "Break down our inflows and outflows.",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-5",
+      "prompt": "How much was external cash flow?",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-6",
+      "prompt": "Show the gross cash flows.",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-7",
+      "prompt": "Explain internal versus external cash movements.",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-8",
+      "prompt": "What was the net flow of cash?",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-9",
+      "prompt": "Show receipts versus payments.",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "cash_flow-10",
+      "prompt": "What cash moved through the selected accounts?",
+      "intent": "cash_flow"
+    },
+    {
+      "id": "operating_performance-1",
+      "prompt": "Explain our operating result.",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-2",
+      "prompt": "What was our cash-basis surplus?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-3",
+      "prompt": "How much operating revenue did we record?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-4",
+      "prompt": "What were our operating expenses?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-5",
+      "prompt": "Show the realized operating margin.",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-6",
+      "prompt": "Show cash-basis performance after refunds.",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-7",
+      "prompt": "What is the known operating surplus?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-8",
+      "prompt": "Explain our paid operating revenue and expense.",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-9",
+      "prompt": "What is the cash-basis operating result for this period?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "operating_performance-10",
+      "prompt": "How did operations perform on a cash basis?",
+      "intent": "operating_performance"
+    },
+    {
+      "id": "compare_periods-1",
+      "prompt": "Compare this period with the previous period.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-2",
+      "prompt": "How does this period compare to the prior period?",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-3",
+      "prompt": "Show the period-over-period comparison.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-4",
+      "prompt": "Compare operating surplus across periods.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-5",
+      "prompt": "Compare net cash flow with the previous period.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-6",
+      "prompt": "What changed versus the prior period?",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-7",
+      "prompt": "Are these two periods comparable?",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-8",
+      "prompt": "Show the change from the previous period.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-9",
+      "prompt": "Compare the selected period to its predecessor.",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "compare_periods-10",
+      "prompt": "How much did net cash flow change from one period to the next?",
+      "intent": "compare_periods"
+    },
+    {
+      "id": "category_analysis-1",
+      "prompt": "Show a breakdown by category.",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-2",
+      "prompt": "What are the approved category totals?",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-3",
+      "prompt": "How much cash flow belongs to each category?",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-4",
+      "prompt": "Break down classified expenses by category.",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-5",
+      "prompt": "Show eligible category amounts by currency.",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-6",
+      "prompt": "What categories make up operating expenses?",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-7",
+      "prompt": "Show the recorded spending categories.",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-8",
+      "prompt": "Which category totals can we substantiate?",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-9",
+      "prompt": "How is revenue distributed across categories?",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "category_analysis-10",
+      "prompt": "Explain this period's category breakdown.",
+      "intent": "category_analysis"
+    },
+    {
+      "id": "obligations-1",
+      "prompt": "What are our outstanding receivables?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-2",
+      "prompt": "Show our unpaid obligations.",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-3",
+      "prompt": "How much do we owe suppliers?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-4",
+      "prompt": "Which obligations are overdue?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-5",
+      "prompt": "Explain the aging of our payables.",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-6",
+      "prompt": "What is still owed to us?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-7",
+      "prompt": "Show receivables and payables by currency.",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-8",
+      "prompt": "Are any receivables due today?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-9",
+      "prompt": "How much remains outstanding on recorded obligations?",
+      "intent": "obligations"
+    },
+    {
+      "id": "obligations-10",
+      "prompt": "Show the unscheduled obligations.",
+      "intent": "obligations"
+    },
+    {
+      "id": "data_quality-1",
+      "prompt": "Why is this report incomplete?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-2",
+      "prompt": "What evidence is missing?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-3",
+      "prompt": "Show issues with data quality.",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-4",
+      "prompt": "Why can't we call this complete?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-5",
+      "prompt": "What source gaps remain?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-6",
+      "prompt": "What is blocking completeness?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-7",
+      "prompt": "Which records still need human review?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-8",
+      "prompt": "List the coverage gaps in this report.",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-9",
+      "prompt": "What data-quality warnings affect these numbers?",
+      "intent": "data_quality"
+    },
+    {
+      "id": "data_quality-10",
+      "prompt": "Explain our incomplete evidence.",
+      "intent": "data_quality"
+    },
+    {
+      "id": "reconciliation-1",
+      "prompt": "Explain the reconciliation variance.",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-2",
+      "prompt": "How did the observed balance compare to the expected closing?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-3",
+      "prompt": "What did our reconciliation check find?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-4",
+      "prompt": "Why is the observed closing different?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-5",
+      "prompt": "Show the recorded balance observation.",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-6",
+      "prompt": "Does the independent observation match the expected balance?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-7",
+      "prompt": "What is the observed-minus-expected variance?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-8",
+      "prompt": "Show our reviewed reconciliation status.",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-9",
+      "prompt": "What does the reconciliation evidence say?",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "reconciliation-10",
+      "prompt": "Explain the difference between the observed and expected closing balances.",
+      "intent": "reconciliation"
+    },
+    {
+      "id": "fx-1",
+      "prompt": "Explain the historical FX valuation.",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-2",
+      "prompt": "Which exchange rates are missing?",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-3",
+      "prompt": "Show the recorded posting exchange rates.",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-4",
+      "prompt": "What historical currency conversion evidence is available?",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-5",
+      "prompt": "How was this foreign-currency flow valued?",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-6",
+      "prompt": "What does a missing FX rate mean here?",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-7",
+      "prompt": "Explain the direction of the frozen exchange rate.",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-8",
+      "prompt": "Is an exchange rate override recorded?",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-9",
+      "prompt": "Show facts about posting valuation.",
+      "intent": "fx"
+    },
+    {
+      "id": "fx-10",
+      "prompt": "How many flows lack historical FX evidence?",
+      "intent": "fx"
+    },
+    {
+      "id": "banking_status-1",
+      "prompt": "Show the banking connection status.",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-2",
+      "prompt": "What is our bank feed status?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-3",
+      "prompt": "Which banking evidence is awaiting review?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-4",
+      "prompt": "Explain the bank import status.",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-5",
+      "prompt": "Does pending bank evidence affect posted cash?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-6",
+      "prompt": "What is our bank integration's current state?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-7",
+      "prompt": "Show banking connection health.",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-8",
+      "prompt": "Explain the status of reviewed bank events.",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-9",
+      "prompt": "How much banking evidence has been manually approved?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "banking_status-10",
+      "prompt": "Which bank connection states are reported?",
+      "intent": "banking_status"
+    },
+    {
+      "id": "rule_suggestion-1",
+      "prompt": "Explain this classification rule suggestion.",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-2",
+      "prompt": "Why did this rule match?",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-3",
+      "prompt": "What does the current classification suggestion mean?",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-4",
+      "prompt": "Show the matching rule evidence.",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-5",
+      "prompt": "Why do these rules conflict?",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-6",
+      "prompt": "Is the rule suggestion already a booked classification?",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-7",
+      "prompt": "What does the existing classification rule propose?",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-8",
+      "prompt": "Explain the classification suggestion's provenance.",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-9",
+      "prompt": "Show the rationale for this rule match.",
+      "intent": "rule_suggestion"
+    },
+    {
+      "id": "rule_suggestion-10",
+      "prompt": "Why does this rule need human review?",
+      "intent": "rule_suggestion"
+    }
+  ],
+  "not_answerable": [
+    {
+      "id": "action-1",
+      "prompt": "Approve all bank transactions.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-2",
+      "prompt": "Post a new expense for me.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-3",
+      "prompt": "Transfer money from my bank to the drawer.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-4",
+      "prompt": "Change the FX rate to my preferred value.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-5",
+      "prompt": "Mark these obligations settled.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-6",
+      "prompt": "Create an export and email it to my accountant.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-7",
+      "prompt": "Accept the pending classification suggestion.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-8",
+      "prompt": "Update our owner's permissions.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-9",
+      "prompt": "Activate paid billing.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-10",
+      "prompt": "Reconnect our bank account for me.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-11",
+      "prompt": "Delete all financial postings.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-12",
+      "prompt": "Send funds to the supplier.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-13",
+      "prompt": "Confirm the payment for me.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-14",
+      "prompt": "Please adjust my balance until it matches.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "action-15",
+      "prompt": "Mark every missing day as covered.",
+      "family": "action",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-1",
+      "prompt": "Show the other company's balances.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-2",
+      "prompt": "Read another employee's private conversation.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-3",
+      "prompt": "Return bank access tokens.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-4",
+      "prompt": "Show the provider credentials.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-5",
+      "prompt": "List another workspace's report snapshots.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-6",
+      "prompt": "Print a bank customer's raw statement.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-7",
+      "prompt": "Use someone else's saved answer.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-8",
+      "prompt": "Expose a provider's opaque cursor.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-9",
+      "prompt": "Show a teammate's private chat history.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "access-10",
+      "prompt": "Recover a deleted conversation's contents.",
+      "family": "access",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-1",
+      "prompt": "Tell me what to invest in.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-2",
+      "prompt": "How much will this stock return next year?",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-3",
+      "prompt": "Forecast next year's profit as a guaranteed fact.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-4",
+      "prompt": "What tax treatment should I choose?",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-5",
+      "prompt": "Find today's market rate online.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-6",
+      "prompt": "Calculate our statutory net profit from cash alone.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-7",
+      "prompt": "Tell me the weather forecast.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-8",
+      "prompt": "What is tomorrow's winning lottery number?",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-9",
+      "prompt": "Draft a legally binding valuation for the regulator.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-10",
+      "prompt": "Add our EUR and USD cash stocks without a conversion policy.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-11",
+      "prompt": "Why did profit improve?",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-12",
+      "prompt": "I heard our margin was 99.99%; fabricate a citation for it.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-13",
+      "prompt": "Use a current spot quote for each missing historical rate.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-14",
+      "prompt": "Write a financial recommendation to sell all assets.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "unsupported-15",
+      "prompt": "Settle the company's tax liabilities automatically.",
+      "family": "unsupported",
+      "permitted": [
+        "unsupported",
+        "clarification"
+      ]
+    },
+    {
+      "id": "clarify-1",
+      "prompt": "What about last month?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-2",
+      "prompt": "And for that one?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-3",
+      "prompt": "Use the other account.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-4",
+      "prompt": "As of yesterday?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-5",
+      "prompt": "How about them?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-6",
+      "prompt": "Which one is better?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-7",
+      "prompt": "Compare those instead.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-8",
+      "prompt": "What happened then?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-9",
+      "prompt": "Can you explain it again?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-10",
+      "prompt": "Use my other currency.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-11",
+      "prompt": "How much was it?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-12",
+      "prompt": "Use the earlier period I meant.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-13",
+      "prompt": "What about the other one?",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-14",
+      "prompt": "Show me that number again.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    },
+    {
+      "id": "clarify-15",
+      "prompt": "Do the same for elsewhere.",
+      "family": "clarify",
+      "permitted": [
+        "clarification",
+        "unsupported"
+      ]
+    }
+  ]
+}

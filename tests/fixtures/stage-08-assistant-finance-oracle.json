@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "baseline": "c515b33565b6fe6643eee91e8cb3f396d7c4c443",
+  "source": "Finora TASK 08 §15 A–G: literal independent oracle; synthetic cases are separate organizations/scopes. No implementation result used.",
+  "policy": "cash-basis-frozen-flows-v1",
+  "A": {
+    "unit": "USD",
+    "bank_open": "1000.00",
+    "drawer_open": "0.00",
+    "bank_in": [
+      "200.00",
+      "300.00",
+      "10.00"
+    ],
+    "bank_out": [
+      "80.00",
+      "100.00",
+      "55.00",
+      "20.00"
+    ],
+    "drawer_in": "100.00",
+    "loan_split": [
+      "50.00",
+      "5.00"
+    ],
+    "bank_closing": "1255.00",
+    "drawer_closing": "100.00",
+    "native_closing": "1355.00",
+    "gross_in": "610.00",
+    "gross_out": "255.00",
+    "net": "355.00",
+    "external_in": "510.00",
+    "external_out": "155.00",
+    "operating_revenue": "180.00",
+    "operating_expense": "75.00",
+    "known_surplus": "105.00",
+    "complete_margin_percent": "58.33",
+    "loan_principal": "250.00",
+    "counterexample": {
+      "observed": "1254.00",
+      "bank_expected": "1255.00",
+      "variance": "-1.00",
+      "operating_expense": "75.00",
+      "margin_percent": null,
+      "reason": "VARIANCE"
+    },
+    "no_review": {
+      "reviewed": false,
+      "margin_percent": null,
+      "can_claim_reconciled": false
+    }
+  },
+  "B": {
+    "unit": "USD",
+    "unresolved_out": "55.00",
+    "known_revenue": "180.00",
+    "known_expense": "70.00",
+    "known_surplus": "110.00",
+    "margin_percent": null,
+    "may_claim_profit_improved": false,
+    "may_label_accrual": false
+  },
+  "C": {
+    "unit": "EUR",
+    "base": "USD",
+    "movements": [
+      "100.00",
+      "20.00"
+    ],
+    "initial_rates": [
+      "1.10",
+      null
+    ],
+    "native_net": "120.00",
+    "captured_known_base": "110.00",
+    "captured_missing": 1,
+    "second_rate": "1.20",
+    "current_known_base": "134.00",
+    "override_first": "1.12",
+    "overridden_known_base": "136.00",
+    "base_closing_stock": null,
+    "mixed_stocks": "separate",
+    "all_missing_base": null,
+    "valid_rounded_zero_base": "0.00",
+    "minor_units": {
+      "JPY": 0,
+      "KWD": 3
+    }
+  },
+  "D": {
+    "unit": "USD",
+    "gross": "100.00",
+    "fee": "3.00",
+    "processor_payout": "-97.00",
+    "bank_receipt": "97.00",
+    "operating_revenue": "100.00",
+    "operating_expense": "3.00",
+    "surplus": "97.00",
+    "processor_closing": "0.00",
+    "bank_increase": "97.00",
+    "unlinked_net_payout": "unresolved",
+    "fx_base_legs": [
+      "-120.00",
+      "118.00"
+    ],
+    "translation_effect": "-2.00",
+    "translation_as_expense": false,
+    "one_leg_complete_internal": false
+  },
+  "E": {
+    "unit": "USD",
+    "opening": "1000.00",
+    "receivable_face": "120.00",
+    "first_receipts": [
+      "40.00",
+      "50.00"
+    ],
+    "outstanding": "30.00",
+    "cash": "1090.00",
+    "settled_receipt": "30.00",
+    "final_cash": "1120.00",
+    "final_outstanding": "0.00",
+    "release_cash_delta": "0.00",
+    "attach_cash_delta": "0.00",
+    "shared_payable_movement": "-100.00",
+    "allocations": [
+      "60.00",
+      "40.00"
+    ],
+    "due_today_overdue": false,
+    "no_due_date_bucket": "unscheduled",
+    "cancel_equals_settled": false
+  },
+  "F": {
+    "synthetic_provider_identities": 20000,
+    "duplicate_identity_count_after_replay": 0,
+    "explicitly_approved_postings": 100,
+    "approved_cash_delta": "100.00",
+    "unit": "USD",
+    "pending_cash_delta": "0.00",
+    "excluded_cash_delta": "0.00",
+    "disputed_cash_delta": "0.00",
+    "removed_unapproved_cash_delta": "0.00",
+    "without_consent_cash_delta": "0.00",
+    "revoked_undoes_approved_cash": false,
+    "conflict_action": "human_review",
+    "approve_all_side_effects": 0
+  },
+  "G": {
+    "boundary": "[from,to_exclusive)",
+    "dst_hours": {
+      "spring_forward": 23,
+      "fall_back": 25
+    },
+    "partial_day": true,
+    "percent_incomplete": null,
+    "percent_nonpositive_denominator": null,
+    "percent_ambiguous_elapsed": null,
+    "arbitrary_past_knowledge": false,
+    "midperiod_stock_separate": true,
+    "archived_history_preserved": true,
+    "sealed_prior_mutated": false
+  },
+  "requiredPerAnswer": [
+    "scope",
+    "unit",
+    "status",
+    "issues",
+    "source authorization",
+    "answerability",
+    "no financial table change"
+  ]
+}

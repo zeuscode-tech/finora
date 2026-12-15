@@ -20,3 +20,7 @@ Competitor pricing and feature pages, provider documentation and selected G2 cus
 
 ## Stage 02 — System Architecture recommendation
 Design tenant-isolated transaction ingestion with immutable raw-source records, idempotent normalization, versioned classifications, paired transfers, separate obligations, reproducible FX snapshots and auditable reporting. Specify role permissions, encryption/key management, connector token handling, consent expiry, reconciliation and backup/restore. Model CSV as the first source and connectors behind a common import contract, but **do not implement a provider adapter until access and pilot bank coverage are confirmed**. Write finance invariants and threat model before implementation; review acceptance gates in backlog. Stage 01 ends here; no repository or application was created.
+
+### Stage 08: assisted interpretation is not a subscription promise
+
+Owners, Editors and Viewers can ask about their own authorized financial evidence. The useful product test is whether someone can trace a cash/operating result to the correct period, currency and sources, and recognize when the books cannot answer. Do not sell chat volume, external-model capacity or accounting assurance on the basis of a deterministic test. The [provider policy](../74_AI_Provider_Privacy_And_Evaluation_Specification.md) and [commercial launch decisions](../76_Stage_09_Handoff.md) keep provider eligibility, privacy, support, accessibility and billing distinct from engineering acceptance.

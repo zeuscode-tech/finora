@@ -49,8 +49,8 @@ def main():
     checkout = git("HEAD")
     tree = git("HEAD^{tree}")
     head = (json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())["pull_request"]["head"]["sha"]
-            if event == "pull_request" else checkout)
-    if (event not in ("push", "pull_request") or checkout != os.environ["GITHUB_SHA"]
+            if event == "pull_request" else os.environ["GITHUB_SHA"])
+    if (event not in ("push", "pull_request") or checkout != head
         or any(not re.fullmatch("[0-9a-f]{40}", x) for x in (checkout, head, tree))):
         raise ValueError("Unverified banking checkout")
     steps = {k.lower(): os.environ[k] for k in STEPS}

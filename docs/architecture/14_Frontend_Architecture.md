@@ -53,3 +53,7 @@ and posted compensation instants have different meanings. Use the existing
 design system, responsive layout, accessible controls and private session APIs;
 disabled and unsupported states retain a working import path. No Figma pixel
 parity is implied.
+
+### Stage 08 assistant workspace
+
+`/o/[orgId]/assistant` uses the existing shell and same-origin private API. It shows scoped amounts as exact text with units, known/unknown states, mode and provenance. Scope changes do not silently rewrite a prior turn. On workspace/authorization changes clear old controls, prompts, turns, evidence and pending requests rather than displaying stale data under a new heading. Dialogs must support keyboard open/close, focus return and readable status; the browser stores no private finance payload in localStorage. [Visual limits and verification](../72_Stage_08_Test_Report.md).

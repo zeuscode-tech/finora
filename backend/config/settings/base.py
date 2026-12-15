@@ -15,7 +15,7 @@ SECRET_KEY = required("DJANGO_SECRET_KEY")
 DEBUG = False
 ALLOWED_HOSTS = [s for s in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if s]
 CSRF_TRUSTED_ORIGINS = [s for s in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if s]
-INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "rest_framework", "apps.identity", "apps.organizations", "apps.audit", "apps.fx", "apps.billing", "apps.accounts", "apps.ingestion", "apps.finance", "apps.reporting", "apps.integration"]
+INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "rest_framework", "apps.identity", "apps.organizations", "apps.audit", "apps.fx", "apps.billing", "apps.accounts", "apps.ingestion", "apps.finance", "apps.reporting", "apps.integration", "apps.assistant"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "apps.identity.middleware.RequestIdMiddleware", "apps.identity.middleware.AbsoluteSessionMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware"]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [], "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.debug", "django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages"]}}]
@@ -81,3 +81,21 @@ CELERY_BEAT_SCHEDULE["purge_expired_bank_material"] = {
     "task": "apps.integration.tasks.purge_local",
     "schedule": 300.0,
 }
+
+# The supported local assistant can run without network or an external credential.
+ASSISTANT_MODE = os.getenv("FINORA_ASSISTANT_MODE", "deterministic")
+if ASSISTANT_MODE not in {"disabled", "deterministic", "synthetic", "external"}:
+    raise ImproperlyConfigured("Unsupported assistant mode.")
+if ASSISTANT_MODE in {"synthetic", "external"} and os.getenv("FINORA_ASSISTANT_ISOLATED_TEST") != "1":
+    raise ImproperlyConfigured("Synthetic or external assistant modes require an isolated test installation.")
+
+CELERY_BEAT_SCHEDULE.update({
+    "recover_private_assistant_jobs": {
+        "task": "apps.assistant.tasks.recover_assistant_jobs",
+        "schedule": 30.0,
+    },
+    "purge_expired_assistant_content": {
+        "task": "apps.assistant.tasks.purge_assistant_content",
+        "schedule": 300.0,
+    },
+})

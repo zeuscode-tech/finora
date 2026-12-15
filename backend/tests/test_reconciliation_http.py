@@ -625,4 +625,4 @@ class ContractInventory(SimpleTestCase):
         # Stage 06 intentionally closes the six previously planned entries;
         # only the unrelated deletion-request remains deferred.
         self.assertEqual(declared - implemented, {("post", "/organizations/{}/deletion-request")})
-        self.assertEqual((len(SPEC["paths"]), len(declared), len(implemented)), (96, 122, 121))
+        self.assertEqual((len(SPEC["paths"]), len(declared), len(implemented)), (104, 133, 132))
