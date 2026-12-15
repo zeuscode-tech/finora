@@ -24,6 +24,8 @@ const issueMap:Record<string,[string,string]>={
  COMPENSATION_UNRESOLVED:['A dated compensation needs an explicit classification.','transactions'],
  UNSUPPORTED_CLASSIFICATION:['An allocation is not covered by this reporting policy.','transactions'],
  NO_APPLICABLE_ACCOUNT:['Selected accounts were not open in this period.','accounts'],
+ ACCOUNT_SELECTION_REQUIRED:['More than 50 accounts exist. Select up to 50 under Report filters. No accounts have been silently omitted.','accounts'],
+ NO_OBLIGATIONS:['No recorded obligations existed as of this date. The register is not proof that no other debts exist.','obligations'],
  NO_ACCOUNTS:['No financial accounts are in this workspace.','accounts'],
 };
 export function issueInfo(code:string,orgId:string):{label:string;href:string|null} {

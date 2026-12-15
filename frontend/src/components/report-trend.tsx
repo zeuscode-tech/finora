@@ -48,11 +48,11 @@ export function ReportTrend({doc,onDrill}:{doc:Projection;onDrill?:Drill}){
   <div className="r-panel-head"><div><div className="r-eyebrow">Over time</div><h2>{operating?'Operating trend':'Cash movement trend'}</h2></div>
    {!base&&currencies.length>1&&<label>Chart currency<select className="input" value={currency} onChange={e=>setChoice(e.target.value)}>{currencies.map(c=><option key={c}>{c}</option>)}</select></label>}
   </div>
-  <p className="muted">{currency} · {base?'Frozen base-valued flows':'Native currency only'} · {doc.scope.bucket} buckets. A gap indicates unavailable valuation; incomplete points are known subtotals.</p>
+  <p className="muted">{currency} · {base?'Frozen base-valued flows':'Native currency only'} · {doc.scope.bucket} buckets. A gap indicates unavailable valuation; incomplete points are known subtotals. Coverage is based on the full period, not a separate bank check for each bucket.</p>
   {unsafe?<p className="alert">Values exceed the safe chart range. Use the exact table below.</p>:
    !some?<p className="alert">No fully valued trend points. Available subtotals appear in the table.</p>:
    <div className="r-chart" aria-hidden="true"><ResponsiveContainer width="100%" height="100%" minWidth={1}>
-    <LineChart data={rows} margin={{top:14,right:12,bottom:8,left:4}}>
+    <LineChart accessibilityLayer={false} data={rows} margin={{top:14,right:12,bottom:8,left:4}}>
      <CartesianGrid vertical={false} stroke="#e2e8f0"/><XAxis dataKey="label" minTickGap={28} tick={{fontSize:11,fill:'#475467'}}/>
      <YAxis allowDecimals={false} width={80} tick={{fontSize:11,fill:'#475467'}} tickFormatter={n=>exactCoordinate(Number(n),unit)}/>
      <Tooltip isAnimationActive={false} content={({active,payload})=>{

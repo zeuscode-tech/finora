@@ -21,7 +21,7 @@ export type Flow={
 export type NativeFlow=Flow & {opening:Amount; stock_entered:Amount; closing:Amount; reconciliation_complete:boolean};
 export type AccountRow={
  account_id:string;name:string;currency:string;minor_units:number;state:string;applicable_from:string|null;
- opening?:Amount;stock_entered?:Amount;inflows?:Amount;outflows?:Amount;net?:Amount;closing?:Amount;count?:number;
+ opening?:Amount;stock_entered?:Amount;inflows?:Amount;outflows?:Amount;net?:Amount;closing?:Amount;count?:number|null;
  issues?:string[];affected_postings?:Record<string,number>;check?:null|{
   id:string;fingerprint:string;status:string;coverage:string;observed_closing:Amount;variance:Amount;reviewed:boolean;stale:boolean;report_stale:boolean
  };
@@ -33,16 +33,16 @@ export type CategoryRow={
 };
 export type PeriodBucket={key:string;from:string;to_exclusive:string;start:string;end_exclusive:string;status:string;native:Record<string,Flow>;base_flow:Flow|null};
 export type Commitment={id:string;direction:string;counterparty:string;currency:string;minor_units:number;total_amount:string;
- outstanding_amount:Amount;settled_amount:string;due_on:string|null;issued_on:string;status:string;revision:number;overdue:boolean;aging_band?:string};
+ outstanding_amount:Amount;settled_amount:string;due_on:string|null;issued_on:string|null;status:string;revision:number;overdue:boolean;aging_band?:string};
 export type AgingGroup={direction:string;currency:string;minor_units:number;count:number;face_amount:string;
  cancelled_face_amount:string;settled_amount:string;outstanding_amount:string;overdue_amount:string;upcoming_amount:string;
  aging:{band:string;count:number;amount:string}[]};
-export type Comparison={from:string;to_exclusive:string;start:string;end_exclusive:string;status:string;issues:string[];
+export type Comparison={from:string|null;to_exclusive:string|null;start:string|null;end_exclusive:string|null;status:string;issues:string[];
  native:Record<string,Flow>;base_flow:Flow|null;delta:Record<string,{amount:Amount;percent:Amount;reason:string|null}>};
 export type Projection={
  report_type:Kind;scope:Scope;fingerprint:string;status:ReportStatus;issues:string[];accounts:AccountRow[];
  native:Record<string,NativeFlow>;base_flow:Flow|null;buckets:PeriodBucket[];categories:CategoryRow[];
- obligations:null|{as_of:string;scope:'organization';groups:AgingGroup[];items:Commitment[]};
+ obligations:null|{as_of:string;scope:'organization';count:number;groups:AgingGroup[];items:Commitment[]};
  comparison:Comparison|null;activity:{transaction_id:string;account_id:string;effective_at:string;native_amount:string;currency:string;source_type:string}[];
  evidence_count:number;
 };

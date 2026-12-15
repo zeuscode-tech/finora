@@ -31,7 +31,7 @@ function Form({orgId,kind,doc,initial,onApply}:{orgId:string;kind:Kind;doc:Proje
  const [asOf,setAsOf]=useState(initial.get('as_of')||''),[accounts,setAccounts]=useState(initial.getAll('account_id'));
  const [display,setDisplay]=useState(initial.get('display')||doc?.scope.display||'native'),[bucket,setBucket]=useState(initial.get('bucket')||doc?.scope.bucket||'day');
  const [comparison,setComparison]=useState(initial.get('comparison')||doc?.scope.comparison||'none'),[error,setError]=useState('');
- const [open,setOpen]=useState(!doc);
+ const [open,setOpen]=useState(!doc||doc.scope.account_scope==='selection_required');
  function apply(e:FormEvent){e.preventDefault();
    if(!obligation){const err=reportRangeIssue(from,to);if(err){setError(err);return;}}
    if(accounts.length>50){setError('Select at most 50 accounts.');return;}
