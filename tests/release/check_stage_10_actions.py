@@ -30,6 +30,9 @@ CHECKS = {
                               "production_disabled", "privacy_retention")),
 }
 CRITICAL = dict(STAGE_09.critical_steps) | {
+    "assistant-migration": set(STAGE_09.critical_steps["assistant-migration"]) | {
+        "Preserve populated Stage 09 schema rows and guards on exact Stage 10 checkout",
+    },
     "release-e2e": {"Run cross-feature release browser suite", "Publish release browser evidence"},
     "release-restore": {"Run isolated encrypted backup and restore drill", "Publish release restore evidence"},
     "release-hardening": {"Run release hardening checks", "Publish release hardening evidence"},

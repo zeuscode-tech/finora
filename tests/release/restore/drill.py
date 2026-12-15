@@ -108,6 +108,10 @@ def main():
             src("run","--rm","-T","migrate")
             src("run","--rm","-T","api","python","manage.py","seed_currencies")
             oracle = json.loads(fixture(src,"seed"))
+            src("up","-d","--no-build","worker")
+            report = fixture(src,"capture")
+            src("stop","-t","30","worker")
+            oracle["report_proof"] = json.loads(fixture(src,"queue",report))
             # No API/worker/Beat processes are running here: fixture has returned and writers are quiesced.
             start = time.monotonic()
             pg = src("exec","-T","db","pg_dump","-U","finora","-d","finora_restore","-Fc",
@@ -145,7 +149,13 @@ def main():
             watermark = oracle.pop("last_fixture_commit_at")
             fixture(tgt,"verify",json.dumps(oracle).encode())
             tgt("up","-d","--no-build","--wait","api","frontend","worker","beat")
+            recovered_pdf = json.loads(fixture(tgt,"recover",json.dumps(oracle["report_proof"]).encode()))
             proof = {
+                **recovered_pdf,
+                "historical_snapshot_fingerprint": oracle["report_proof"]["report"]["fingerprint"],
+                "restored_export_csv_sha256": oracle["report_proof"]["report"]["csv_sha256"],
+                "historical_snapshot_and_export_expiry_preserved": True,
+                "expired_snapshot_denied": True, "revoked_snapshot_denied": True,
                 "checkout": revision, "kind": "isolated-synthetic-restore",
                 "verified_at": datetime.now(timezone.utc).isoformat(),
                 "last_fixture_commit_at": watermark, "absent_fixture_writes": 0,
@@ -160,7 +170,7 @@ def main():
                 "corrupt_backup_denied": True, "missing_backup_denied": True,
                 "known_balance_decimal": oracle["known_balance"],
                 "limitations": ["fixture does not span all domains", "no PITR or production KMS",
-                                "no restored-browser workflow or historical export verification"],
+                                "no restored-browser workflow, deliberately killed worker, or restore-side tombstone proof"],
             }
             fd = os.open(OUTPUT, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd,"w") as f:

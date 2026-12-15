@@ -19,3 +19,5 @@ Starter sequence: build all three images from the same clean commit; start the b
 ## Before external staging or any production decision
 
 Add and independently verify trusted TLS/proxy ingress, strict host/header handling, mutually scoped service accounts, supported real email over TLS, managed key and secret-file injection, backup policy and operator access. The drill uses disposable environment secrets only, not a production secret-distribution model. Container registry signing/SBOM, production TLS/email/domain, KMS, regional requirements and approval are open.
+
+The private stack uses `config.settings.release_drill`, which inherits the production provider barriers, pins internal dependencies and the test origin, rejects placeholders and short keys, and suppresses SMTP. The test profile does not replace real private ingress, trusted proxy enforcement, secret custody or a deployment review.

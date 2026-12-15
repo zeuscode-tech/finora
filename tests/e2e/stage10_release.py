@@ -46,6 +46,8 @@ ROUTES = (
 PHASE = "setup"
 RESULTS = {x: "not-executed" for x in CASES}
 PNG = []
+RESPONSIVE = {}
+ACCESSIBILITY = {}
 
 
 def git(*args):
@@ -54,24 +56,59 @@ def git(*args):
 
 def evidence(page, org):
     original = page.viewport_size
-    for state, path in ROUTES:
-        for width in WIDTHS:
-            page.set_viewport_size({"width": width, "height": 844 if width == 390 else 900})
-            loc(page, org, path)
-            expect(page).to_have_url(re.compile(f"/o/{org}/{re.escape(path)}(?:[?#].*)?$"))
-            main = page.get_by_role("main")
-            expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
-            expect(main.get_by_role("progressbar")).to_have_count(0)
-            page.evaluate("document.fonts.ready")
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (state, width)
-            image = f"release-{state}-{width}.png"
-            data = page.screenshot(path=DEST / image, animations="disabled", full_page=True)
-            actual_width, height = struct.unpack(">II", data[16:24])
-            assert actual_width == width
-            PNG.append(dict(state=state, route=path, width=width, height=height, file=image,
-                            bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
-                            context="authenticated-synthetic-local", journey="onboarding-import-export", assertion="route heading and no page overflow"))
-    page.set_viewport_size(original)
+    try:
+        for state, path in ROUTES:
+            for width in WIDTHS:
+                mark = f"{state}-{width}"
+                try:
+                    page.set_viewport_size({"width": width, "height": 844 if width == 390 else 900})
+                    loc(page, org, path)
+                    expect(page).to_have_url(re.compile(f"/o/{org}/{re.escape(path)}(?:[?#].*)?$"))
+                    main = page.get_by_role("main")
+                    expect(main.get_by_role("heading").first).to_be_visible(timeout=25000)
+                    expect(main.get_by_role("progressbar")).to_have_count(0)
+                    page.evaluate("document.fonts.ready")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (state, width)
+                    image = f"release-{state}-{width}.png"
+                    data = page.screenshot(path=DEST / image, animations="disabled", full_page=True)
+                    actual_width, height = struct.unpack(">II", data[16:24])
+                    assert actual_width == width
+                    PNG.append(dict(state=state, route=path, width=width, height=height, file=image,
+                                    bytes=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                                    context="authenticated-synthetic-local", journey="onboarding-import-export", assertion="route heading and no page overflow"))
+                except Exception as exc:
+                    RESPONSIVE[mark] = f"failed:{type(exc).__name__}"
+                    print(f"Stage 10 responsive {mark}: {type(exc).__name__}", flush=True)
+                else:
+                    RESPONSIVE[mark] = "passed"
+    finally:
+        page.set_viewport_size(original)
+
+
+def keyboard_and_reflow(p, org):
+    original = p.viewport_size
+    try:
+        for width in (390, 1440):
+            p.set_viewport_size({"width": width, "height": 844})
+            route(p, org, "cash-flow")
+            trigger = button(p, "Inspect evidence")
+            expect(trigger).to_be_visible()
+            trigger.focus()
+            assert trigger.evaluate("e=>e===document.activeElement && e.matches(':focus-visible')")
+            p.keyboard.press("Enter")
+            dialog = p.get_by_role("dialog")
+            expect(dialog).to_be_visible()
+            assert dialog.evaluate("e=>e.contains(document.activeElement)")
+            for key in ("Tab", "Shift+Tab", "Tab"):
+                p.keyboard.press(key)
+                assert dialog.evaluate("e=>e.contains(document.activeElement)")
+            p.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            assert trigger.evaluate("e=>e===document.activeElement")
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            ACCESSIBILITY[f"report-evidence-keyboard-{width}"] = "passed"
+    finally:
+        p.set_viewport_size(original)
 
 
 def first_journey(p, org):
@@ -263,6 +300,12 @@ def run():
                 evidence(owner, org)
             except Exception as exc:
                 print(f"Stage 10 responsive inventory: {type(exc).__name__}", flush=True)
+            PHASE = "keyboard-evidence-dialog"
+            try:
+                keyboard_and_reflow(owner, org)
+            except Exception as exc:
+                ACCESSIBILITY[PHASE] = f"failed:{type(exc).__name__}"
+                print(f"Stage 10 {PHASE}: {type(exc).__name__}", flush=True)
             PHASE = CASES[1]
             try:
                 queued_revoke(browser, owner, org)
@@ -301,9 +344,10 @@ def run():
             "event": os.getenv("GITHUB_EVENT_NAME", "local"),
             "run_id": int(os.getenv("GITHUB_RUN_ID", "0")), "attempt": int(os.getenv("GITHUB_RUN_ATTEMPT", "0")),
             "journeys": [k for k, v in RESULTS.items() if v == "passed"], "journey_results": RESULTS,
-            "accessibility": "not-certified", "screenshots": PNG,
+            "accessibility": "not-certified", "accessibility_checks": ACCESSIBILITY,
+            "responsive_checks": RESPONSIVE, "screenshots": PNG,
         }, indent=2) + "\n")
-    assert complete, "Stage 10 browser gates incomplete; consult release-browser.json"
+    assert complete, "Stage 10 browser gates incomplete; consult stage10-release.json"
 
 
 if __name__ == "__main__":

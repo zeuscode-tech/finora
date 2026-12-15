@@ -14,7 +14,7 @@ from unittest.mock import patch
 from django.test import TransactionTestCase
 
 from apps.reporting import tasks
-from tests.test_report_export_domain import PrivateTransport, ReportCopies
+from tests import test_report_export_domain
 from tests.test_reporting_numerical_oracles import ReportInputs
 
 
@@ -24,7 +24,7 @@ class Stage10FinancialAcceptance(ReportInputs, TransactionTestCase):
 
         endpoint = self.prefix + "/reports/exports"
         queued = self.must(self.client.post(
-            endpoint, ReportCopies.job_input(snap, kind),
+            endpoint, test_report_export_domain.ReportCopies.job_input(snap, kind),
             content_type="application/json", HTTP_IDEMPOTENCY_KEY=str(uuid4()),
         ), 202)
         self.assertEqual(queued["status"], "queued")
@@ -43,7 +43,7 @@ class Stage10FinancialAcceptance(ReportInputs, TransactionTestCase):
         return data
 
     def test_canonical_cash_then_correction_does_not_rewrite_actual_downloads(self):
-        store = PrivateTransport()
+        store = test_report_export_domain.PrivateTransport()
         self.enterContext(patch("apps.ingestion.storage.client", return_value=store))
         self.enterContext(patch.object(tasks, "dispatch"))
 

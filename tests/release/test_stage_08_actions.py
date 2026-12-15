@@ -116,7 +116,11 @@ class CheckedOutStage08Workflow(unittest.TestCase):
         jobs=yaml.safe_load((Path(__file__).resolve().parents[2]/".github/workflows/foundation.yml").read_bytes())["jobs"]
         # Stage 09 extends the accepted 17 families with exactly two dedicated
         # checks; preserve every Stage 08 command and exact checkout pin.
-        self.assertEqual(set(jobs), P.jobs | {'billing-migration', 'billing-browser'})
+        carried = P.jobs | {"billing-migration", "billing-browser"}
+        self.assertLessEqual(carried, set(jobs))
+        self.assertIn(set(jobs) - carried, (
+            set(), {"release-e2e", "release-restore", "release-hardening"},
+        ))
         required_billing = {
             'billing-migration': {'Preserve populated Stage 08 organization and subscription through Stage 09 upgrade',
                                   'Exercise billing quota races and provider lifecycle on PostgreSQL'},

@@ -91,7 +91,12 @@ class Stage09Workflow(unittest.TestCase):
     def test_every_named_job_and_critical_step_is_present(self):
         path = Path(__file__).resolve().parents[2] / ".github/workflows/foundation.yml"
         jobs = yaml.safe_load(path.read_bytes())["jobs"]
-        self.assertEqual(PROFILE.jobs, set(jobs))
+        # Historical artifact checks still require exactly the original 19.
+        # The source workflow may add only this separately verified release set.
+        self.assertIn(set(jobs) - PROFILE.jobs, (
+            set(), {"release-e2e", "release-restore", "release-hardening"},
+        ))
+        self.assertLessEqual(PROFILE.jobs, set(jobs))
         for name, job in jobs.items():
             steps = job["steps"]
             with self.subTest(name=name):

@@ -25,6 +25,8 @@ The timeout of 20 seconds per request is a bounded engineering guard, not an
 SLA. The synthetic fixture has no warm-up; earlier and later operations are
 mixed and no cold/warm speedup is asserted.
 
+Local synthetic checkpoint: on disposable PostgreSQL 16.2 and Redis 6.2.14, all three focused operations tests passed in 12.440 s. The concurrent probe issued 124 HTTP requests including all 48 expected cross-tenant denials. Measured local p95: reads 69.41 ms, reports 191.53 ms, writes 99.24 ms. These are not hosted results or engineering capacity targets.
+
 Runner evidence is the `FINORA_RELEASE_CONCURRENT` record from the exact
 candidate and resulting main runs; no numerical Stage 10 result is claimed in
 advance. The probe does not yet measure worker queue drain, DB lock times,

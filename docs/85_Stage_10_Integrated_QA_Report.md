@@ -30,3 +30,5 @@ See [implementation](84_Stage_10_Implementation_Report.md),
 [security and privacy](86_Release_Security_And_Privacy_Assessment.md),
 [restore](88_Backup_Restore_And_Disaster_Recovery_Report.md) and
 [commercial gates](92_Final_Release_Readiness_And_Commercial_Gates.md).
+
+Local focused evidence: one composed financial scenario and three operations tests passed on disposable PostgreSQL 16.2 and Redis 6.2.14. Three standalone privacy assertions passed; the contract validates 111 paths, 140 operations, 139 implemented. The hosted run is separate.

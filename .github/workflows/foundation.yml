@@ -769,7 +769,16 @@ jobs:
       - name: Preserve populated Stage 08 historical rows and guards on exact Stage 09 checkout
         env:
           FINORA_DISPOSABLE_MIGRATION_TEST: '1'
-        run: python tests/migrations/stage_09_preserve_history.py
+        run: |
+          accepted="$RUNNER_TEMP/finora-accepted-stage09"
+          git worktree add --detach "$accepted" 10723b4fef2e340c640eecd5de878ceb8fe8d9e7
+          test "$(git -C "$accepted" rev-parse HEAD)" = 10723b4fef2e340c640eecd5de878ceb8fe8d9e7
+          cd "$accepted"
+          python tests/migrations/stage_09_preserve_history.py
+      - name: Preserve populated Stage 09 schema rows and guards on exact Stage 10 checkout
+        env:
+          FINORA_DISPOSABLE_MIGRATION_TEST: '1'
+        run: python tests/migrations/stage_10_preserve_stage_09.py
       - name: Measure assistant over 20000 postings and concurrent tenants
         timeout-minutes: 35
         env:
@@ -977,7 +986,7 @@ jobs:
           set -euo pipefail
           cp .env.example .env
           local_secret=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-          printf '\nFINORA_ASSISTANT_MODE=deterministic\nFINORA_BANK_MODE=synthetic\nFINORA_BANK_ISOLATED_TEST=1\nFINORA_ASSISTANT_ISOLATED_TEST=1\nFINORA_FX_FIXTURES=1\nFINORA_BILLING_MODE=local_test\nFINORA_BILLING_ISOLATED_TEST=1\nFINORA_BILLING_LOCAL_WEBHOOK_SECRET=%s\n' "$local_secret" >> .env
+          printf '\nFINORA_ASSISTANT_MODE=deterministic\nFINORA_BANK_MODE=synthetic_test\nFINORA_BANK_ISOLATED_TEST=1\nFINORA_ASSISTANT_ISOLATED_TEST=1\nFINORA_FX_FIXTURES=1\nFINORA_BILLING_MODE=local_test\nFINORA_BILLING_ISOLATED_TEST=1\nFINORA_BILLING_LOCAL_WEBHOOK_SECRET=%s\n' "$local_secret" >> .env
           docker compose config --quiet
           docker compose up -d --build --wait
       - name: Migrate and verify private MinIO roundtrip and unsigned denial
@@ -1082,6 +1091,6 @@ jobs:
           FINORA_STAGE10_REDIS_DRILL: '1'
         working-directory: backend
         run: |
-          python manage.py test tests.test_stage10_privacy tests.test_stage10_financial_acceptance tests.test_stage10_reliability --noinput
+          python manage.py test tests.test_stage10_privacy tests.test_stage10_release_profile tests.test_stage10_financial_acceptance tests.test_stage10_reliability --noinput
       - name: Check exact release verifier rejects incomplete evidence
         run: python tests/release/test_stage_10_actions.py

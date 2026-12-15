@@ -6,7 +6,8 @@ x-app: &app
     dockerfile: infrastructure/docker/backend.Dockerfile
   env_file: ${RELEASE_ENV_FILE:?Provide a private generated configuration}
   environment:
-    DJANGO_SETTINGS_MODULE: config.settings.production
+    DJANGO_SETTINGS_MODULE: config.settings.release_drill
+    FINORA_RELEASE_DRILL: "1"
     DJANGO_ALLOWED_HOSTS: api,staging.finora.test
     CSRF_TRUSTED_ORIGINS: https://staging.finora.test
     FRONTEND_ORIGIN: https://staging.finora.test
