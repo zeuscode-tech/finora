@@ -4,7 +4,11 @@ Only synthetic data. Fixtures create postings, fixes, relationships and review
 through the ordinary financial APIs/services. Never replace the system under
 test, infer expected answers from its sums, or count a skipped assertion as pass.
 """
+import base64
 import json
+import os
+import secrets
+from unittest.mock import patch
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -29,6 +33,11 @@ PERIOD = ORACLE["A"]["period"]
 
 class ReportInputs(Reading):
     def setUp(self):
+        # Same real envelope encryption as the product, with a new private
+        # fixture key for each test. Never read or rely on an operator's key.
+        self.enterContext(patch.dict(os.environ, {
+            "FINORA_STATEMENT_KEY": base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+        }))
         super().setUp()
         self.assertEqual(connection.vendor, "postgresql")
 
@@ -474,3 +483,47 @@ class PublicReportNumericalOracles(ReportInputs, TransactionTestCase):
         self.assertIsNone(later["base_flow"]["operating_known"]["margin_percent"])
         self.assertEqual(self.frozen(snap)["projection"]["base_flow"]["net"],"110.00")
         self.assertEqual(self.read(ids=[eur["id"]])["native"]["EUR"]["net"],"100.00")
+
+    def test_b_actual_csv_and_pdf_retain_original_review_after_fx_resolution(self):
+        import csv
+        from hashlib import sha256
+        from io import StringIO
+        import subprocess
+        from apps.reporting.models import ReportSnapshot
+        from apps.reporting.render import render
+
+        eur=self.create(name="Euro export series",currency="EUR",opening_balance="0")
+        fx.ingest(test_fx.quote())
+        self.movement("100","operating_revenue",eur)
+        lagged=self.movement("20","operating_revenue",eur,day="02")
+        old=self.capture(self.read(ids=[eur["id"]]))
+        generated=timezone.now()
+        def outputs(snapshot):
+            obj=ReportSnapshot.objects.get(pk=snapshot["id"])
+            return render(obj,"csv",generated),render(obj,"pdf",generated)
+        old_csv,old_pdf=outputs(old)
+        self.must(self.changefx(lagged,"1.20"))
+        new=self.capture(self.read(ids=[eur["id"]]))
+        new_csv,new_pdf=outputs(new)
+        replay_csv,replay_pdf=outputs(old)
+        self.assertTrue(sha256(replay_csv).digest()==sha256(old_csv).digest() and
+                        sha256(replay_pdf).digest()==sha256(old_pdf).digest(), "Historical artifact bytes changed.")
+        for snap,data,pdf,net,missing in ((old,old_csv,old_pdf,"110.00","1"),(new,new_csv,new_pdf,"134.00","0")):
+            rows=list(csv.DictReader(StringIO(data.decode("utf-8-sig"))))
+            fields={r["path"]:r["value"] for r in rows if r["section"]=="projection"}
+            self.assertEqual((fields["native.EUR.closing"],fields["base_flow.net"],fields["base_flow.missing_count"]),
+                             ("120.00",net,missing))
+            by_meta={r["field"]:r["value"] for r in rows if r["section"]=="metadata"}
+            events=[json.loads(r["details_json"]) for r in rows if r["section"]=="evidence"]
+            checksum=sha256(b"".join(json.dumps(e,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()+b"\n" for e in events))
+            self.assertEqual(by_meta["fingerprint"],snap["fingerprint"])
+            self.assertEqual(by_meta["evidence_digest"],checksum.hexdigest())
+            self.assertEqual([p["base_amount"] for p in events if p.get("transaction_id")==lagged["id"]],
+                             [None if missing=="1" else "24.00"])
+            self.assertTrue(pdf.startswith(b"%PDF-"))
+            text=subprocess.run(["pdftotext","-layout","-","-"],input=pdf,stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL,check=True,timeout=20).stdout.decode("utf-8")
+            self.assertTrue("Native EUR" in text,"Native EUR section is missing.")
+            import re
+            self.assertTrue(bool(re.search(r"Base flow USD\s*•\s*net\s+"+re.escape(net),text)),"Incorrect frozen net in PDF.")
+            self.assertTrue(bool(re.search(r"Base flow USD\s*•\s*missing count\s+"+missing,text)),"Incorrect missing count in PDF.")

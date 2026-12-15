@@ -23,6 +23,7 @@ from import_flows import stopped_worker
 from relationship_flows import acct, api, record
 from reporting_fixture import DATE,Q,allocate,as_of,attest,capture,commitment,get,observe,scope,seed,snapshot_href
 from reporting_manifest import JOURNEYS, STATES, WIDTHS
+from reporting_accessibility import check_reporting_accessibility
 
 FINISHED=[]; CASE="setup"; PICTURES=set()
 ORACLE=json.loads((Path(__file__).resolve().parents[1]/"fixtures/stage-06-report-oracle.json").read_text())
@@ -44,7 +45,13 @@ def shot(p,state):
     prev=p.viewport_size
     for w in WIDTHS:
         p.set_viewport_size({"width":w,"height":844 if w==390 else 900})
+        # Let ResizeObserver deliver the chart size after a viewport change, not a sleep
+        # hiding overflow. The final rendered frame must fit every required CSS width.
+        check_reporting_accessibility(p)
         assert p.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        if state=="dashboard" and w==390:
+            metric=p.locator('[data-currency="USD"] [data-metric="native-closing"]').first
+            assert metric.bounding_box()["y"]+metric.bounding_box()["height"]<=844
         assert p.locator(".r-money, .r-badge, .r-actions button").evaluate_all(
             "(xs)=>xs.every(x=>!x.getClientRects().length||!x.clientWidth||x.scrollWidth<=x.clientWidth+2)")
         p.screenshot(path=str(SCREENSHOTS/f"reporting-{state}-{w}.png"),animations="disabled",
@@ -132,8 +139,11 @@ def download(p,org,j,fmt):
     target=p.get_by_role("button",name=label).or_(p.get_by_role("link",name=label)).first
     expect(target).to_be_visible(timeout=90000)
     # Read authenticated response in memory; never copy a downloaded report to the artifact workspace.
-    with p.expect_response(lambda r:r.url.endswith(j["id"]+"/download") and r.request.method=="GET",timeout=30000) as fetched:
+    with p.expect_download(timeout=30000) as downloaded, p.expect_response(
+        lambda r:r.url.endswith(j["id"]+"/download") and r.request.method=="GET",timeout=30000
+    ) as fetched:
         target.click()
+    assert downloaded.value.suggested_filename=="Finora-"+j["type"]+"-"+j["id"]+"."+fmt
     r=fetched.value
     assert r.status==200 and "no-store" in r.headers["cache-control"] and r.headers["x-content-type-options"]=="nosniff"
     blob=r.body()
@@ -165,7 +175,17 @@ def execute_expiry(org,user_email):
     return str(UUID(org_id)),str(UUID(job_id))
 
 
-def run(b):
+class MemoryOnlyDownloads:
+    """Let the UI verify all response bytes and emit the real download without a disk copy."""
+    def __init__(self,browser):
+        self.browser=browser
+
+    def new_context(self,**options):
+        return self.browser.new_context(**options,accept_downloads=False)
+
+
+def run(browser):
+    b=MemoryOnlyDownloads(browser)
     _,p,owner_email=register(b,"report-owner")
     org=company(p,"Northstar reporting")
     with journey("empty-workspace"):
@@ -296,7 +316,8 @@ def run(b):
         assert evidence_rows(p,org,s["id"])==old
     with journey("obligation-aging"):
         day=as_of(); ob=commitment(p,org,"120",str(day-timedelta(days=31)))
-        allocate(p,org,ob,sale,"40")
+        payment=record(p,org,bank,"40","Commitment payment","operating_revenue")
+        allocate(p,org,ob,payment,"40")
         cancelled=commitment(p,org,"90",str(day),"Cancelled synthetic order")
         api(p,org,"obligations/"+cancelled["id"],{"status":"cancelled","reason":"Duplicate synthetic order discarded."},
             method="PATCH",revision=cancelled["revision"])
